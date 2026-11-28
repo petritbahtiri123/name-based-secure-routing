@@ -1,4 +1,4 @@
-"""Opt-in positive two-VM fixture; local preparation/checks are the default.
+"""Opt-in positive two-VM fixture or native authority tests; checks default local.
 Adapted from retained run-pair.py. Never stores private worker output.
 """
 
@@ -23,6 +23,22 @@ CLEANING = False
 EVENTS = []
 HOSTS = {"client": "10.77.0.2", "server": "10.77.0.1"}
 FILES = {"client": ["go-connector"], "server": ["rust-gateway", "request.cbor"]}
+AUTHORITY_PROFILE = "connector-r1.5-native-tests-v1"
+AUTHORITY_INPUTS = [
+    "crates/nbsr-transport",
+    "vectors/connector-registration-development-v1/request.cbor",
+    "vectors/connector-authority-local-v1/cases.json",
+    "vectors/federation-v0.1-schema-proposal/literal-fixtures.json",
+    "vectors/federation-v0.1/signed-vectors.json",
+]
+AUTHORITY_TESTS = {
+    "authority::clock::tests::" + name for name in (
+        "age_boundary_and_monotonic_rollback", "outward_rounding_cannot_hide_a_three_second_window",
+        "read_latency_and_age_expand_instead_of_resetting", "rejects_invalid_rate_bounds_and_utc",
+        "slow_clock_uses_rate_error_denominator",
+    )
+} | {"r1_interval_failure_latches_existing_authority_clock",
+     "r1_subsecond_monotonic_rollback_latches_even_when_utc_floor_is_unchanged"}
 OPTS = [
     "-o",
     "BatchMode=yes",
@@ -93,7 +109,7 @@ def stage(role, expected_hashes):
     hashes = [expected_hashes[f] + "  " + f for f in files]
     script = f"cd {ROOT} && printf '%s\\n' " + " ".join("'" + h + "'" for h in hashes) + " | sha256sum -c -"
     script += " && chmod 700 " + files[0]
-    if role == "server":
+    if role == "server" and "request.cbor" in files:
         script += " && mkdir -p crates/nbsr-transport vectors/connector-registration-development-v1 && mv request.cbor vectors/connector-registration-development-v1/request.cbor"
     checked(run(ssh(role, script)), role + " checksum/staging failed")
     emit(role + " staged_sha256_verified")
@@ -240,14 +256,18 @@ def validate_server_line(line, port):
 
 def cleanup(role):
     require_exit = "test -f worker.exit && " if role in started else ""
-    cmd = f'cd {ROOT} && {require_exit}if test -e worker.started; then test -f worker.exit || exit 5; fi && rm -f -- worker.started worker.exit go-connector rust-gateway request.cbor vectors/connector-registration-development-v1/request.cbor && for d in crates/nbsr-transport crates vectors/connector-registration-development-v1 vectors; do if test -d "$d"; then rmdir -- "$d" || exit 4; fi; done && cd /tmp && rmdir -- {ROOT} && test ! -e {ROOT}'
+    cmd = f'cd {ROOT} && {require_exit}if test -e worker.started; then test -f worker.exit || exit 5; fi && rm -f -- worker.started worker.exit go-connector rust-gateway rust-authority request.cbor vectors/connector-registration-development-v1/request.cbor && for d in crates/nbsr-transport crates vectors/connector-registration-development-v1 vectors; do if test -d "$d"; then rmdir -- "$d" || exit 4; fi; done && cd /tmp && rmdir -- {ROOT} && test ! -e {ROOT}'
     checked(run(ssh(role, cmd)), role + " cleanup not verified")
     removed.add(role)
     emit(role + " staging_removed")
 
 
 def execute(manifest):
-    global WORK_END, TOTAL_END, CLEANING
+    global WORK_END, TOTAL_END, CLEANING, FILES
+    native = manifest.get("profile") == AUTHORITY_PROFILE
+    previous_files = FILES
+    if native:
+        FILES = {role: ["rust-authority"] for role in HOSTS}
     EVENTS.clear()
     attempted.clear()
     started.clear()
@@ -261,7 +281,10 @@ def execute(manifest):
     try:
         for role in HOSTS:
             stage(role, manifest["artifacts"])
-        test()
+        if native:
+            test_authority()
+        else:
+            test()
     except (Exception, KeyboardInterrupt) as exc:
         errors.append("trial:" + type(exc).__name__)
     finally:
@@ -287,8 +310,10 @@ def execute(manifest):
                 cleanup(role)
             except Exception as exc:
                 errors.append(role + "_cleanup:" + type(exc).__name__)
+        FILES = previous_files
     return {
-        "base_sha": BASE,
+        "base_sha": manifest["source_commit"] if native else BASE,
+        "profile": AUTHORITY_PROFILE if native else "connector-positive-pair",
         "synthetic_authority": True,
         "ready": "NOT_ESTABLISHED",
         "pass": not errors and attempted == removed,
@@ -300,6 +325,58 @@ def execute(manifest):
         "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "cleanup_confirmed": attempted == removed and not any("cleanup:" in e or "reap:" in e for e in errors),
     }
+
+
+def validate_authority_line(line):
+    for name in AUTHORITY_TESTS:
+        if line.startswith(("test " + name + " ").encode()):
+            if line != ("test " + name + " ... ok").encode():
+                raise ValueError("authority regression failed")
+            return name
+    if line.startswith(b"test result:"):
+        if not re.fullmatch(rb"test result: ok\. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in [0-9.]+s", line):
+            raise ValueError("authority summary mismatch")
+        return "authority_summary"
+    return None
+
+
+def test_authority():
+    for role in HOSTS:
+        seconds = max(1, int(remaining(20)) - 4)
+        proc, lines = start(role, f"timeout --kill-after=3s {seconds}s ./rust-authority --test-threads=1")
+        proc.stdin.close()
+        seen = set()
+        for line in each(lines, 20):
+            event = validate_authority_line(line)
+            if event:
+                if event in seen:
+                    raise ValueError("duplicate authority receipt")
+                seen.add(event)
+        if proc.wait(timeout=remaining(3)) != 0 or seen != AUTHORITY_TESTS | {"authority_summary"}:
+            raise ValueError("authority result incomplete")
+        emit(role + " native_authority_tests_passed=41 supplied_test_inputs=true")
+
+
+def authority_receipt(repo, artifacts):
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo).decode().strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise ValueError("invalid source commit")
+    untracked = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "--", *AUTHORITY_INPUTS], cwd=repo)
+    if untracked.strip():
+        raise ValueError("untracked build source")
+    patch = subprocess.check_output(["git", "diff", "HEAD", "--", *AUTHORITY_INPUTS], cwd=repo)
+    return {"profile": AUTHORITY_PROFILE, "source_commit": head,
+            "source_patch_sha256": hashlib.sha256(patch).hexdigest(),
+            "synthetic_authority": True, "provenance": "operator-declared build; not build attestation",
+            "artifacts": {"rust-authority": hashlib.sha256((artifacts / "rust-authority").read_bytes()).hexdigest()}}
+
+
+def check_authority_artifacts(repo, artifacts):
+    expected = authority_receipt(repo, artifacts)
+    record = json.loads((artifacts / "manifest.json").read_text())
+    if record != expected:
+        raise ValueError("authority artifact provenance mismatch")
+    return expected
 
 
 def source_receipt(repo):
@@ -381,12 +458,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--artifacts", type=Path)
+    parser.add_argument("--authority-tests", action="store_true", help="native R1.5 component tests; not cross-VM interoperability")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--prepare", type=Path, help="write overlay copies to a NEW local directory")
     modes.add_argument("--record-artifacts", action="store_true")
     modes.add_argument("--run-vm", action="store_true", help="explicitly contact both configured VMs")
     parser.add_argument("--evidence", type=Path)
     args = parser.parse_args()
+    if args.authority_tests and args.prepare:
+        parser.error("authority tests do not use the historical positive overlay")
     if args.prepare:
         originals, patched = source_receipt(args.repo)
         args.prepare.mkdir(parents=False, exist_ok=False)
@@ -400,10 +480,15 @@ def main():
         parser.error("--artifacts is required for checks, recording or execution")
     HERE = args.artifacts.resolve()
     if args.record_artifacts:
-        record_artifacts(args.repo, HERE)
+        if args.authority_tests:
+            record = authority_receipt(args.repo, HERE)
+            with (HERE / "manifest.json").open("x", encoding="utf-8") as f:
+                json.dump(record, f, indent=2)
+        else:
+            record_artifacts(args.repo, HERE)
         print("ARTIFACT_HASHES_RECORDED_LOCAL_ONLY")
         return
-    manifest = check_artifacts(args.repo, HERE)
+    manifest = check_authority_artifacts(args.repo, HERE) if args.authority_tests else check_artifacts(args.repo, HERE)
     if not args.run_vm:
         print("ARTIFACTS_VALID_LOCAL_ONLY; VM execution not performed")
         return

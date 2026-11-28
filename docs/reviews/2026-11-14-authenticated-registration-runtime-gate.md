@@ -2974,3 +2974,89 @@ and `git diff --check` passed. Retained review logs are `review-red.log/json` an
 `review-green.log/json` in the same local evidence directory; updated tested-source
 hashes are in `source-manifest-review.json`. This does not add source-identity,
 resume/restart recovery, authenticated clock confidence or runtime readiness.
+
+
+#### Native R1.5 component verification on both VMs — 2026-11-28
+
+After authorizing the signed publication and the start of implementation/VM tests,
+the user-authorized native component run reused `vm_pair.py` transport, staging,
+deadlines and cleanup. The new opt-in `--authority-tests` profile runs the existing
+`connector_authority` binary on each VM, with supplied test inputs. It does not
+exchange connector traffic between the VMs and does not establish real clock
+qualification, source commissioning, positive registration or Stage 3 closure.
+
+Published base: `b637fde611c1527178054a5a56b9cc74e6bf8299`. The build additionally
+includes the retained test-source patch embedding the unchanged public request
+fixture via `include_bytes!`; these are not clean-base binaries. Build/input
+inventories and the patch identify the actual tested source. The existing offline
+cache image was reused with no downloads; the portable binary passed 41/41 tests
+in a local container without a source mount before remote execution.
+
+Read-only preflight verified each expected hostname, x86_64 architecture, UID 1001,
+more than 3 GiB available memory, more than 25 GiB free disk, and timeout/hash tools.
+The bounded remote run passed 41/41 tests on each VM, including all seven named
+R1.5 regressions. Both SSH worker exits were zero. Total execution including staging
+and cleanup was 68.030 seconds. The original positive interop result is unchanged;
+no benchmark, Lab 8765, controller 20k or privileged configuration was accessed.
+
+Remote staging hashes matched, each timeout-supervised worker emitted its exit
+receipt, and both staging directories were removed. An independent read-only SSH
+check confirmed their absence on both hosts. Native tests have no listener or
+background worker lifecycle. The runner keeps unconfirmed cleanup on absent exit
+receipts and only emits allowlisted result messages, never arbitrary diagnostics.
+
+Evidence root (local, not committed):
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-r1-native-vm`.
+
+| Artifact relative to evidence root | SHA-256 |
+| --- | --- |
+| `artifacts/rust-authority` | `65a2cd9926f4b722c2e6ac6a1c333674a06f1af6650a3c0ad617022860bd008e` |
+| `artifacts/manifest.json` | `0b3bfd549165cfa47d970fce45310bf174714e6456a502cc3f738c46e0918d0c` |
+| `source.patch` | `863ea4e1265b1675a60a4a31b236dc7b3e45eba5e9c6e559346345ce26c81eca` |
+| `source-inventory.json` | `2e64231c99c77ed844ec44cd14384711cebeda5f5d5bf3ca183768d3ad01284d` |
+| `attempt-1/result.json` | `607b923275c1cee756658c49a091f4843dbc9d8e64baead06611169bebd1da30` |
+| `attempt-1/cleanup-independent.json` | `9f6ca9ca63ea601d8188e62b353216d0dbfcfd8ce7aff32cd68c8bdec71384cf` |
+| `attempt-1/runner-used.py` | `6caafa989dda3486f2705c90b48c4f5fabe4c66288675d313bf3272e781f0252` |
+
+The exact executed runner is retained as `attempt-1/runner-used.py`. A subsequent
+local review extended the artifact gate to include the four embedded vector inputs
+in addition to transport sources; the VM execution/cleanup code was unchanged.
+At that review, the gate revalidated the retained manifest because those vector
+inputs were unchanged. Local runner contracts (19 tests) and Ruff passed; Go CI now selects
+those local contracts without invoking SSH. The existing prepare test now mocks
+the historical pinned source receipt instead of assuming the working HEAD equals
+that old pin; production source-pin enforcement remains unchanged.
+
+
+#### Focused runner/evidence and CI review - 2026-11-28
+
+Project checks run 46191422755 for published commit b637fde6 failed in both Rust
+jobs (Windows 141122825926 and Ubuntu 141122825998) at Clippy, after their 41-test
+authority target passed. Both logs identify `clippy::manual_inspect` at
+`connector_authority.rs:386`. Replacing the side-effect-only `map_err` with
+`inspect_err` preserves the original error and clock-failure latch; no lint is
+suppressed and `-D warnings` remains enabled.
+
+The new authority manifest-recording path also opened its output before validating
+source/binary inputs. A failed validation therefore left an empty manifest and
+blocked a normal retry. Its focused regression failed before the fix. Validation
+now completes before exclusive file creation; existing manifests remain protected.
+
+Local verification: 20/20 runner tests, Ruff, Rust formatting and diff checks passed.
+The affected native authority target passed 41/41 tests in an offline local
+container in 42.014 seconds, with cleanup confirmed. The preceding local Clippy
+attempt could not run because the cached Linux toolchain lacks cargo-clippy;
+its failure and cleanup are retained, no component was downloaded, and no hosted
+rerun is claimed. A new CI run is required after publication to confirm both jobs.
+
+All seven recorded VM-artifact hashes and the stored independent cleanup receipts
+were checked locally. No new VM connection or trial occurred during this review.
+The historical VM binary, manifest and source inventory remain unchanged. The
+current source patch now differs because of the CI correction, so that historical
+manifest is not valid for a new run from this worktree. Rebuild and separately
+record new artifacts before any later authorized trial; never relabel old binaries.
+
+Review evidence directory:
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-runner-review`.
+It retains CI failure excerpts, the failed local Clippy attempt, local native test
+results and the incremental review diff. These local files are not hosted CI proof.

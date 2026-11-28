@@ -256,6 +256,15 @@ Preserve the historical SPHERE runner/artifacts, exact positive test selection,
 synthetic-authority label and unconfirmed cleanup after missing remote receipts.
 Local Python/mock passes do not prove compiled overlay or two-VM interoperability.
 
+The same runner's explicit `--authority-tests` mode uses a separately hashed
+`rust-authority` binary and checks the 41 native authority tests on each VM,
+including all seven R1.5 regressions. This is component evidence with supplied
+inputs, not cross-VM interoperability or real clock qualification. Record the exact
+source commit plus transport/embedded-vector patch and build-input hashes; a manifest is not build
+attestation. Keep default checks local, retain remote exit/cleanup requirements,
+and run the adjacent `test_vm_pair.py` contracts selected by Go CI. The test target
+embeds its existing public request bytes so no VM source checkout is required.
+
 ## Local Demo Lab
 
 The separate P1 two-relay fixture is documented in

@@ -91,12 +91,8 @@ fn setup() -> (Gateway, LocalAuthorityProvider) {
     setup_with(|_| {})
 }
 fn setup_with(change: impl FnOnce(&mut serde_json::Value)) -> (Gateway, LocalAuthorityProvider) {
-    let raw = std::fs::read(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../vectors/connector-registration-development-v1/request.cbor"),
-    )
-    .unwrap();
-    let envelope = codec::decode(codec::ALPN, &raw).unwrap();
+    let raw = include_bytes!("../../../vectors/connector-registration-development-v1/request.cbor");
+    let envelope = codec::decode(codec::ALPN, raw).unwrap();
     let mut request = get(map(&envelope).unwrap(), 5).unwrap().clone();
     if let V::Map(fields) = &mut request {
         fields.insert(3, V::Bytes(vec![b'S'; 32]));

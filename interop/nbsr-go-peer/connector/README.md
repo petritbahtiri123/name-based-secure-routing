@@ -106,6 +106,36 @@ uncommitted inventory and remaining runtime gates.
 
 ## Pinned two-VM positive runner (local preparation only until authorized)
 
+The separate `vm_pair.py --authority-tests` profile runs the existing native
+`connector_authority` integration-test binary on each VM. It is a component
+regression check with supplied test inputs, not cross-VM traffic or authenticated
+clock/source qualification. The positive registration profile below is unchanged.
+Build the target offline with the existing cache/resource supervisor and place its
+executable at `<artifacts>/rust-authority`. Its public request fixture is embedded,
+so execution does not require the build machine's source path. Check the portable
+binary locally without a source mount before any authorized VM execution.
+
+From the repository root, with a new artifact/evidence directory:
+
+```text
+python -B interop/nbsr-go-peer/connector/vm_pair.py --repo . --artifacts <artifacts> --authority-tests --record-artifacts
+python -B interop/nbsr-go-peer/connector/vm_pair.py --repo . --artifacts <artifacts> --authority-tests
+python -B interop/nbsr-go-peer/connector/vm_pair.py --repo . --artifacts <artifacts> --authority-tests --run-vm --evidence <new-evidence-directory>
+```
+
+Only the last command contacts VMs and still needs task authorization. The manifest
+binds the base commit, tracked transport/embedded-vector patch and binary hash; it is an
+operator build declaration, not build attestation. Preserve the full build-input
+inventory and patch with evidence. Untracked transport sources reject. Do not
+record a manifest for a binary built from different bytes. Source edits invalidate
+the manifest. The runner requires all seven named R1.5 regressions, a 41-test
+success summary and zero process exits on both hosts. It retains the shared
+95-second work/120-second cleanup deadline and verifies remote worker exit receipts
+before removing only the exclusive staging directory. Unknown worker diagnostics
+are never copied to the public log. Missing receipts leave cleanup unconfirmed.
+The local `test_vm_pair.py` contracts are selected by the existing Go CI profile;
+CI does not run SSH or the VM mode.
+
 `vm_pair.py` adapts the retained SPHERE `run-pair.py` and `test_overlay.py` for
 `38f485cf332480e919b38f26abe9901a800e7a80`. It reuses the current Go/Rust test
 workers, synthetic authority, registration/renewal and retained cleanup checks.

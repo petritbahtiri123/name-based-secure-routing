@@ -17,6 +17,70 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 class VmPairTests(unittest.TestCase):
+    def test_failed_authority_record_validation_leaves_no_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch("sys.argv", ["vm_pair.py", "--repo", str(REPO), "--artifacts", str(root), "--authority-tests", "--record-artifacts"]), patch.object(vm, "authority_receipt", side_effect=ValueError("invalid build source")):
+                with self.assertRaises(ValueError):
+                    vm.main()
+            self.assertFalse((root / "manifest.json").exists())
+
+    def test_authority_native_receipts_require_every_r1_test_and_full_summary(self):
+        expected = set(vm.AUTHORITY_TESTS)
+        for name in expected:
+            self.assertEqual(vm.validate_authority_line(f"test {name} ... ok".encode()), name)
+        self.assertEqual(vm.validate_authority_line(b"test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"), "authority_summary")
+        for line in [b"test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 41 filtered out; finished in 0.01s",
+                     f"test {next(iter(expected))} ... FAILED".encode()]:
+            with self.assertRaises(ValueError):
+                vm.validate_authority_line(line)
+        self.assertIsNone(vm.validate_authority_line(b"private diagnostic must not be logged"))
+
+    def test_authority_profile_does_not_run_handoff_or_change_positive_default(self):
+        with patch.object(vm, "stage") as stage, patch.object(vm, "test") as positive, patch.object(vm, "test_authority") as native:
+            vm.execute({"profile": vm.AUTHORITY_PROFILE, "source_commit": "a" * 40, "artifacts": {}})
+        native.assert_called_once()
+        positive.assert_not_called()
+        self.assertEqual(stage.call_count, 2)
+
+    def test_authority_artifacts_bind_source_patch_and_binary(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "rust-authority").write_bytes(b"fixture")
+            def git(args, **unused):
+                if "rev-parse" in args:
+                    return b"a" * 40 + b"\n"
+                if "diff" in args or "ls-files" in args:
+                    self.assertIn("vectors/connector-registration-development-v1/request.cbor", args)
+                    self.assertIn("vectors/federation-v0.1/signed-vectors.json", args)
+                return b""
+            with patch.object(vm.subprocess, "check_output", side_effect=git):
+                receipt = vm.authority_receipt(REPO, root)
+                (root / "manifest.json").write_text(json.dumps(receipt))
+                self.assertEqual(vm.check_authority_artifacts(REPO, root), receipt)
+                receipt["source_patch_sha256"] = "0" * 64
+                (root / "manifest.json").write_text(json.dumps(receipt))
+                with self.assertRaises(ValueError):
+                    vm.check_authority_artifacts(REPO, root)
+                receipt = vm.authority_receipt(REPO, root)
+                (root / "manifest.json").write_text(json.dumps(receipt))
+                (root / "rust-authority").write_bytes(b"changed")
+                with self.assertRaises(ValueError):
+                    vm.check_authority_artifacts(REPO, root)
+
+    def test_authority_worker_missing_receipt_rejects_without_logging_output(self):
+        proc = Mock()
+        proc.wait.return_value = 0
+        with patch.object(vm, "start", return_value=(proc, object())), patch.object(vm, "each", return_value=iter([b"private data"])), patch.object(vm, "remaining", return_value=20), contextlib.redirect_stdout(io.StringIO()) as output:
+            with self.assertRaises(ValueError):
+                vm.test_authority()
+        self.assertNotIn("private", output.getvalue())
+
+    def test_authority_default_check_remains_local_only(self):
+        with patch("sys.argv", ["vm_pair.py", "--repo", str(REPO), "--artifacts", "unused", "--authority-tests"]), patch.object(vm, "check_authority_artifacts", return_value={}), patch.object(vm, "execute") as execute, contextlib.redirect_stdout(io.StringIO()):
+            vm.main()
+        execute.assert_not_called()
+
     def test_overlay_matches_pinned_source_and_keeps_lifecycle_checks(self):
         original = pinned_sources(REPO)
         go, rust = overlay(*original)
@@ -232,6 +296,7 @@ class VmPairTests(unittest.TestCase):
             destination = Path(temporary) / "overlay"
             with (
                 patch("sys.argv", ["vm_pair.py", "--repo", str(REPO), "--prepare", str(destination)]),
+                patch.object(vm, "source_receipt", return_value=(pinned_sources(REPO), overlay(*pinned_sources(REPO)))),
                 patch.object(vm, "execute") as execute,
                 contextlib.redirect_stdout(io.StringIO()),
             ):

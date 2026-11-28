@@ -383,9 +383,8 @@ impl LocalAuthorityProvider {
         }
         let window = observation
             .interval(now_us, max_drift_ppb)
-            .map_err(|error| {
+            .inspect_err(|_| {
                 self.clock_failed = true;
-                error
             })?;
         self.observe(window)?;
         self.last_monotonic_us = Some(now_us);
