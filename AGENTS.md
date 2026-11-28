@@ -235,6 +235,16 @@ Automatic fixture runs allow at most five cycles/six sessions. Preserve each
 cycle's ownership/receipt evidence and the existing 120-second cleanup-inclusive
 bound; do not silently extend runtime or infer unbounded recovery from this trial.
 
+## Development authority clock arithmetic
+
+The development authority's R1 interval arithmetic is in
+`crates/nbsr-transport/src/connector_clock.rs`, included by the existing
+`connector_authority` integration target. Run that focused target with the
+existing offline cache/resource guards. Supplied observations exercise integer
+bounds and the existing failure latch only; they do not authenticate NTS, clock
+qualification, bootstrap time or runtime readiness. Keep the original measurement
+instant across reads; never reset age to make an interval pass.
+
 ## Pinned two-VM runner
 
 The pinned positive two-VM runner is `interop/nbsr-go-peer/connector/vm_pair.py`;

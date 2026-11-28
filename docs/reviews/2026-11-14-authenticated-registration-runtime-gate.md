@@ -1988,3 +1988,989 @@ selection above passed. The broader CI suite was not rerun. CI command inspectio
 confirms the existing python-protocol profile collects the imported protocol and
 federation tests and selects the ACP checker. No new Go/Rust build, live Docker
 trial, VM access, performance run or hosted CI execution occurred.
+
+
+## Positive two-VM Connector verification — 2026-11-28
+
+This later, separately authorized trial advances only the positive registration/
+renewal case above. The consolidation snapshot and older SPHERE report remain
+historical; their no-new-trial statements do not describe this later run.
+No additional VM trial was run while recording this documentation.
+
+- Runner commit: `1278d1942da5ef96c72449a09dac8d0e94440c96` (`codex/nbsr-v3-wp0-wp1`).
+- Worker source base: `38f485cf332480e919b38f26abe9901a800e7a80`, plus the two-file VM overlay generated
+  by that runner. This is **base plus overlay**, not a clean-base binary claim.
+- Executed runner SHA256: `1e46f255b67a0fd698e3e1c7c14051386d65731b7469c5536277a36d2b2a66bb` (raw local file bytes).
+- Scope: one real Go Connector → Rust Gateway exchange on two Linux/amd64 VMs,
+  with mutual TLS/QUIC and explicitly synthetic authority. Only the Rust test
+  `isolated_go_rust_control_registration` was selected.
+
+### Retained build and trial evidence
+
+Operator-local evidence root (not embedded in the repository):
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-vm-build-1278d194`.
+The trial is `vm-positive-attempt-1`; build commands, image IDs, resource guards,
+compiler output and source inventory remain under the same root. `verification.json`
+is the **build-only** receipt; the later live result is in the trial's `result.json`.
+The build receipt's `vm_execution=false` does not describe the later trial.
+
+Workers were built from existing offline caches with networking disabled and two
+jobs, without executing tests during build. Go took 26.05 seconds and Rust 43.05
+seconds; both exited 0 and their task-owned build containers were removed.
+The manifest retains original and overlaid source hashes. The source inventory
+covers 183 tracked files under the Go module, Rust crate and development fixture
+package. The manifest is an operator build declaration, not a build attestation.
+
+The following retained bytes were rehashed locally when documenting the result:
+
+| Artifact relative to evidence root | SHA256 |
+| --- | --- |
+| `artifacts/go-connector` | `0f4cd69df266ce76634f48f0a2950a8304aea3d1f6e75391d9536cad6a2fc3fa` |
+| `artifacts/rust-gateway` | `f4667f52e2deb115aa0dcc4826264ea74e16491086c7e0811c706b75eb11c284` |
+| `artifacts/request.cbor` | `6f0cfca054c669b9cd83194840b476aebf1e81f5bc32df2dc014452195e10ebe` |
+| `artifacts/manifest.json` | `3173015386e16603ebc5d301011b40e80669b11e955922ce3a71159774c646e6` |
+| `source-inventory.json` | `ea65a09447e859eef9da204389c3a2571a256f36f3ddb033cb10f0d780fcc409` |
+| `overlay.patch` | `77f17e3431f1829cd058085267a7ab9901e2c17f1addb2f471e60f0f303eea81` |
+| `vm-positive-attempt-1/result.json` | `6a0445942d1ea2e73d52b4439d70f4ba99617ccb422e82d7d1d255ccebe677b1` |
+| `vm-positive-attempt-1/redacted.log` | `3926acad9c4a03644a42d1d201c39cb82258f5195925830908d08c718eed306b` |
+| `vm-positive-attempt-1/cleanup-independent.json` | `eef9ac7966998d2c4bb97307b7355d6ca623b31b3e527aa8aded83a0226e6b98` |
+
+### Observed result and cleanup
+
+**PASS**, 82.707684 seconds including staging and runner cleanup, within the
+120-second total bound. The positive worker path validated registration and renewal
+on one connection. The retained log records peer verification, one test passed,
+Connector socket release/exit 0 and Gateway cleanup. The Gateway marker requires
+`gateway_socket_released=true owner_count=0`; both local SSH exits were 0.
+The receipt retains `errors=[]` and `cleanup_confirmed=true`.
+
+Both task-owned staging directories were removed. A subsequent independent
+read-only check on each VM returned exit 0 and
+`staging_absent=true owned_workers_remaining=0`. It checked the exact trial staging
+path and executable links for the worker names, including deleted executable paths;
+it did not stop unrelated processes. Socket release is established by the worker
+checks, separately from this post-run process/directory check. Trial receipt/log
+hashes are also retained in `vm-positive-attempt-1/evidence-sha256.json`.
+
+### Remaining boundary
+
+This proves only the retained positive two-VM synthetic-authority case. It does not
+establish VM restart/SIGKILL, network loss/reconnect, cleanup-failure injection,
+real C1–C6 authority, trusted time/currentness, durable rollback protection or
+private-service dispatch. Those gates remain open; `ready=NOT_ESTABLISHED` and
+Stage 3 is not closed. Lab 8765 and the 20k controller were not used or modified.
+
+
+## Concrete deployment choices for review — 2026-11-28
+
+Status: **PROPOSED, NOT APPROVED OR IMPLEMENTED**. Baseline is runner commit
+`1278d1942da5ef96c72449a09dac8d0e94440c96` and the retained positive VM receipt
+above. This section makes the existing D2/D3 and M1/M3/M4 direction actionable;
+it does not commission a source, allocate wire values, enable a registry flag or
+close Stage 3. Keep the single [C1–C6 inventory](#connector-source-inventory) and
+[source/evidence register](#source-and-evidence-register-initial-unfilled-deployment-record)
+as the assignment records; their UNSELECTED/UNVERIFIED entries remain unchanged.
+
+### Recommended source choices, using the existing domain contracts
+
+Retain the external-pilot direction: qualify an actual authority partner against
+C1–C6, rather than treating a generic identity provider or our own test keys as that
+partner. Use one configured distribution endpoint for the pilot; the destination
+Gateway independently verifies every inner object. The following are proposed
+source responsibilities, not claims that operators or endpoints already exist.
+
+| Existing row | Concrete source choice and reused verification |
+| --- | --- |
+| C1 | The scoped trust authority supplies the authenticated FederationTrustBundle and root/roster/policy succession. Commissioning establishes the initial trust independently. Reuse the bundle, COSE and applicable Option C verification; never let the package authenticate its own initial root. |
+| C2 | The actual name owner and authorized delegates supply signed NOR/delegation history; the appropriate IDENTITY_ROOT supplies transport-key KARs. Reuse delegation verification, purpose-14 KAR and native genesis/request-binding checks, retaining their supported-scope limits. An unsupported ancestry must reject, not use the genesis-only shortcut. |
+| C3 | The exact target controller supplies authenticated controller-mode records and its accepted-history cut. Reuse typed target/scope checks; a valid unrelated controller signature cannot act. |
+| C4 | The commissioned normal authority set supplies the normal 3/5 record, governing roster/control-domain evidence and applicable inclusion/checkpoint/witness proofs. Reuse normal-revocation-v1, Option C and the approved v2 inclusion composition; global-trust-v1 is not a substitute. |
+| C5 | The independently qualified emergency authority set supplies emergency 2/5 evidence under its own authorization. Reuse bounded deny-only rules, including the existing maximum duration; it cannot grant, restore or terminate. Do not infer its membership from C4. |
+| C6 | The publisher transports the complete scoped view; a separately administered status authority supplies grant/key eligibility. Adopt D3's separate keys and independent commissioning/status anchor. Administrative independence needs evidence, not just distinct key IDs. |
+
+Adopt D2's source-authenticated cuts and coverage attestations, including empty
+intervals, with one consistent cross-domain dependency closure. Reject missing or
+conflicting coverage for positive acceptance. Source honesty and accepted-update
+coverage remain explicit trust assumptions; log inclusion is not proof of no
+omissions. Do not silently fall back to publisher-only completeness. Existing
+independently verified applicable negative events still take effect when a full
+positive view cannot be assembled.
+
+**Acceptance before implementation:** fill the existing inventory with actual
+operators, permitted scopes, public key/purpose lineage, endpoint/TLS identities,
+accepted-history boundaries and immutable evidence references. The protocol owner
+must approve the remaining P2 cut/coverage and publisher-withdrawal schemas,
+signer-purpose allocations, Connector profile/action and timing bindings. This
+proposal selects the approach; it does not invent their encodings or numeric IDs.
+
+### M1 choice: independently commissioned package, explicit local import
+
+Choose an operator-delivered immutable bootstrap package, with its expected digest
+and commissioning approval delivered through an independently authenticated change
+record/channel. The publisher download, its TLS certificate and a signature whose
+root is only inside the package cannot supply that independent trust. The deployment
+owner must identify the actual channel and authorized approvers; no additional
+protocol signing quorum is implied by this operational approval record.
+
+Reuse M1's complete package binding: provisioning epoch and exact identities/scope,
+all governing roots/rosters/policies, publisher grant/status anchor, distribution
+identity, M3 recovery namespace, M4 policy, and content digests joining the three
+existing logical references. A separate provisioning consumer authenticates and
+imports these as one context. Keep `validate_config.py` offline and unchanged.
+Import publishes no registration and no READY. Updates/recovery require authorized
+succession and retained history; a missing local store cannot become first install.
+
+**Proof required:** mismatched package/digest/channel, swapped reference contents,
+wrong scope, stale epoch, unauthorized successor and missing prior state all reject.
+Retain the public commissioning record and exact package digest; never private keys.
+
+### M3 choice: local SQLite state plus an independent recovery anchor
+
+Propose a single-writer local SQLite database on the Gateway host, using WAL and
+`synchronous=FULL`, with restricted ownership and bounded transactions/checkpoints.
+This is a new adapter/dependency choice for review, not a claim that SQLite is
+already provisioned. Reuse `scripts/inclusion_persistence.py`'s state/uncertain-commit
+invariants and the client restart/floor ordering, not its memory backend or the
+test-only filesystem trial as production storage. SQLite's commit synchronization
+supports local durability, but does not detect restoring an old valid database or
+VM snapshot. See [SQLite synchronous semantics](https://www.sqlite.org/pragma.html#pragma_synchronous).
+Actual filesystem/virtual-disk durability still needs measured acceptance.
+
+Choose a separately administered recovery-anchor service outside both trial VMs
+and outside their snapshot/backup rollback domain. Pin its public identity and
+namespace through M1; do not co-locate its rollback state with the publisher or
+Gateway backup. The deployment owner must qualify its own non-regression/recovery
+mechanism. A third VM or another ordinary database alone does not prove independence.
+Its authenticated, request-bound reads and compare-and-advance receipts are a
+**proposed contract requiring P2 review**, not an existing API or signer allocation.
+
+Proposed ordering under one serialized writer:
+
+1. Verify the candidate and retain the exact canonical safety snapshot locally as
+   pending, including prior/current transaction identity. Keep lineage, per-domain
+   floors, denials and event bindings distinct; a storage transaction sequence is
+   not a replacement authority revision. Persist no live permit or registration.
+2. Ask the independent anchor to compare the expected predecessor and durably bind
+   the successor snapshot digest/transaction. Same-transaction retry is idempotent;
+   conflicting same-sequence content, regression or an unknown response blocks
+   positive publication. Do not roll back an acknowledged anchor advance.
+3. Durably finalize the matching local snapshot/receipt, then recheck current
+   authority, time and exact attempt binding before publishing a verified view.
+   Any write/acknowledgment/finalization uncertainty keeps admission blocked.
+4. On restart, obtain a fresh authenticated anchor response and fresh currentness.
+   An exact pending snapshot may be reconciled only against its exact anchor
+   receipt and verified contents. Missing/conflicting/older state requires the
+   authorized recovery path; absence is pristine only with authenticated first-
+   provisioning evidence. Never restore live registration from disk.
+
+Network/storage waits must not hold the coordinator event loop. Re-enter it with
+the exact revision/attempt; intervening negative events or time changes invalidate
+a stale positive completion even if its storage/anchor operation succeeded.
+
+This is deliberately not an atomic transaction across two services. Failure at
+any boundary leaves a recoverable pending/uncertain state. Anchor outage blocks
+new publication, not independently required revocation enforcement: retained
+negative effects and existing work use their current rules, with no invented
+termination or ownership release. Disk-full/capacity exhaustion blocks new work;
+never evict safety tombstones merely to free capacity. Compaction requires the
+existing retention obligations to remain provable.
+
+**Proof required:** restart with both local files rolled back, anchor regression,
+missing/corrupt state, response loss before/after anchor advance, crash at every
+publication boundary, conflicting retries and disk-full. Distinguish injected
+exceptions, actual process death and power loss; do not claim an untested level.
+
+### M4 choice: qualified NTS time with an explicit uncertainty adapter
+
+For the Linux pilot, propose chrony with NTS-authenticated, explicitly commissioned
+time sources and a read-only local monitoring adapter feeding the existing
+`TimeWindow`/observed-time checks. Neither chrony installation nor an NTS exchange
+has been verified on the VMs. NTS authenticates time transport; source correctness
+and an acceptable error bound require separate qualification. See the official
+[chrony NTS configuration](https://chrony-project.org/doc/4.6/chrony.conf.html) and
+[tracking measurements](https://chrony-project.org/doc/4.6/chronyc.html#tracking).
+Do not use unauthenticated fallback or infer trusted time from a TLS connection.
+
+The adapter must construct a conservative earliest/latest UTC interval using the
+measured offset, delay/dispersion, sample age and an approved drift/error allowance.
+Root dispersion alone is not the entire bound. Use a suspend-aware monotonic clock
+for elapsed time and serialized deadlines; fresh validation is required after
+restart/resume or a detected discontinuity. Keep the existing invalid-time latch;
+a later good sample cannot silently restore eligibility. Recovery follows the
+reviewed restart/provisioning path without discarding denials or owned resources.
+
+Retain the existing rules: expiry against latest plausible UTC, event effective time
+against earliest plausible UTC, and one serialized timer/event/admission boundary.
+Late dispatch uses the actual effective time; repeated refresh cannot restart grace
+or extend a same-cut deadline. Missing, stale, unsynchronized or over-uncertain time
+blocks positive acceptance; existing work and cleanup retain their separate rules.
+
+**Values and bootstrap still requiring approval:** exact time-source identities,
+maximum uncertainty/sample age, drift allowance, suspension policy and mapping to
+W6/the existing timeout profile. Unknown values fail closed; software defaults are
+not approval. M1 must also specify an independent initial time interval adequate
+for certificate-validity checks, or another approved trusted-time bootstrap.
+Do not bypass certificate dates to break the NTS/TLS bootstrap dependency.
+
+**Proof required:** backward/forward jumps, excessive uncertainty, stale samples,
+source loss/substitution, suspend/resume, expiry during proof/commit and delayed
+revocation delivery. All use the same coordinator and retained cleanup ownership.
+
+### Review decisions and next implementation boundary
+
+Review this as four choices: D2/D3 source responsibilities; M1 import channel and
+package binding; SQLite plus independent anchor and pending-state ordering; chrony/
+NTS plus bounded uncertainty. Approval of these choices does not populate evidence
+rows. The deployment owner supplies actual commissioning/source/custodian/time
+assignments; the protocol owner approves the outstanding P2 contracts and profile
+values. Record those decisions in the existing register before positive-provider
+implementation. No automatic substitution with fixture identities is allowed.
+
+Then follow the existing P3–P6 sequence: verified evidence composition, durable/time
+adapters, sealed provider-to-registration integration, and the scoped live acceptance
+matrix. Reuse the retained positive two-VM result for its stated boundary; do not
+rerun it as a substitute for real-authority evidence. The current development registry
+and `registration_ready()` remain unchanged. This documentation proposes no VM,
+Lab 8765, 20k-controller, credential, dependency-installation or runtime action.
+
+
+### Decision package: recommended selections and owner inputs
+
+The user approved direction K1-K5 on 2026-11-28 and requested exact contracts
+for review before implementation. This approval selects the recommendations below,
+not their implementation, runtime activation or missing deployment assignments. Do not change the existing inventory's evidence status merely
+because these recommendations are accepted. No endpoint, partner or trust key has
+been selected by naming a proposed role.
+
+| Decision | Recommended selection | What the owner must decide or supply |
+| --- | --- | --- |
+| K1 — Pilot authority model | Keep the external-partner pilot and D2 source-authenticated coverage. Require all C1–C6 obligations; retain controller, normal 3/5 and emergency 2/5 separation. One distribution endpoint is sufficient; one signer is not. | Confirm this trust model and identify the accountable partner(s)/source operators, or explicitly report that none is available. Supply public capability/authorization evidence for the existing inventory. Do not appoint local fixtures as an alternative. |
+| K2 — Commissioning | Explicit local import of the immutable M1 package. Obtain its expected digest and root/custodian identity through a separately authenticated commissioning record, independent of the distribution endpoint. Use a named reviewer distinct from the package preparer as an operational check, not a new protocol quorum. | Name the commissioning authority, package preparer, reviewer and actual authenticated channel; identify the independently trusted root/fingerprint and approval record. A GitHub issue alone is a record, not automatically a trusted channel. |
+| K3 — Recovery | SQLite WAL/FULL locally plus the proposed independent, authenticated compare-and-advance anchor. Use a dedicated recovery namespace per provisioning context; retain exact pending/finalized snapshots and no restored live permits. | Confirm the architecture and name the recovery custodian, proposed host/service and administrator/backup separation. Supply evidence that rollback of the Gateway or publisher cannot also roll back the anchor. Do not treat another ordinary VM as sufficient evidence. |
+| K4 — Time | chrony/NTS with qualified source identities, a conservative time-window adapter and suspend-aware monotonic deadlines; no unauthenticated fallback or silent latch reset. Adopt W6's existing proposed bounds unchanged. | Confirm the approach and nominate the time-source operator(s)/identities and initial-time commissioning method. The implementer must derive and prove error bounds; the owner must approve the resulting policy, not guess a drift rate. |
+| K5 — Work sequencing | First prepare exact versioned P2 contracts and their acceptance vectors for review; then implement P3/P4 locally, P5 integration and separately authorized P6 execution. Preserve frozen parents and historical artifacts. | Identify the protocol reviewer/decision owner and confirm this order. Approval to draft contracts is distinct from approval of their final semantics, runtime activation, dependency installation or a VM trial. |
+
+The recommended default when a required real assignment is unavailable is to keep
+positive runtime admission disabled and continue only the separately approved
+contract/offline work. Do not weaken coverage, replace governance with a controller,
+remove a guard or describe a private synthetic deployment as the external pilot.
+
+#### Numeric recommendations to approve with K4
+
+Select W6's existing first-profile table as the single source of numerical limits:
+`U-L <= 2 s`, ingestion lag at most 2 s, new coverage age `U-C <= 5 s`, exclusive
+hard expiry at `C+30 s`, 3 s per fetch attempt and 12 s per refresh cycle. Retain
+its 8–10 s refresh scheduling, startup offline allowance of zero, byte/decoder
+bounds and all shorter governing expiries. These are proposed acceptance limits,
+not measured provider capabilities or approved production defaults. Do not copy a
+second independently maintained W6 table into implementation configuration.
+
+For the new local clock adapter, recommend a **proposed** maximum observation age
+of 1 s and a 250 ms health-check interval. These are adapter detection limits,
+not extra lease/grace time, a network polling rate or permission to delay an earlier
+authority deadline. Deadline timers still fire at their own effective boundary.
+A delayed monitor must fail the next admission check rather than claim its deadline
+was met. Source age and uncertainty must be checked again at final commit.
+The 1 s limit applies to the local observation, not to NTP packet frequency or the
+age of the underlying source measurement. Re-reading unchanged chrony state must
+retain that measurement's original age and grow its uncertainty; it cannot renew
+a source sample, reset its age or reduce its error envelope. A fresh local read
+with stale or unbounded source confidence still rejects positive acceptance.
+
+Derive the UTC interval from a qualified source's error envelope, observed local
+clock offset, elapsed monotonic time, read latency and outward rounding. Grow its
+error allowance with an independently justified maximum oscillator drift; do not
+invent a fixed safe ppm value or assume the last measured skew is a worst-case
+bound. Reject if this cannot establish an interval within W6 or if the local
+observation is older than 1 s. Restart/resume requires fresh validation; an invalid-
+time latch requires the reviewed recovery path. The exact interval algorithm and
+initial-time proof are part of K5's P2 review, not left to implementation guesswork.
+
+#### What the implementer prepares; no owner micro-decisions needed
+
+After direction approval, prepare these concrete contract deliverables using the
+existing P2 section, without adding a parallel protocol registry:
+
+1. C1–C6 accepted-update/cut definitions, complete scoped coverage, empty intervals,
+   cross-domain joins and canonical signed transcripts, with eligible signer roles.
+2. Publisher/status authorization, authenticated withdrawal, replay ordering and
+   authorized succession/recovery; do not add a negative W4 response by assumption.
+3. M1 package/reference binding and the distinct first-provisioning/recovery rules.
+4. M3 anchor namespace, authenticated request/response and idempotency semantics,
+   predecessor/successor binding, concurrent-writer rejection and reconciliation
+   after lost responses or conflicting local/remote snapshots. Bound I/O and pending
+   state without evicting retained denial history or blocking negative enforcement.
+5. M4 interval construction, initial-time bootstrap, invalid-clock recovery and
+   mapping of the proposed adapter/W6 limits to existing profile semantics.
+6. Compatibility/allocation review for the Connector action/profile and any new
+   proof/anchor signer purposes. Use a versioned amendment with pinned parents
+   where required; never assign a production number merely to finish a prototype.
+
+These specifications must be reviewable before their corresponding positive-provider
+implementation. Public byte-level vectors and local negative tests establish only
+contract conformance; actual source qualification, durable recovery and time
+measurements are separate acceptance evidence. Library choices do not supply them.
+
+#### Minimal owner response, with no secrets
+
+The owner can answer this package with the following fields. References may point
+to an existing approved document; passwords, private keys and tokens are not needed.
+
+- **Direction:** accept K1–K5 as proposed, or name the decision ID and requested change.
+- **Authority:** accountable partner/source operator(s) and public capability evidence;
+  use "not yet available" if no qualified source exists.
+- **Commissioning:** responsible authority/reviewer, independent channel and approved
+  public root/package provenance reference, including initial-time provenance.
+- **Recovery:** independent custodian and proposed service/rollback-domain evidence.
+- **Time:** source operator(s)/identities and existing time-policy/evidence reference.
+- **Review:** who can approve protocol amendments and deployment assignments.
+
+For numbered approval in the review conversation, **1 = K1, 2 = K2, 3 = K3,
+4 = K4 (including the explicitly proposed W6/adapter limits), and 5 = K5**.
+An approval of the approach does not assert that the owner inputs in that row
+already exist. Record missing assignments as missing; keep them out of acceptance
+claims. The numbered implementer deliverables above are work items, not this
+approval list.
+
+A direction-only approval permits preparing the next exact contract proposal; it
+must not be recorded as accepted source evidence or permission to enable READY.
+Actual hostnames, public identities and endpoint bindings belong in the existing
+inventory once supplied and verified. With no real partner or independent recovery/
+time evidence, Stage 3 remains open even if every synthetic VM test passes.
+
+
+## Direction approval and exact contract proposal R1 — 2026-11-28
+
+**Approval recorded:** the user approved proposals 1–5 / K1–K5 and authorized
+preparation of exact contracts for review. This includes the proposed W6/adapter
+limits as design targets, not measured capability. No implementation, key creation,
+source commissioning, dependency installation, registry activation, commit or VM
+execution was authorized by that approval. Earlier PROPOSED labels describe their
+historical drafting state; this paragraph is the current direction decision.
+
+**R1 status: DRAFT FOR REVIEW, NOT APPROVED.** R1 supplies the specific proposed
+semantics below. It extends the existing P2 work in this document. Frozen Core,
+Federation, W1–W6 artifact bytes and historical vectors are not edited. The real
+source/operator/key/endpoint/channel assignments in the existing inventory remain
+UNSELECTED/UNVERIFIED. Unknown required bindings reject; null is not an assignment.
+
+### R1.0 Common representation and compatibility
+
+Reuse W1 canonical CBOR/COSE_Sign1, W2 Scope, `b32`, `u64`, `time`, `Ref`, `D`
+and sorting rules. Every map below is closed: all listed keys required, unknown
+keys rejected, no implicit nulls/coercions. Sequences and epochs are positive u64,
+except log size and genesis anchor sequence may be zero where stated. Overflow
+rejects, never wraps. Text literals are exact UTF-8; bounds from W6 apply to all
+network bodies, nested proofs and cumulative decode work, not to each subobject
+independently. No pagination, truncation or extra fetch during verification.
+
+Proposed local proof profile: `connector-authority-contract-review1`. Within that
+profile only, propose object type 1 = signed source cut, 2 = source acceptance
+receipt, 3 = publisher withdrawal. These are draft local Ref discriminators, not
+new Core/Federation object or action allocations. `Ref` hashes the canonical signed
+payload; retain original COSE bytes and verify signatures before consuming effects.
+The profile must be explicitly bound in a separately reviewed commissioning package;
+the existing W3 decoder/allowlist must not accept it by fallback. Existing governing
+records still use their own profiles, verifiers, purposes and threshold containers.
+
+New signatures use independently commissioned local roles `source-cut`,
+`source-acceptance`, `recovery-anchor`; publisher/status retain W5 roles. These role
+strings allocate no global numeric purpose. A key has one exact declared role and
+scope here; no role grants record-issuance authority. A key's own signed payload
+cannot establish its initial authorization. Credential and TLS identities come
+only from commissioning, not response hints or a self-declared issuer.
+
+### R1.1 Source acceptance, authenticated cuts and complete views
+
+Use a random commissioning ID (`cid:b32`) fixed before package creation, plus
+`D(Scope)`, to bind source histories without hashing the enclosing package into
+itself. A source assignment binds `(cid, scope_digest, domain_id, source_id, epoch)`
+and the exact governing record/profile allowlist. Domain IDs remain assigned opaque
+b32 values, not the labels C1–C6. Exactly the commissioned domain set is required.
+
+A source accepts an update only after authenticating the issuer's applicable
+record-issuance authority, validating the original record, and durably appending
+its exact Ref and acceptance metadata. Rejected submissions never receive an
+acceptance receipt. Acceptance time is distinct from the record's effective time;
+future-effective accepted updates are included. A receipt payload is exactly:
+
+```text
+{0: "NBSR-Connector-Source-Acceptance-review1", 1: 1,
+ 2: cid, 3: D(Scope), 4: domain_id, 5: source_id, 6: epoch,
+ 7: sequence, 8: record_ref, 9: accepted_at, 10: effective_at}
+```
+
+`sequence` starts at 1 and increases by one for each accepted update within the
+source/domain/epoch; duplicate submission of the same accepted Ref returns its
+original receipt, never a new acceptance time. A single source serializes append
+and receipt publication. The canonical receipt payload is the accepted-log leaf;
+reuse `nbsr/federation/transparency.py` leaf/node hashing, inclusion and consistency
+algorithms. No existing TypedRevocationRecord leaf mapping is changed. The log
+must retain recoverable history; an acknowledgment without durable append fails
+the source contract even if downstream publication later succeeds.
+
+A cut body is exactly:
+
+```text
+{0: "NBSR-Connector-Source-Cut-Body-review1", 1: 1,
+ 2: cid, 3: D(Scope), 4: domain_id, 5: source_id, 6: epoch,
+ 7: revision, 8: covered_through, 9: accepted_log_size,
+ 10: accepted_log_root, 11: sorted_unique_current_record_refs,
+ 12: sorted_unique_retained_negative_refs,
+ 13: sorted_unique_future_event_refs,
+ 14: sorted_unique_dependency_cuts}
+```
+
+All IDs/roots/digests are b32; `accepted_log_size` is a nonnegative u64; timestamps
+use `time`. A dependency cut is `[domain_id, epoch, revision]`, sorted by domain,
+with no duplicates or self-reference. Cross-domain joins use these immutable
+version tuples, not mutually recursive cut hashes. Every required dependency must
+resolve to the exact named cut in the same complete view, with its authority and
+scope independently verified. Reject a missing or inconsistent join.
+
+Signed-cut payload: `{0: "NBSR-Connector-Source-Cut-review1", 1: 1,
+2: cut_body, 3: D(cut_body), 4: issued_at, 5: valid_until}`. `issued_at` and
+`valid_until` satisfy W6's coverage/validity bounds. W3 Coverage fields 0–5 must
+match the cut body; Coverage field 4 is `D(cut_body)`, and required_evidence_refs
+includes exactly one matching signed-cut Ref plus the required existing governance
+proof Refs. The cut's record lists must not include that signed-cut Ref or an object
+that hashes the cut itself. This prevents a self-referential state commitment.
+
+A cut asserts all scoped updates accepted through `covered_through` are represented
+by the complete current/negative/future state under the assigned domain contract.
+For zero updates, use log size 0 and the existing empty-tree root with explicit
+signed empty lists. An unchanged state still needs a higher cut revision to advance
+time; the prior `(epoch,revision)` remains immutable. Same tuple/different body is
+a conflict; lower epoch/revision rejects. Epoch succession requires independently
+authenticated commissioning, never a restart or exhausted counter.
+
+For a nonempty previously retained log, a larger log size requires an append-only
+consistency path to its new root; equal size requires equal root and an empty path;
+smaller size rejects. Type-1 Artifact bytes contain only the exact cut_sign1 bytes.
+Retain one immutable signed payload/COSE representation per source cut, including
+issued_at/valid_until; re-signing or re-timestamping cannot change an installed
+same-cut State. An initial log root/size comes from commissioning; the empty-root
+case uses the existing verifier's explicit empty-tree rules.
+
+Request-specific consistency paths must not be embedded in W3 State: changing the
+retained predecessor would change State bytes for the same final cut. Propose an
+explicit **R1 transport wrapper successor**, not an in-place W2/W4 extension:
+
+- Request retains W2 keys 1-5, sets key 0 to
+  `NBSR-Connector-Currentness-Request-review1`, and adds required key 6,
+  sorted unique `[domain_id,epoch,log_size,log_root]` retained heads. These must
+  exactly match the verifier's retained cut metadata or commissioned initial
+  heads, alongside the existing retained-state digest. No publisher-supplied base.
+- Publisher payload retains W4 keys 1-9, changes key 0 to
+  `NBSR-Connector-Currentness-Response-review1`, and adds required key 10,
+  `consistency_proofs`. Each sorted unique entry is
+  `[domain_id,epoch,old_size,old_root,new_size,new_root,path]`, with b32 IDs/roots,
+  nonnegative u64 sizes and `path:[b32]`. Require exactly one entry per required
+  coverage domain, including equal-size/empty-path cases; reject surplus entries.
+- Status payload retains W4 keys 1-12, changes key 0 to
+  `NBSR-Connector-Publisher-Status-review1`, and adds required key 13,
+  `D(["NBSR-Connector-Consistency-Proofs-review1",1,consistency_proofs])`.
+  Both signatures still bind the exact request/challenge and state_digest.
+- Compare old tuples to the request and new tuples to the authenticated cuts;
+  run the existing consistency verifier for each. Missing, swapped, inconsistent,
+  cross-epoch or wrong-request paths reject. Each complete body still obeys W6.
+  The HTTP body remains exactly two signed byte strings; proof bytes are inside
+  the publisher signature but outside State, with their digest in the status
+  signature. No proof wrapper can alter a same-cut state_digest.
+
+Select this response/request version only through R1.3's explicit commissioning
+binding. W2/W4 draft1 decoders keep their closed schemas and reject these added
+keys/literals; R1 never negotiates or falls back to draft1 to get acceptance. This
+successor is proposed for review only and has no production allocation/activation.
+
+The source's authenticated coverage assertion, not the Merkle path, attests that
+no accepted applicable update was omitted from the state lists. This retains D2's
+explicit source-honesty/acceptance-boundary assumption; publisher-only completeness
+is prohibited. Qualification must compare retained source receipts/history with
+published cuts, including accepted records that would deny admission. Governing
+artifacts and all State Refs still resolve in the bounded W3 response. Oversized
+views reject; historical safety state is neither evicted nor relabelled absent to
+fit 64 artifacts. A larger profile needs separate review.
+
+### R1.2 Publisher authorization, withdrawal and recovery
+
+W4 remains an authorized-only response; HTTP refusal is still no revocation.
+Propose a separate withdrawal object signed only by the commissioned status role:
+
+```text
+{0: "NBSR-Connector-Publisher-Withdrawal-review1", 1: 1,
+ 2: context_digest, 3: publisher_grant_digest, 4: status_epoch,
+ 5: status_revision, 6: prior_status_commitment,
+ 7: effective_at, 8: issued_at, 9: valid_until, 10: "withdraw"}
+```
+
+Context/grant/prior commitment are b32; times are `time`. Status epoch is fixed by
+commissioning and separate from governing-source epochs. On ingress authenticate
+the exact status key/role, context/grant, policy and validity, then verify status
+history from the retained predecessor. A gap requires authenticated reconciliation;
+no last-writer-wins. Exact duplicate payload is idempotent; conflicting same-revision
+payload latches that scope unavailable for new use. Future-effective withdrawal is
+retained and does not prematurely change current eligibility. At its effective
+boundary it disables new use of that publisher grant, not arbitrary governing
+records or an existing owner's independent work authority. Preserve queued effects
+and original effective times; signature expiry does not erase an already accepted
+withdrawal. Dispatch must recheck the applicable context and existing event rules.
+
+The status-state commitment is
+`D(["NBSR-Connector-Publisher-Ledger-review1",1,context_digest,grant_digest,
+status_epoch,status_revision,authorization_covered_through,
+sorted_effective_withdrawal_refs,sorted_future_refs])`.
+The covered-through value must match W4 field 9 and the authenticated C6 cut.
+Advancing it requires a higher status revision even when eligibility is unchanged;
+an equal status tuple cannot be reused with a different cut or commitment.
+It commits withdrawal payload Refs, not their enclosing status snapshot; the
+withdrawal contains only its predecessor commitment, so there is no hash cycle.
+A newly issued W4 authorized signature may not clear a retained effective withdrawal.
+Recovery requires an independently commissioned successor package/grant, exact
+predecessor reference and explicit disposition of retained negatives, verified
+under the governing recovery policy. No network reply can self-authorize it.
+
+Choose a dedicated bounded status-pull operation, so a withdrawn publisher need
+not produce an impossible W4 authorized response to deliver its withdrawal. Use
+the commissioned status transport binding and W1 transport/error/size rules.
+Request payload is exactly `{0:"NBSR-Connector-Status-Query-review1",1:1,
+2:context_digest,3:grant_digest,4:challenge,5:retained_status_revision,
+6:retained_status_commitment}`; all digests/challenge are b32 and revision is
+positive. Initial status revision/commitment come from commissioning.
+
+The status-role-signed reply is exactly
+`{0:"NBSR-Connector-Status-History-review1",1:1,2:D(request),3:challenge,
+4:context_digest,5:grant_digest,6:status_epoch,7:history,
+8:withdrawal_artifacts,9:issued_at,10:valid_until}`.
+`history` is a nonempty ordered array of
+`[revision,authorization_covered_through,effective_withdrawal_refs,future_refs]`.
+The first row repeats the retained revision/commitment exactly, then every row
+increments revision by one. Recompute each ledger commitment with the formula
+above. A newly introduced withdrawal must name its introduction row's revision
+and the immediately preceding row's commitment. A withdrawal already retained at
+the requested base revision instead matches its exact previously verified Ref and
+signed bytes; do not require history preceding that base row again. Repeated
+appearance in later rows does not change its original predecessor or effective time.
+Retained effective withdrawals cannot disappear. A future Ref remains future or
+moves to effective only when its effective_at <= that row's covered-through time;
+it cannot be dropped, replaced or moved back to future. Reject overlapping lists.
+Newly encountered withdrawals must pass signature/role/validity checks at ingress;
+exact previously authenticated retained withdrawals do not become ineffective just
+because their delivery-signature window later expires. Their continuing typed
+effect and any authorized recovery still follow the original governing contract.
+The final cut must satisfy W6 coverage-age/validity rules and not regress the
+retained cut. `withdrawal_artifacts` uses W3 Artifact encoding, exact type-3
+payloads and status-signature verification; every row's Ref resolves. Missing
+rows/artifacts, unknown keys, oversized history or contradictory retained state
+rejects reconciliation, never truncates or silently resets a floor. The service
+retains history even when this bounded pilot response cannot carry a requested gap;
+that case needs independently authorized recovery or a reviewed larger profile.
+
+After authenticating the response/chain and independently verifying each applicable
+withdrawal, retain future events and dispatch effective ones through the existing
+serialized negative path. This response never authorizes registration. A valid
+C6 cut may carry the same independently verified objects; incomplete positive
+coverage does not erase their negative effects. No unsigned push, invented
+emergency termination or publisher-signed withdrawal is accepted.
+
+### R1.3 Exact bootstrap package and import state
+
+Propose canonical package map:
+
+```text
+{0: "NBSR-Connector-Bootstrap-review1", 1: 1, 2: cid,
+ 3: provisioning_epoch, 4: predecessor_package_digest_or_null, 5: Scope,
+ 6: reference_bindings, 7: source_assignments, 8: governing_artifacts,
+ 9: PublisherGrant, 10: independent_role_assignments,
+ 11: initial_safety_state, 12: recovery_namespace, 13: clock_policy,
+ 14: transport_bindings, 15: approval_record_digest,
+ 16: "connector-currentness-wrapper-review1"}
+```
+
+`cid`, predecessor/approval digests and recovery namespace are b32. Null predecessor
+is allowed only for independently authorized first provisioning; never after state
+loss. Epoch starts at one and succession is exactly predecessor epoch +1. M1 context
+digest uses these exact package bytes under W2's existing context formula; the
+package contains neither its own context digest nor its own package digest.
+
+`reference_bindings` is the closed map of the three existing reference names to
+`[logical_ref_name, content_sha256]`, each unique and nonempty. `source_assignments`
+is sorted by domain ID and contains exactly
+`[domain_id,source_id,epoch,source_contract_digest,scope_digest,
+cut_role_assignment_digest,acceptance_role_assignment_digest,
+initial_log_size,initial_log_root]`. Each role-assignment digest is D of its exact
+commissioned role entry, with distinct keys and exact `source-cut` versus
+`source-acceptance` roles. Both are restricted to this assignment's domain/source/
+epoch/scope. Receipt verification cannot resolve an arbitrary same-scope acceptance
+key from another source, or substitute the cut key for the acceptance key.
+Governing artifacts are the W3 sorted Artifact array and retain exact signed bytes
+and the existing profile/Ref verification rules. Role assignments are sorted unique
+`[role_text,kid,public_key,operator_id,control_domain_id,scope_digest,not_before,
+expires_at,authorization_evidence_ref]`; all digest/identity/key fields are b32,
+`kid` is 1–64 bytes, and the independently authenticated role evidence is mandatory.
+
+Define `initial_safety_state` exactly as the context-independent seed
+`{0:source_floor_vector,1:sorted_retained_denial_refs,
+2:sorted_pending_event_refs,3:status_seed}`. Source floors use W2's tuple encoding
+but exclude the publisher-status namespace. `status_seed` is exactly
+`[status_domain_id:b32,status_epoch:u64,revision:1,covered_through:time]` for the new
+grant. It contains no status commitment derived from the package's own context.
+The new grant starts with empty withdrawal lists, as independently approved by
+commissioning; successor provisioning does not erase predecessor-grant denials.
+All retained predecessor records keep their original context and typed effects.
+No seed/ref content may directly or transitively depend on this package's own
+digest/context; such a reference rejects rather than filling a placeholder hash.
+
+Only after authenticating the complete package and deriving context_digest, compute
+the new grant's genesis status-ledger commitment from R1.2 with the seed's epoch,
+revision and covered-through time and empty lists. Join that derived status floor
+with the seed's source floors to obtain the effective W2 floor vector. Retain the
+seed and derivation separately; never insert the derived commitment into package
+bytes. The first status query uses this derived revision/commitment. Source C6
+coverage cannot put a current-context withdrawal into its bootstrap seed either;
+current-context records are acquired after import. The recovery namespace is
+independently assigned and never reused after an uncertain reset.
+Transport bindings are exact `[service_role,https_origin,path,tls_identity_digest]`
+entries for distribution/status/recovery; allow no redirects, alternate origins or
+trust-on-first-use. Concrete origins and identities remain unfilled, not example
+values accepted by a parser. Field 16 selects exactly the R1.1 wrapper successor;
+an unknown version rejects without fallback. Clock policy is the exact approved
+R1.5 policy map.
+
+The commissioning approval record separately authenticates cid, epoch, predecessor,
+Scope, approved policy/role identities and independently checked reference-content
+digests; it contains no digest of the completed package. The external commissioning
+channel then authenticates the completed package digest. This two-step binding
+avoids approval-record/package self-reference; neither channel identity is derived
+from the package being imported. The package is rejected until every external
+approval/provenance check and applicable governing verifier succeeds.
+
+Import transitions: `UNPROVISIONED -> VALIDATED_PENDING -> COMMITTED_BLOCKED`.
+Only independently proved pristine namespace may enter UNPROVISIONED; missing files
+alone cannot. Persist the complete context and initial anchor state before committing
+references. Failure retains pending/uncertain state and keeps admission blocked.
+Fresh currentness and trusted time are still required after COMMITTED_BLOCKED;
+import never creates a registration. No changes to the offline config validator.
+
+
+### R1.4 Recovery anchor and local publication contract
+
+After M1 authentication, commissioning creates exactly one anchor namespace for
+`(cid, context_digest, recovery_namespace, Scope)`. Its genesis record is sequence
+0 with digest `D(["NBSR-Connector-Anchor-Genesis-review1",1,context_digest,
+initial_safety_state])`. Here initial_safety_state is the exact R1.3 seed; the
+corresponding effective status floor is deterministically derived after import.
+The package does not contain either derived digest. Only
+independent commissioning can create/recover a namespace; a missing lookup is
+`UNPROVISIONED_OR_LOST`, never permission for the Gateway to create it.
+
+Use the commissioned HTTPS origin/path/TLS identity and W1 transport/body limits.
+No discovery, redirects or response-selected endpoint. Request map:
+
+```text
+{0: "NBSR-Connector-Anchor-Request-review1", 1: 1,
+ 2: context_digest, 3: recovery_namespace, 4: op,
+ 5: challenge, 6: transaction_id_or_null,
+ 7: expected_sequence_or_null, 8: expected_digest_or_null,
+ 9: candidate_sequence_or_null, 10: candidate_digest_or_null}
+```
+
+`op` is exactly `read` or `advance`; IDs/digests/challenge are b32. Read requires
+keys 6–10 null. Advance requires all non-null, a fresh transaction ID, and candidate
+sequence exactly expected sequence +1. A transport retry preserves transaction ID
+and predecessor/candidate, but uses a new challenge. Only the independently mapped
+Gateway identity may read/advance its exact namespace; TLS identity is not allowed
+to change the namespace's commissioning policy. Each operation has a 3 s monotonic
+end-to-end budget, no overlap per namespace, and cannot extend any W6/admission
+budget or current view lifetime. A new read/retry is a new bounded operation, not
+permission to restart the caller's already elapsed deadline.
+
+Signed response map:
+
+```text
+{0: "NBSR-Connector-Anchor-Response-review1", 1: 1,
+ 2: context_digest, 3: recovery_namespace, 4: D(request), 5: challenge,
+ 6: result, 7: committed_sequence, 8: committed_digest,
+ 9: committed_transaction_id_or_null, 10: issued_at, 11: valid_until}
+```
+
+`result` is `current`, `advanced`, `duplicate` or `conflict`. The anchor role signs
+only after durable read/commit. Validate exact request/challenge/context, role,
+validity and caller deadline; replayed receipts fail. Genesis is the only record
+with null committed transaction ID. An absent/uncertain namespace returns bounded
+HTTP 503 with no positive receipt. Transport failures convey no authorization.
+
+The service serializes each namespace: exact predecessor match atomically commits
+candidate sequence/digest/transaction before `advanced`. Exact latest transaction
+and candidate retry returns `duplicate`; a different candidate for that transaction
+or any predecessor mismatch returns `conflict`, with the actual committed tuple.
+Read returns `current`. Never turn a conflict receipt into permission to overwrite
+local state or accept a registration. Any reply claiming a lower-than-retained
+sequence, or another digest at equal sequence, is a reconciliation failure.
+
+Local canonical snapshot:
+
+```text
+{0: "NBSR-Connector-Safety-Snapshot-review1", 1: 1,
+ 2: context_digest, 3: recovery_namespace, 4: sequence,
+ 5: transaction_id, 6: predecessor_digest, 7: canonical_floor_vector,
+ 8: sorted_retained_denial_refs, 9: sorted_pending_event_refs,
+ 10: sorted_governing_refs, 11: exact_retained_artifacts}
+```
+
+`exact_retained_artifacts` is the existing sorted Artifact array; all snapshot Refs
+resolve without a network fallback. `D(snapshot)` is the candidate digest. Exclude
+the candidate's own anchor receipt from the snapshot to avoid a digest cycle; store
+it alongside the snapshot after verification. Retain original signed bytes and
+existing componentwise floors. Do not compare a transaction sequence to an authority
+revision. The trusted Gateway verifier enforces semantic non-regression and typed
+negative retention; the anchor enforces storage lineage, not record authorization.
+This design detects rollback under that split, not compromise of both custodians
+or a malicious running verifier. Reconciliation needs the exact acknowledged
+snapshot bytes or independent recovery; knowing a digest alone cannot reconstruct
+missing safety state.
+
+SQLite records have phases `PENDING` and `FINALIZED`; permit at most one pending
+successor per namespace, with immutable candidate/predecessor/transaction identity.
+Persist PENDING under WAL/FULL before sending advance. After a matching advanced/
+duplicate receipt, atomically store it and mark FINALIZED before publication.
+Unknown anchor outcome, write/close failure or process death leaves admission
+blocked. On restart, compare a fresh anchor read with the finalized/pending tuple:
+
+| Local/anchor relation | Required transition |
+| --- | --- |
+| Finalized exactly matches anchor | Load safety state only; require fresh time/currentness before any positive view |
+| Pending candidate exactly matches anchor | Reverify retained snapshot and matching transaction, finalize durably, then require fresh time/currentness |
+| Anchor still equals pending predecessor | Keep the original transaction; retry advance only after safe reconciliation and fresh verification; no publication meanwhile |
+| Missing, older, conflicting or unreconstructable local state | Block and require independently authorized recovery; never choose an older snapshot to make startup succeed |
+| Anchor unavailable or internally rolled back | Block positive publication, preserve denials and owned resources; no local-only fallback |
+
+Negative events and cleanup are never blocked behind network I/O. Their serialized
+state changes invalidate pending positive completions. A pending snapshot is
+immutable once its digest may have reached the anchor: do not merge a later denial
+into it or send changed bytes under its transaction ID. Persist newly verified
+negative/event bytes and exact Refs in a separate local deferred-update journal,
+apply their required runtime effects, and keep positive publication blocked.
+A matching late anchor acknowledgment may finalize the old snapshot only as a
+recovery predecessor, never as an eligible positive view. Reconcile that exact
+transaction, then construct one successor incorporating all deferred negatives,
+current floors and fresh currentness/time; anchor and finalize it before clearing
+the publication block. A stale cleanup callback still cannot release ownership.
+
+On restart, anchor equality covers only the acknowledged snapshot, not an
+unanchored deferred tail. Reconcile the retained journal and complete authenticated
+source histories since the anchored cuts before positive acceptance; inability to
+recover every required negative/future effect keeps admission blocked. A local
+journal or its absence alone cannot prove that a rolled-back tail never existed.
+Retain durable denial/event updates before later positive publication; uncertain
+persistence blocks admission and must not fabricate released ownership. Compaction is unsupported in R1 unless
+an existing approved retention proof applies; exceeding storage/body limits rejects
+new publication without evicting safety state. A later compaction contract needs
+separate review. Process-crash acceptance is not a power-loss durability claim.
+
+### R1.5 Clock policy, bootstrap and exact interval checks
+
+Proposed closed clock policy map:
+
+```text
+{0: "NBSR-Connector-Clock-Policy-review1", 1: 1,
+ 2: max_window_us=2000000, 3: max_local_observation_age_us=1000000,
+ 4: health_check_interval_us=250000, 5: max_drift_ppb,
+ 6: sorted_time_source_identity_digests,
+ 7: initial_time_authority_assignment_digest,
+ 8: oscillator_qualification_evidence_digest}
+```
+
+`max_drift_ppb` is a positive integer strictly less than 1000000000; no deployment
+default is invented. It bounds the monotonic oscillator's fractional rate error
+relative to elapsed UTC, not merely an observed offset or average skew.
+The bound must be independently justified over the qualified hardware,
+suspend and operating conditions; lack of evidence rejects the policy. Identity
+arrays are nonempty, unique b32 values; the two evidence digests are b32 and must
+resolve through commissioned evidence, not self-claims. Numerical adapter targets
+are approved as direction; qualification of this actual policy remains open.
+
+Use integer microseconds and checked arithmetic. A qualified observation supplies
+source-time interval `[a,b]` at monotonic sample instant `m0`, source measurement
+identity/age and the maximum elapsed read latency `r >= 0`. Its interval must
+already cover source correctness/error, network delay/asymmetry and local offset;
+chrony root dispersion alone is not this proof. `m0` refers to that qualified
+observation's timing, not a fabricated new source measurement on each poll.
+For use at monotonic instant `m >= m0`, let
+`delta = m-m0`, `rho = max_drift_ppb`, and
+`d = ceil(delta * rho / (1000000000-rho)) + r`. Derive
+`lo_us = a + delta - d`, `hi_us = b + delta + d`.
+The denominator accounts for a slow monotonic clock: actual elapsed UTC is at most
+`delta * 1000000000 / (1000000000-rho)`. The symmetric lower allowance is deliberately
+conservative for a fast clock. `r` must already be a qualified upper bound in UTC
+microseconds; convert a latency measured by the same oscillator using that rate
+bound before adding it. Reject zero/negative denominator and arithmetic overflow.
+Re-reading unchanged underlying measurements must include all their accrued error
+and age in `[a,b]`; it cannot reset source age or reduce the envelope. Retain source
+measurement identity and its original timestamp independently of local read time.
+
+Reject overflow, negative/out-of-range UTC, inverted interval, unqualified source,
+unsynchronized status, local observation age >1 s, a monotonic discontinuity or
+`hi_us-lo_us >2000000`. Convert outward to existing integer-second TimeWindow:
+`L=floor(lo_us/1000000)`, `U=ceil(hi_us/1000000)`; also require `U-L <=2` under W6.
+Rounding may reject a physically narrower interval; never round inward to pass.
+Apply the existing observed-time floor to L and retain its invalid-time latch.
+Unknown clock confidence blocks admission; recovery cannot erase denial history.
+
+For initial certificate-time validation, propose a separate commissioning-time
+signature role pinned independently by M1 (no numeric purpose allocation). Its
+payload is `{0:"NBSR-Connector-Initial-Time-review1",1:1,2:cid,3:boot_nonce,
+4:challenge,5:earliest_utc_us,6:latest_utc_us}`. Generate fresh independent b32
+boot nonce/challenge, retain monotonic request-send/receipt instants, accept at most
+one matching response per outstanding attempt and reject elapsed time >1 s.
+Its bounds describe the authority's signature instant. At receipt, conservatively
+extend the upper bound by
+`ceil(round_trip_us * 1000000000 / (1000000000-max_drift_ppb))`
+plus independently bounded timestamp/read latency. round_trip_us is measured by
+the qualified monotonic clock; do not treat its nominal ticks as exact elapsed UTC.
+Then apply the same interval/rounding limits. The delivery
+channel carries no private credential and does not establish trust: the independently
+pinned signature and fresh request binding do. It may be independently relayed
+without relying on an as-yet-unvalidated TLS certificate. This is an additional
+commissioning contract for review, not permission to disable TLS date checks.
+Before accepting the initial-time interval, also check that it fits the independently
+commissioned time-role validity and scope; a signature by an unrelated or expired
+key is not bootstrap evidence. After bootstrap, use qualified NTS observations; no fallback to an old bootstrap
+response, arbitrary wall time or reboot-reset floor is allowed.
+
+One serialized owner processes effective events, time loss and final admission.
+Read/recheck the interval, monotonic deadline and exact authority revision at commit;
+expiry uses latest plausible UTC, effective events earliest plausible UTC. Late
+observation does not move an event's effective time or restart drain. Restart/resume
+requires fresh time and currentness; invalid-time recovery must reconcile M3 and
+retain cleanup ownership. The 250 ms monitor is no extra grace or timer guarantee.
+
+### R1.6 Required review vectors and implementation gate
+
+These are literal acceptance cases to instantiate later, **not executed tests**:
+
+| ID | Input/transition | Required result |
+| --- | --- | --- |
+| R01 | All commissioned C1–C6 cuts, exact request/currentness pair, time and anchor publication succeed | Candidate may reach final attempt recheck; no intermediate result is a registration permit |
+| R02 | One missing domain, unqualified source key, omitted known accepted denial or wrong scope | Reject positive candidate; keep existing independently applicable negative enforcement |
+| R03 | Signed empty source interval with correct zero log root vs unsigned/missing empty claim | First may verify; second rejects |
+| R04 | Same source tuple/different body; stale epoch; larger log with inconsistent proof | Reject and retain prior safety state |
+| R05 | Cross-domain tuples from different incompatible views | Reject even when every individual signature is valid |
+| R06 | Governing normal 2/5, wrong-purpose signer or emergency grant/termination | Existing governing verifier rejects; source-cut signature cannot override it |
+| R07 | Valid future publisher withdrawal, dispatch, then a fresh W4 authorized wrapper | Retain pending event; withdraw at effective boundary; wrapper cannot clear withdrawal |
+| R08 | Status/anchor response from another challenge, context, grant or namespace | Reject without changing owner or floors |
+| R09 | Bootstrap self-trusted root, swapped reference digest, unknown channel or lost local state posing as pristine | Reject import; remain blocked |
+| R10 | Anchor advance succeeds but response is lost; exact retry vs changed candidate | Exact latest retry is duplicate; changed candidate conflicts; neither skips local finalization |
+| R11 | Crash before pending write, after pending write, after anchor advance or after finalization | Recover only by the R1.4 table; no restored live registration |
+| R12 | Both local files restored to older valid bytes; external anchor remains newer | Block; require exact acknowledged state/recovery, not signatures alone |
+| R13 | Negative event or clock loss while positive storage/network completion is pending | Apply applicable negative effect; discard stale positive completion; retain ownership until cleanup confirmation |
+| R14 | Observation ages 1000000/1000001 us and rounded widths 2/3 seconds | Boundary age/width may pass other checks; larger values reject |
+| R15 | Repeated read of unchanged source measurement, clock rollback, resume or bootstrap-response replay | No renewed source confidence; reject/latch/revalidate as specified |
+| R16 | Two writers or stale cleanup ticket; disk full; historical retention exceeds bounds | At most one matching anchor successor; no premature owner release or safety-state eviction |
+| R17 | Bootstrap contains its own context-bound status commitment vs context-independent status seed | First rejects as cyclic; second derives the status floor only after authenticating the package/context |
+| R18 | Monotonic clock is slow by the qualified rate bound; rho reaches 1000000000 | Corrected interval contains actual elapsed UTC; singular/out-of-range policy rejects |
+| R19 | Retained withdrawal reappears after its original signature window or before the query's base row | Match retained authenticated bytes/effects without requiring earlier history again; new unrelated or unverified input still rejects |
+| R20 | Source A acceptance receipt signed by source B's same-scope acceptance key | Reject by exact source/domain/epoch role assignment despite a valid signature |
+| R21 | Denial arrives after pending snapshot was sent; old anchor acknowledgment arrives afterward | Never mutate the in-flight candidate or publish it; persist/reconcile deferred effects and anchor the next safe successor |
+| R22 | Same final cuts queried from different retained log heads; swapped paths or draft1/R1 mixed wrappers | State/state_digest stays identical; request-specific proofs verify outside State; wrong binding or mixed version rejects |
+
+Review must confirm the local proof discriminators/roles, cycle-free package/cut/
+ledger/anchor hashing, negative-event preservation, integer-time calculation and
+compatibility with W1–W6 and frozen governing profiles. A production Connector
+profile/action assignment and any global purpose allocation remain a separate
+versioned approval; R1's local labels do not supply them. No registry flags change.
+
+The deployment register is intentionally unchanged: partner/source identities,
+commissioning channel, real package digest, recovery custodian, time-source identities
+and oscillator qualification evidence are still unfilled. Before implementation,
+review these R1 semantics and pin their approved revision/digest; before a real pilot,
+qualify the actual assignments and obtain its execution scope. Neither approval of
+K1–K5 nor this draft closes Stage 3 or authorizes new VM activity.
+
+
+#### Implementation readiness after this R1 review
+
+The corrected R1 remains a proposal awaiting approval, not a passing implementation.
+After approval, begin with its bounded local contract verification and regression
+cases, reusing the existing COSE/CBOR/transparency primitives and native signature/
+KAR/genesis checks. Reuse the ownership/cleanup coordinator and snapshot invariants
+at their existing seams; the Go internal HTTP client is a design/conformance reuse
+candidate, not a Rust-importable provider. The SQLite adapter, independent anchor
+service, clock adapter and real-source composition are still missing implementation,
+not new names for the existing memory/synthetic fixtures. Use the existing
+[implementation seam table](#existing-implementation-seams-and-proposed-ownership)
+for ownership; do not create a second coordinator, protocol decoder or VM launcher.
+
+The positive VM runner already exists and its retained result remains valid for its
+synthetic boundary. Extend it only for the approved integration and cases it lacks;
+rerun the positive case when that integration changes, not merely to repeat a green
+result. Full real-authority VM acceptance still requires the unfilled deployment
+assignments, qualified drift/time evidence, approved runtime profile and separately
+authorized execution. R01–R22 are proposed test obligations, not 22 passing tests.
+
+
+#### R1 approval and first local implementation — 2026-11-28
+
+The user approved corrected R1 and authorized local implementation and relevant
+local tests, with diff review before commit. This supersedes the historical draft
+status above; it does not authorize VM execution, source commissioning, runtime
+activation, commit or push. The approved R1.0–R1.6 section bytes (UTF-8, existing
+line endings, through the implementation-readiness heading excluded) have SHA-256
+`1751280c538cf1c2017a6f017083bf85f97b319cf03c2348a772ab5f4d75e336`.
+
+The first increment implements the R1.5 integer interval calculation in
+`crates/nbsr-transport/src/connector_clock.rs`, included by the existing test-only
+`connector_authority` target. The existing TimeWindow type moves there and is
+re-exported at the original authority path. `observe_interval` feeds the result
+through the existing provider's observed-time floor; calculation failure sets the
+same permanent invalid-clock latch. No second coordinator or clock recovery path
+is introduced. Existing callers and registration readiness remain unchanged.
+
+This is arithmetic and latch integration with explicitly supplied observations,
+not a qualified clock adapter. Authentication of measurement identity, NTS/source
+confidence, repeated-measurement identity tracking, resume detection, clock-policy
+commissioning and initial signed-time bootstrap remain required. R14/R18 receive
+local boundary coverage; this increment does not satisfy the complete R15 or R1
+acceptance matrix. M1, M3, the wrapper successor and real-source composition remain
+subsequent implementation work. Unfilled deployment assignments remain unfilled.
+
+Focused test: the existing `connector_authority` Cargo integration target, offline
+with its verified cache and existing resource supervisor. These checks require no
+network, credentials, VM access or production authority activation.
+
+Local validation: 40/40 tests passed in `connector_authority` (including five new
+clock arithmetic tests and one provider-latch regression), and the same five
+arithmetic tests passed with the provisioned Windows rustc. `rustfmt --check`
+and `git diff --check` passed. The local offline container completed in 39.773 s
+with cleanup confirmed. No VM, Lab or benchmark-controller operations ran.
+
+Retained earlier outcomes: the sparse checkout initially lacked a tracked support
+file; one incomplete temporary materialization was stopped and cleaned up; the
+first complete-source run passed 39 tests and failed the new zero-UTC expectation.
+The test was corrected to accept exactly zero and reject negative bounds. None of
+these outcomes was discarded or relabelled as passing. Tracked sparse inputs were
+materialized only in a task-owned external source copy, with the changed source
+bytes checked against this worktree. Existing fixture bytes were not regenerated.
+
+Local evidence directory: `C:/Users/bajra/Documents/Codex/2026-11-28/connector-r1-local`.
+It retains `source-manifest.json`, supervisor results/logs, and `reproduce.ps1`
+(the exact offline Cargo command, cache image, limits and source mount). No
+claim is made that these local evidence files are already committed or portable
+to an unprovisioned machine.
+
+
+R1.5 focused review: a repeated interval read could move monotonic time from
+20 to 19 microseconds while producing the same rounded UTC TimeWindow. The
+existing second-resolution floor did not detect that rollback. The development
+provider now retains its last successfully observed monotonic microsecond value;
+a lower value latches the existing clock failure. Equal readings remain valid,
+and a later increasing reading does not clear the latch. No owner, denial or
+cleanup state is released by this correction.
+
+The focused regression failed before the fix at the rollback assertion. After
+the fix, the existing `connector_authority` target passed 41/41 tests offline in
+39.997 seconds. Both review containers have confirmed cleanup. `rustfmt --check`
+and `git diff --check` passed. Retained review logs are `review-red.log/json` and
+`review-green.log/json` in the same local evidence directory; updated tested-source
+hashes are in `source-manifest-review.json`. This does not add source-identity,
+resume/restart recovery, authenticated clock confidence or runtime readiness.

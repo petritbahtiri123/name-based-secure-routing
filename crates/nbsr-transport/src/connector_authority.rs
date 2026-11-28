@@ -12,10 +12,13 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
+#[path = "connector_clock.rs"]
+mod clock;
 #[path = "connector_kar.rs"]
 mod kar;
 #[path = "connector_normal_kar.rs"]
 mod normal_kar;
+pub use clock::{Observation, TimeWindow};
 
 const PROFILE: &str = "nbsr-federation-revocation-inclusion-dev-v1";
 const GROUP: &str = "normal-revocation";
@@ -116,11 +119,6 @@ fn signed(wire: &V, key: &J, t: TimeWindow, purpose: u64) -> Result<V> {
     )?;
     codec::decode_value(payload)
 }
-#[derive(Clone, Copy)]
-pub struct TimeWindow {
-    pub earliest: u64,
-    pub latest: u64,
-}
 pub struct VerifiedOwnerEvent {
     provider: Arc<()>,
     revision: u64,
@@ -148,6 +146,7 @@ pub struct LocalAuthorityProvider {
     context: Vec<u8>,
     revision: u64,
     last_time: u64,
+    last_monotonic_us: Option<u64>,
     clock_failed: bool,
     record: Option<Vec<u8>>,
     events: BTreeMap<Vec<u8>, Vec<u8>>,
@@ -358,6 +357,7 @@ impl LocalAuthorityProvider {
             context: expected.to_vec(),
             revision: 1,
             last_time: 0,
+            last_monotonic_us: None,
             clock_failed: false,
             record: None,
             events: BTreeMap::new(),
@@ -368,6 +368,28 @@ impl LocalAuthorityProvider {
     }
     pub fn registration_ready(&self) -> bool {
         false
+    }
+    /// Development-only supplied observation, not authenticated clock confidence.
+    pub fn observe_interval(
+        &mut self,
+        observation: Observation,
+        now_us: u64,
+        max_drift_ppb: u64,
+    ) -> Result<TimeWindow> {
+        // A rollback within one UTC second is invisible to the rounded floor.
+        if self.last_monotonic_us.is_some_and(|last| now_us < last) {
+            self.clock_failed = true;
+            return Err("rolled-back monotonic clock");
+        }
+        let window = observation
+            .interval(now_us, max_drift_ppb)
+            .map_err(|error| {
+                self.clock_failed = true;
+                error
+            })?;
+        self.observe(window)?;
+        self.last_monotonic_us = Some(now_us);
+        Ok(window)
     }
     fn observe(&mut self, t: TimeWindow) -> Result<()> {
         if self.clock_failed

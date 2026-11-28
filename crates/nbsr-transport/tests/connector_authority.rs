@@ -17,8 +17,47 @@ use codec::{Value as V, bytes, get, map};
 use owner::{Binding, Gateway, Owner};
 use sha2::{Digest, Sha256};
 
+#[test]
+fn r1_interval_failure_latches_existing_authority_clock() {
+    let (_, mut provider) = setup();
+    let observation = authority::Observation {
+        earliest_us: 1_750_000_100_000_000,
+        latest_us: 1_750_000_100_000_000,
+        monotonic_us: 10,
+        read_latency_us: 0,
+    };
+    assert!(provider.observe_interval(observation, 10, 1).is_ok());
+    assert!(
+        provider
+            .observe_interval(observation, 1_000_011, 1)
+            .is_err()
+    );
+    assert!(provider.observe_interval(observation, 10, 1).is_err());
+    assert!(!provider.registration_ready());
+}
+
 #[path = "support/connector_normal_kar.rs"]
 mod normal_kar;
+
+#[test]
+fn r1_subsecond_monotonic_rollback_latches_even_when_utc_floor_is_unchanged() {
+    let (_, mut provider) = setup();
+    let observation = authority::Observation {
+        earliest_us: 1_750_000_100_000_000,
+        latest_us: 1_750_000_100_000_000,
+        monotonic_us: 10,
+        read_latency_us: 0,
+    };
+    let first = provider.observe_interval(observation, 20, 1).unwrap();
+    assert_eq!(first, observation.interval(19, 1).unwrap());
+    assert_eq!(
+        provider.observe_interval(observation, 20, 1).unwrap(),
+        first
+    );
+    assert!(provider.observe_interval(observation, 19, 1).is_err());
+    assert!(provider.observe_interval(observation, 21, 1).is_err());
+    assert!(!provider.registration_ready());
+}
 
 fn fixture() -> serde_json::Value {
     serde_json::from_str(include_str!(
