@@ -145,7 +145,9 @@ def command_groups(profile: str) -> list[Command]:
                                                         "tests/federation/test_inclusion_persistence.py")),
                 Command("exporter-vectors", (py, "scripts/generate_wp4_exporter_vectors.py", "--check"))]
     if profile == "rust":
+        stage3_cargo = tuple("crates/nbsr-connector-stage3/Cargo.toml" if part == "crates/nbsr-transport/Cargo.toml" else part for part in cargo)
         return [Command("rust-format", ("cargo", "fmt", "--manifest-path", "crates/nbsr-transport/Cargo.toml", "--check")),
+                Command("rust-stage3-format", ("cargo", "fmt", "--manifest-path", "crates/nbsr-connector-stage3/Cargo.toml", "--check")),
                 Command("rust-default", ("cargo", "check", "--locked", "--offline", "--manifest-path",
                                          "crates/nbsr-transport/Cargo.toml", "--jobs", "2", "--lib")),
                 Command("rust-library", cargo + ("--lib",)),
@@ -157,7 +159,7 @@ def command_groups(profile: str) -> list[Command]:
                                                    "--test", "connector_authority", "--test", "connector_kar",
                                                    "--test", "connector_genesis")),
                 Command("rust-connector-initial-time", cargo + ("--test", "connector_initial_time")),
-                Command("rust-connector-storage", cargo + ("--features", "connector-storage-fixture", "--test", "connector_storage", "--test", "connector_authority")),
+                Command("rust-connector-storage", stage3_cargo + ("--features", "connector-storage-fixture", "--test", "connector_storage", "--test", "connector_authority")),
                 Command("rust-dispatch-boundary", cargo + ("--bin", "wp8_interop_server", "connector_refusal_tests::connector_unavailable_refuses_actual_dispatch_before_supervisor", "--", "--exact", "--test-threads=1")),
                 Command("rust-direct-boundary", cargo + ("--bin", "wp8_interop_server", "connector_refusal_tests::direct_demo_keeps_request_validation_before_supervisor", "--", "--exact", "--test-threads=1")),
                 Command("rust-wrapper-refusal", cargo + ("--test", "demo_backend", "connector_mode_refuses_through_private_route_wrapper_before_supervisor", "--", "--exact", "--test-threads=1")),

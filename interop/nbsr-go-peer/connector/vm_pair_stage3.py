@@ -13,6 +13,7 @@ PROFILE = "connector-stage3-native-conformance-v1"
 BINARIES = ("rust-stage3", "rust-authority")
 INPUTS = (
     "crates/nbsr-transport",
+    "crates/nbsr-connector-stage3",
     "vectors/connector-registration-development-v1/request.cbor",
     "vectors/connector-authority-local-v1/cases.json",
     "vectors/federation-v0.1-schema-proposal/literal-fixtures.json",

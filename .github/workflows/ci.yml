@@ -135,12 +135,12 @@
           "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
           "with": {
             "path": "~/.cargo/registry",
-            "key": "cargo-${{ runner.os }}-1.97.1-${{ hashFiles('crates/nbsr-transport/Cargo.lock') }}"
+            "key": "cargo-${{ runner.os }}-1.97.1-${{ hashFiles('crates/nbsr-transport/Cargo.lock', 'crates/nbsr-connector-stage3/Cargo.lock') }}"
           }
         },
         {
           "name": "Fetch locked dependencies",
-          "run": "cargo fetch --locked --manifest-path crates/nbsr-transport/Cargo.toml"
+          "run": "cargo fetch --locked --manifest-path crates/nbsr-transport/Cargo.toml\ncargo fetch --locked --manifest-path crates/nbsr-connector-stage3/Cargo.toml"
         },
         {
           "uses": "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e",
@@ -164,14 +164,14 @@
         },
         {
           "name": "Verify lockfile is unchanged",
-          "run": "git diff --exit-code -- crates/nbsr-transport/Cargo.lock"
+          "run": "git diff --exit-code -- crates/nbsr-transport/Cargo.lock crates/nbsr-connector-stage3/Cargo.lock"
         },
         {
           "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
           "if": "success() && github.event_name == 'push' && github.ref == 'refs/heads/codex/nbsr-v3-wp0-wp1'",
           "with": {
             "path": "~/.cargo/registry",
-            "key": "cargo-${{ runner.os }}-1.97.1-${{ hashFiles('crates/nbsr-transport/Cargo.lock') }}"
+            "key": "cargo-${{ runner.os }}-1.97.1-${{ hashFiles('crates/nbsr-transport/Cargo.lock', 'crates/nbsr-connector-stage3/Cargo.lock') }}"
           }
         },
         {

@@ -502,7 +502,7 @@ not native M1 provenance, R2 support or positive registration readiness.
 The test-only `connector_storage` target requires explicit
 `--features connector-storage-fixture`. It uses pinned optional rusqlite with
 bundled SQLite and the existing Python history slot/schema names. Run
-`cargo test --release --locked --offline --manifest-path crates/nbsr-transport/Cargo.toml --features connector-storage-fixture --jobs 1 --test connector_storage`
+`cargo test --release --locked --offline --manifest-path crates/nbsr-connector-stage3/Cargo.toml --features connector-storage-fixture --jobs 1 --test connector_storage`
 under the existing cache/resource supervisor. The dependency is absent from default
 features; hosted Rust CI selects this target explicitly. Its tests use disposable
 caller-owned roots and cover WAL/FULL, transaction rollback, writer contention and
@@ -513,8 +513,11 @@ authority pins merely to admit this development prerequisite.
 
 ## Native Stage 3 local composition
 
-The optional `connector-storage-fixture` feature also selects the authority target
-for native composition. Run the existing supervised offline Cargo command with
+The optional `connector-storage-fixture` feature belongs to the isolated
+`crates/nbsr-connector-stage3` conformance package, with its own lockfile. It reuses
+transport source/test helpers without adding SQLite to the frozen transport
+manifest or lockfile. Never refresh historical authority pins for a test dependency.
+It also selects the authority target for native composition. Run the existing supervised offline Cargo command with
 `--test connector_storage --test connector_authority`. Shared temporary-root and
 public deterministic signing helpers are in
 `crates/nbsr-transport/tests/support/connector_stage3_fixture.rs`. Retained native
@@ -580,3 +583,10 @@ tests establish actual SQLITE_FULL without filling a host disk. Process exit
 and logical backup restoration do not establish VM power-loss durability or
 independent production anchor custody. Check new and historical fixture bytes
 with `tests/federation/test_connector_native_fixtures.py`.
+
+Historical trust-admission fixture source hashes remain snapshots. Its reproduction
+check pins the whole original fixture and compares every artifact/semantic output;
+only the explicitly reviewed R2 helper/provenance-checker sources may differ from
+that snapshot. An unreviewed source change still rejects. Do not regenerate the
+historical fixture to update its provenance. CI fetches/checks both separate Cargo
+lockfiles; the frozen transport manifest and lockfile must match their original pins.

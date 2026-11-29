@@ -387,6 +387,7 @@ pub fn decode_value(wire: &[u8]) -> Result<Value> {
 
 /// Explicit R1 authority-document profile, matching Python DEFAULT_LIMITS.
 /// Connector messages keep the original decoder and bounds above.
+#[allow(dead_code)] // Used only by the explicit authority/conformance targets.
 pub fn decode_authority_value(wire: &[u8]) -> Result<Value> {
     require!(!wire.is_empty() && wire.len() <= 65536);
     let mut d = Decoder {

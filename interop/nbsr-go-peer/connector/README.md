@@ -395,7 +395,8 @@ profile on each VM. Do not report its component tests as inter-host exchanges.
 Prepare manifests with `--record-artifacts` only after supervised builds and
 exact binary test-inventory extraction; record dirty/untracked source hashes.
 
-The live target is `connector_stage3_live` with feature
+The live target is `connector_stage3_live` in the isolated
+`crates/nbsr-connector-stage3/Cargo.toml` package with feature
 `connector-storage-fixture`; its opt-in test is
 `native_go_rust_commissioned_control`. The Go worker is built with
 `connector_development` and selects `TestStage3ComposedProcess`. The VM profile

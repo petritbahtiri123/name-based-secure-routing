@@ -4916,3 +4916,69 @@ qualified M1 commissioning, M3 custody and M4 time, separately approved real-aut
 execution and evidence/cleanup. These remain UNSELECTED/UNVERIFIED where previously
 unfilled. Generic reprovisioning, arbitrary history/target support, physical power-loss
 and Stage 4/5 reconnect/application relay are not silently included in this gate.
+
+##### CI follow-up: preserve frozen build authority and historical evidence
+
+Commit `832b4d6d73af30b3f51c0b02b896980b4679f8cf` was SSH-signed, locally verified
+and GitHub Verified. Its first hosted [Project checks run](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/46295082783)
+exposed three acceptance problems despite the passing local/VM functional tests:
+
+1. The optional SQLite dependency changed the transport manifest/lock, which the
+   historical lifecycle authority pins prohibit. The implementation now uses the
+   separate `crates/nbsr-connector-stage3` conformance package and lockfile. It moves
+   the storage/live entry targets and includes the existing authority target and
+   source helpers; it does not fork the verifiers. Transport `Cargo.toml` and
+   `Cargo.lock` are restored exactly to their frozen bytes. No registry pin changes.
+2. The retained trust-admission fixture includes historical source hashes for two
+   helpers intentionally extended by R2. Equating those old hashes with the current
+   builder contradicts their snapshot meaning. The check now pins the **entire
+   original fixture**, still requires every generated artifact/semantic output to
+   match, and permits provenance differences only for those two reviewed helpers
+   plus the reproduction checker itself. Historical bytes are not regenerated.
+   Regressions reject changed historical pins, changed artifacts and any unreviewed
+   source difference. The CLI and test reuse the same verification function.
+3. Clippy treats an authority-only decoder and three cross-target event helpers as
+   unused in other integration targets. Narrow dead-code annotations document their
+   actual conformance consumers; no runtime check or rejection is disabled.
+
+The isolated package is explicitly selected by CI, including format checks,
+dependency fetch/cache keys and unchanged-lock checks. The new focused regression
+also enforces the original transport build pins. No benchmark source or settings
+were changed. A first local baseline/CI check hit omitted sparse-checkout files;
+the affected original Git inputs were materialized only in the isolated checkout,
+and the same checks passed without changing their expectations. The container has
+neither clippy nor rustfmt installed: those attempts are retained as unavailable,
+not PASS. Installed host rustfmt checks passed on the complete checkout; hosted
+Clippy remains the authoritative follow-up check on the published revision.
+
+Current evidence is the `ci_followup` entry in the existing
+[evidence register](2026-11-29-connector-stage3-development-evidence.json). Earlier
+binary hashes and VM results above remain historical, not overwritten.
+Evidence root:
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-stage3-composed/ci-fix/`.
+The new source archive SHA-256 is
+`cf8caa2a182cc4a7ed64b87555fa82ea74c3a8b3259beba00d07590dabd5d1b9`, based on
+`832b4d6d73af30b3f51c0b02b896980b4679f8cf` plus the exact recorded working inputs.
+
+| New binary | SHA-256 |
+| --- | --- |
+| `rust-stage3` | `1dd20149ab6db678ed6ccac90198818d50f00a94fd0b1349c247a4983e4f02ae` |
+| `rust-authority` | `500058e5bf1678fd1e5b9bd1ebad6d7a6dc93b3df62bbd93db49ec7e1ca5a896` |
+| `rust-stage3-live` | `328dfe503369eab3e5c05c899df93b8ec4847e8e196c9bca995d59ba1fc8fec5` |
+| `go-connector` (unchanged) | `dc566efa9a930db76233c655c945f2a054905837d4c36d7ec7b2b09eddf33dde` |
+
+Validation after isolation: original fourteen-file suite **700 PASS**, with the
+same twenty original counter vectors; **90 focused Python checks**, **31 runner
+contracts**, **82 + 56 native tests** and **7 local live cases**. The new binaries
+then passed the unfiltered native targets on both VMs (**276 executions**) and all
+seven inter-host cases. Every new run retains both cleanup receipts and independent
+staging/process-absence checks in `vm-final-<case>/`. The R01-R22 mapping above still
+applies to the same shared implementation and now has separate build provenance.
+These results close the named development profile only; real commissioning,
+production readiness, the external pilot and Stage 4/5 remain separate.
+
+Use the reproduction commands above with `$e` set to this `ci-fix` evidence root;
+use `crates/nbsr-connector-stage3/Cargo.toml` for the optional native storage/live
+builds. Never pass that feature to the frozen transport package. Keep historical
+manifests immutable after commit; new reruns require a new manifest matching the
+selected checkout and the same verified build bytes.

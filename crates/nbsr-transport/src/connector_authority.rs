@@ -179,11 +179,13 @@ pub struct VerifiedOwnerEvent {
     expires: u64,
 }
 impl VerifiedOwnerEvent {
+    #[allow(dead_code)] // Used by the separate Stage 3 conformance target.
     pub(crate) fn matches_owner_binding(&self, binding: &Binding) -> bool {
         &self.owner.binding == binding
     }
     /// The selected R2 profile hashes the original canonical record payload,
     /// while its existing verifier authenticates the complete proof package.
+    #[allow(dead_code)] // Used by the separate Stage 3 conformance target.
     pub(crate) fn snapshot_artifact(&self) -> Result<(V, Vec<u8>)> {
         let package = codec::decode_value(&self.evidence)?;
         Ok((
@@ -196,6 +198,7 @@ impl VerifiedOwnerEvent {
         ))
     }
     /// Original authenticated package for the separate deferred-update journal.
+    #[allow(dead_code)] // Used by the separate Stage 3 conformance target.
     pub fn retained_evidence(&self) -> &[u8] {
         &self.evidence
     }

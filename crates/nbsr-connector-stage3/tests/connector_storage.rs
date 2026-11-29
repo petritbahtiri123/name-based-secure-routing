@@ -1,42 +1,44 @@
-#[path = "../src/connector_anchor.rs"]
+#[path = "../../nbsr-transport/src/connector_anchor.rs"]
 mod anchor;
-#[path = "../src/connector_authority.rs"]
+#[path = "../../nbsr-transport/src/connector_authority.rs"]
 mod authority;
-#[path = "../src/connector_bootstrap.rs"]
+#[path = "../../nbsr-transport/src/connector_bootstrap.rs"]
 mod bootstrap;
-#[path = "../src/connector_control.rs"]
+#[path = "../../nbsr-transport/src/connector_control.rs"]
 #[allow(dead_code)]
 mod codec;
-#[path = "../src/connector_currentness.rs"]
+#[path = "../../nbsr-transport/src/connector_currentness.rs"]
 mod currentness;
-#[path = "support/connector_genesis.rs"]
+#[path = "../../nbsr-transport/tests/support/connector_genesis.rs"]
 mod genesis;
-#[path = "../src/connector_genesis_provider.rs"]
+#[path = "../../nbsr-transport/src/connector_genesis_provider.rs"]
 mod genesis_provider;
 use authority::clock;
-#[path = "../src/connector_cleanup.rs"]
+#[path = "../../nbsr-transport/src/connector_cleanup.rs"]
 mod cleanup;
-#[path = "../src/connector_initial_time.rs"]
+#[path = "../../nbsr-transport/src/connector_initial_time.rs"]
 mod initial;
-#[path = "../src/connector_kar.rs"]
+#[path = "../../nbsr-transport/src/connector_kar.rs"]
 mod kar;
-#[path = "../src/connector_registration.rs"]
+#[path = "../../nbsr-transport/src/connector_registration.rs"]
 mod owner;
-#[path = "../src/connector_publication.rs"]
+#[path = "../../nbsr-transport/src/connector_publication.rs"]
 mod publication;
-#[path = "support/connector_request_evidence.rs"]
+#[path = "../../nbsr-transport/tests/support/connector_request_evidence.rs"]
 mod request_evidence;
-#[path = "../src/connector_signature.rs"]
+#[path = "../../nbsr-transport/src/connector_signature.rs"]
 #[allow(dead_code)]
 mod signature;
-#[path = "../src/connector_source.rs"]
+#[path = "../../nbsr-transport/src/connector_source.rs"]
 mod source;
-#[path = "../src/connector_storage.rs"]
+#[path = "../../nbsr-transport/src/connector_storage.rs"]
 mod storage;
 use storage::{History, Slot};
 
 fn bootstrap_fixture() -> (serde_json::Value, bootstrap::SuppliedApproval) {
-    bootstrap_fixture_json(include_str!("fixtures/connector_bootstrap_native.json"))
+    bootstrap_fixture_json(include_str!(
+        "../../nbsr-transport/tests/fixtures/connector_bootstrap_native.json"
+    ))
 }
 fn bootstrap_fixture_json(raw: &str) -> (serde_json::Value, bootstrap::SuppliedApproval) {
     let j: serde_json::Value = serde_json::from_str(raw).unwrap();
@@ -422,7 +424,7 @@ fn native_commissioned_provider_reaches_owner_and_rechecks_interruptions() {
         let root = Root::new();
         let (j, approval) = if case.starts_with("r2-") {
             bootstrap_fixture_json(include_str!(
-                "fixtures/connector_bootstrap_native_epoch.json"
+                "../../nbsr-transport/tests/fixtures/connector_bootstrap_native_epoch.json"
             ))
         } else {
             bootstrap_fixture()
@@ -819,7 +821,7 @@ fn native_commissioned_provider_reaches_owner_and_rechecks_interruptions() {
             }
             if case.starts_with("r2-") {
                 let fixture: serde_json::Value = serde_json::from_str(include_str!(
-                    "fixtures/connector_registered_r2_native.json"
+                    "../../nbsr-transport/tests/fixtures/connector_registered_r2_native.json"
                 ))
                 .unwrap();
                 let index = match case {
@@ -2213,7 +2215,7 @@ fn caught_unwind_retains_uncertain_latch_and_rolls_back() {
         .unwrap();
 }
 
-#[path = "support/connector_stage3_fixture.rs"]
+#[path = "../../nbsr-transport/tests/support/connector_stage3_fixture.rs"]
 mod stage3_fixture;
 use stage3_fixture::{Root, pair_fixture, sign_fixture, unhex};
 
@@ -2447,5 +2449,5 @@ fn native_currentness_rechecks_retained_signed_withdrawal_boundary() {
     );
 }
 
-#[path = "support/connector_commissioned_fixture.rs"]
+#[path = "../../nbsr-transport/tests/support/connector_commissioned_fixture.rs"]
 mod commissioned_fixture;

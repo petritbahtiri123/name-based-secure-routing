@@ -204,6 +204,21 @@ def load_fixture():
     return json.loads(VECTOR.read_text(encoding="utf-8"))
 
 
+def verify_retained_reproduction(current, retained):
+    # Historical source pins are evidence, not authorization for current code.
+    # Preserve the complete old fixture while checking every legacy output.
+    pin = "8ccedad9d90ee9912211c218e914a16aaf78ede1b3dec5900e00162c70298676"
+    if hashlib.sha256(json.dumps(retained, sort_keys=True, separators=(",", ":")).encode()).hexdigest() != pin:
+        raise ValueError("historical fixture changed")
+    if {k: v for k, v in current.items() if k != "source_sha256"} != {k: v for k, v in retained.items() if k != "source_sha256"}:
+        raise ValueError("legacy fixture output changed")
+    before, after = retained["source_sha256"], current["source_sha256"]
+    reviewed = {"scripts/trust_admission_offline.py", "scripts/render_federation_threshold_container.py",
+                "scripts/verify_federation_threshold_container_fixtures.py"}
+    if before.keys() != after.keys() or any(before[k] != after[k] for k in before.keys() - reviewed):
+        raise ValueError("unreviewed fixture dependency changed")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true", help="write only the separate local fixture")
@@ -213,7 +228,7 @@ if __name__ == "__main__":
         VECTOR.parent.mkdir(parents=True, exist_ok=True)
         VECTOR.write_text(json.dumps(fixture, indent=2) + "\n", encoding="utf-8")
     else:
-        assert fixture == load_fixture(), "retained fixture drift"
+        verify_retained_reproduction(fixture, load_fixture())
         state, context, candidate, proof = inputs(fixture)
         result, _ = admit(state, candidate, proof, context)
         assert result["semantic_decision"] == "ACCEPT", result

@@ -1,3 +1,5 @@
+import copy
+
 import pytest
 from nbsr.protocol.cbor import decode_deterministic, encode_deterministic
 from scripts import trust_admission_offline as admission
@@ -72,7 +74,21 @@ def test_authenticated_conflict_retained_without_replacing_current():
 
 
 def test_retained_fixture_matches_builder():
-    assert admission.load_fixture() == admission.build_fixture()
+    admission.verify_retained_reproduction(admission.build_fixture(), admission.load_fixture())
+
+
+@pytest.mark.parametrize("mutation", ["historical-pin", "artifact", "unreviewed-source"])
+def test_reproduction_preserves_history_outputs_and_unreviewed_pins(mutation):
+    retained = admission.load_fixture()
+    current = copy.deepcopy(admission.build_fixture())
+    if mutation == "historical-pin":
+        retained["source_sha256"]["scripts/render_federation_threshold_container.py"] = "00" * 32
+    elif mutation == "artifact":
+        current["artifacts"]["candidate"]["hex"] = "00"
+    else:
+        current["source_sha256"]["nbsr/federation/trust.py"] = "00" * 32
+    with pytest.raises(ValueError):
+        admission.verify_retained_reproduction(current, retained)
 
 
 def test_missing_obligation_snapshot_is_pending():
