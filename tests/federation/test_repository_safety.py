@@ -52,6 +52,11 @@ def demo_dependency_tree(tmp_path, monkeypatch):
         "module nbsr.local/isp-federation-poc/adapter\ngo 1.26.5\n")
     manifest = tmp_path / "tools/demo-lab/fixturegen/go.mod"
     manifest.write_text("module nbsr.local/demo-lab/fixturegen\ngo 1.26.5\n")
+    for name in ("Cargo.toml", "Cargo.lock"):
+        relative = "crates/nbsr-connector-stage3/" + name
+        target = tmp_path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((ROOT / relative).read_bytes())
     for relative in ("tools/performance-lab/package.json", "tools/performance-lab/package-lock.json",
                      "tools/performance-lab/requirements.txt", "tools/performance-lab/requirements-dev.txt"):
         target = tmp_path / relative
@@ -73,6 +78,14 @@ def demo_dependency_tree(tmp_path, monkeypatch):
 def test_demo_stdlib_manifest_is_registered(demo_dependency_tree):
     module, root, _ = demo_dependency_tree
     assert "dependency inspection: PASS" in module.dependency_inspection(root)
+
+
+@pytest.mark.parametrize("name", ["Cargo.toml", "Cargo.lock"])
+def test_stage3_dependency_digest_cannot_drift(demo_dependency_tree, name):
+    module, root, _ = demo_dependency_tree
+    (root / "crates/nbsr-connector-stage3" / name).write_text("unreviewed change")
+    with pytest.raises(ValueError, match="Stage 3 dependency digest differs"):
+        module.dependency_inspection(root)
 
 
 @pytest.mark.parametrize("contents", [

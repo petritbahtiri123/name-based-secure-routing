@@ -654,3 +654,6 @@ forking the verifier. Transport `Cargo.toml`/`Cargo.lock` remain byte-identical 
 frozen lifecycle authority pins. Hosted dependency preparation and cache keys cover
 both locks, and the post-run check rejects changes to either. The old transport
 authority target continues its non-storage tests. No benchmark feature is added.
+The Stage 3 test command must not inherit `benchmark-harness`. Its manifest and
+lock are also explicitly registered with normalized hashes in the repository
+dependency inventory; missing, additional or changed manifests still reject.

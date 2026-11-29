@@ -21,6 +21,11 @@ ORIGINAL_DEPENDENCY_FILES = {
 TASK10B_DEPENDENCY_FILES = {"interop/nbsr-go-peer/go.mod", "interop/nbsr-go-peer/go.sum"}
 TRANCHE2B_DEPENDENCY_FILES = {"client/nbsr-go-client/go.mod", "client/nbsr-go-client/go.sum"}
 DEMO_DEPENDENCY_FILES = {"client/nbsr-go-client/demo/go.mod", "client/nbsr-go-client/demo/go.sum"}
+# Reviewed isolated test package; preserve the original transport build authority.
+STAGE3_DEPENDENCY_HASHES = {
+    "crates/nbsr-connector-stage3/Cargo.toml": "1963dac1233e4f279412faba757b3e44054f6b9abd7ea0e7be47b138e52ee4da",
+    "crates/nbsr-connector-stage3/Cargo.lock": "fdb41913ec28a5d61f410c21eafad4d0df16a815a3c86531e857ebf5da303450",
+}
 DEMO_LAB_MANIFEST = "tools/demo-lab/fixturegen/go.mod"
 ISP_ADAPTER_MANIFEST = "deploy/isp-federation-poc/adapter/go.mod"
 # Approved source-only Lab dependency files; hashes normalize checkout line endings.
@@ -64,10 +69,13 @@ def dependency_inspection(root: Path) -> str:
     expected = (
         ORIGINAL_DEPENDENCY_FILES | TASK10B_DEPENDENCY_FILES
         | TRANCHE2B_DEPENDENCY_FILES | DEMO_DEPENDENCY_FILES | {ISP_ADAPTER_MANIFEST, DEMO_LAB_MANIFEST}
-        | PERFORMANCE_LAB_MANIFESTS
+        | PERFORMANCE_LAB_MANIFESTS | set(STAGE3_DEPENDENCY_HASHES)
     )
     if found != expected:
         raise ValueError(f"dependency manifest inventory differs: {sorted(found ^ expected)}")
+    for relative, expected_digest in STAGE3_DEPENDENCY_HASHES.items():
+        if hashlib.sha256((root / relative).read_text(encoding="utf-8").encode()).hexdigest() != expected_digest:
+            raise ValueError(f"Stage 3 dependency digest differs: {relative}")
     for relative, expected_digest in PERFORMANCE_LAB_DEPENDENCY_HASHES.items():
         path = root / relative
         if not path.is_file() or hashlib.sha256(path.read_text(encoding="utf-8").encode()).hexdigest() != expected_digest:

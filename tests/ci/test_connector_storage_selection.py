@@ -10,6 +10,8 @@ def test_native_storage_is_explicitly_selected_and_optional():
     assert cmd.argv[-6:] == ("--features", "connector-storage-fixture", "--test", "connector_storage", "--test", "connector_authority")
     assert "--offline" in cmd.argv and "--locked" in cmd.argv
     assert "crates/nbsr-connector-stage3/Cargo.toml" in cmd.argv
+    assert "benchmark-harness" not in cmd.argv
+    assert cmd.argv.count("--features") == 1
     data = tomllib.loads(Path("crates/nbsr-connector-stage3/Cargo.toml").read_text(encoding="utf-8"))
     dep = data["dependencies"]["rusqlite"]
     assert dep == {"version": "=0.43.0", "optional": True, "default-features": False, "features": ["bundled"]}

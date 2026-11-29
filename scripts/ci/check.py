@@ -145,7 +145,8 @@ def command_groups(profile: str) -> list[Command]:
                                                         "tests/federation/test_inclusion_persistence.py")),
                 Command("exporter-vectors", (py, "scripts/generate_wp4_exporter_vectors.py", "--check"))]
     if profile == "rust":
-        stage3_cargo = tuple("crates/nbsr-connector-stage3/Cargo.toml" if part == "crates/nbsr-transport/Cargo.toml" else part for part in cargo)
+        stage3_cargo = ("cargo", "test", "--locked", "--offline", "--manifest-path",
+                        "crates/nbsr-connector-stage3/Cargo.toml", "--jobs", "2")
         return [Command("rust-format", ("cargo", "fmt", "--manifest-path", "crates/nbsr-transport/Cargo.toml", "--check")),
                 Command("rust-stage3-format", ("cargo", "fmt", "--manifest-path", "crates/nbsr-connector-stage3/Cargo.toml", "--check")),
                 Command("rust-default", ("cargo", "check", "--locked", "--offline", "--manifest-path",

@@ -4982,3 +4982,15 @@ use `crates/nbsr-connector-stage3/Cargo.toml` for the optional native storage/li
 builds. Never pass that feature to the frozen transport package. Keep historical
 manifests immutable after commit; new reruns require a new manifest matching the
 selected checkout and the same verified build bytes.
+
+The next [hosted run at `dc674df6`](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/46298184279)
+exposed two CI wiring omissions: the new test command inherited the transport-only
+`benchmark-harness` feature, and the closed repository dependency inventory lacked
+the two new package manifests. The corrected command selects only the native
+storage feature. The inventory now explicitly pins both reviewed package files;
+unknown files and digest changes still reject. Four focused regressions reproduced
+the failures before the fixes and passed afterward; the CI/repository-safety
+neighbors passed **83/83**, with scoped Ruff and diff checks passing. Logs are
+`ci-wiring-red.log`, `ci-wiring-green.log` and `ci-wiring-package.log` under the same
+`ci-fix` evidence root. This follow-up changes no compiled Rust/Go source, dependency
+bytes or VM artifact, so the preceding final VM evidence remains applicable.

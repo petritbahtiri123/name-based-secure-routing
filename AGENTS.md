@@ -1,5 +1,10 @@
 # NBSR agent guidance
 
+The isolated Stage 3 conformance crate uses only `connector-storage-fixture`, not
+the transport's `benchmark-harness` feature. Its reviewed manifest/lock hashes are
+registered separately in `scripts/verify_wp8_repository_safety.py`; dependency
+changes require reviewing those pins without changing the frozen transport inputs.
+
 Start with the current task's verified checkout and authority. Use the
 [handoff template](docs/agents/HANDOFF.md) before transferring work; a checkout
 name or old checkpoint does not identify the active experiment owner.
