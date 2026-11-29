@@ -13,6 +13,7 @@ pub enum Value {
     Text(String),
     Array(Vec<Value>),
     Map(BTreeMap<u64, Value>),
+    TextMap(BTreeMap<String, Value>),
     Bool(bool),
     Null,
 }
@@ -116,6 +117,18 @@ pub fn encode(v: &Value) -> Vec<u8> {
                     put(v, o)
                 }
             }
+            Value::TextMap(m) => {
+                head(o, 5, m.len() as u64);
+                let mut entries: Vec<_> = m
+                    .iter()
+                    .map(|(k, v)| (encode(&Value::Text(k.clone())), v))
+                    .collect();
+                entries.sort_by(|a, b| (a.0.len(), &a.0).cmp(&(b.0.len(), &b.0)));
+                for (key, value) in entries {
+                    o.extend(key);
+                    put(value, o);
+                }
+            }
             Value::Bool(b) => o.push(if *b { 245 } else { 244 }),
             Value::Null => o.push(246),
         }
@@ -129,6 +142,7 @@ pub fn encode(v: &Value) -> Vec<u8> {
 struct Decoder<'a> {
     wire: &'a [u8],
     at: usize,
+    authority: bool,
 }
 impl Decoder<'_> {
     fn take(&mut self, n: usize) -> Result<&[u8]> {
@@ -138,7 +152,7 @@ impl Decoder<'_> {
         Ok(b)
     }
     fn node(&mut self, depth: usize) -> Result<Value> {
-        require!(depth <= 8);
+        require!(depth <= if self.authority { 16 } else { 8 });
         let initial = self.take(1)?[0];
         let major = initial >> 5;
         let low = initial & 31;
@@ -177,11 +191,11 @@ impl Decoder<'_> {
         match major {
             0 => Ok(Value::Uint(n)),
             2 => {
-                require!(n <= 16384);
+                require!(n <= if self.authority { 32768 } else { 16384 });
                 Ok(Value::Bytes(self.take(n as usize)?.to_vec()))
             }
             3 => {
-                require!(n <= 128);
+                require!(n <= if self.authority { 4096 } else { 128 });
                 Ok(Value::Text(
                     std::str::from_utf8(self.take(n as usize)?)
                         .map_err(|_| "utf8")?
@@ -189,7 +203,7 @@ impl Decoder<'_> {
                 ))
             }
             4 => {
-                require!(n <= 64);
+                require!(n <= if self.authority { 256 } else { 64 });
                 let mut a = Vec::new();
                 for _ in 0..n {
                     a.push(self.node(depth + 1)?)
@@ -197,7 +211,25 @@ impl Decoder<'_> {
                 Ok(Value::Array(a))
             }
             5 => {
-                require!(n <= 64);
+                require!(n <= if self.authority { 128 } else { 64 });
+                if self.authority && n > 0 && self.wire.get(self.at).is_some_and(|b| b >> 5 == 3) {
+                    let mut m = BTreeMap::new();
+                    let mut previous: Option<Vec<u8>> = None;
+                    for _ in 0..n {
+                        let Value::Text(key) = self.node(depth + 1)? else {
+                            return Err("text map key");
+                        };
+                        let encoded = encode(&Value::Text(key.clone()));
+                        require!(
+                            previous
+                                .as_ref()
+                                .is_none_or(|p| (p.len(), p) < (encoded.len(), &encoded))
+                        );
+                        previous = Some(encoded);
+                        m.insert(key, self.node(depth + 1)?);
+                    }
+                    return Ok(Value::TextMap(m));
+                }
                 let mut m = BTreeMap::new();
                 let mut last = None;
                 for _ in 0..n {
@@ -315,7 +347,11 @@ pub fn validate_body(kind: u64, v: &Value) -> Result<()> {
 }
 pub fn decode(alpn: &str, wire: &[u8]) -> Result<Value> {
     require!(alpn == ALPN && !wire.is_empty() && wire.len() <= 65536);
-    let mut d = Decoder { wire, at: 0 };
+    let mut d = Decoder {
+        wire,
+        at: 0,
+        authority: false,
+    };
     let v = d.node(0)?;
     require!(d.at == wire.len());
     let m = map(&v)?;
@@ -339,7 +375,25 @@ pub fn decode(alpn: &str, wire: &[u8]) -> Result<Value> {
 #[allow(dead_code)] // Used by the separate connector_authority integration target.
 pub fn decode_value(wire: &[u8]) -> Result<Value> {
     require!(!wire.is_empty() && wire.len() <= 65536);
-    let mut d = Decoder { wire, at: 0 };
+    let mut d = Decoder {
+        wire,
+        at: 0,
+        authority: false,
+    };
+    let value = d.node(0)?;
+    require!(d.at == wire.len() && encode(&value) == wire);
+    Ok(value)
+}
+
+/// Explicit R1 authority-document profile, matching Python DEFAULT_LIMITS.
+/// Connector messages keep the original decoder and bounds above.
+pub fn decode_authority_value(wire: &[u8]) -> Result<Value> {
+    require!(!wire.is_empty() && wire.len() <= 65536);
+    let mut d = Decoder {
+        wire,
+        at: 0,
+        authority: true,
+    };
     let value = d.node(0)?;
     require!(d.at == wire.len() && encode(&value) == wire);
     Ok(value)

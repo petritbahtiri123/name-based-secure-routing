@@ -3060,3 +3060,1859 @@ Review evidence directory:
 `C:/Users/bajra/Documents/Codex/2026-11-28/connector-runner-review`.
 It retains CI failure excerpts, the failed local Clippy attempt, local native test
 results and the incremental review diff. These local files are not hosted CI proof.
+
+
+#### R1.5 signed initial-time prerequisite - local implementation
+
+At base `ffe5cad0d2ef34df77401852c4e6b8c8f5fb47e3`, the next missing clock
+prerequisite is implemented in the separate test-only `connector_initial_time`
+target. It reuses `connector_signature::verify_exact`, the bounded canonical
+`connector_control` value decoder, and `connector_clock::Observation`/TimeWindow.
+There is no second COSE/CBOR parser, owner coordinator or VM runner.
+
+The attempt checks the exact R1.5 signed seven-field payload, supplied role key/kid,
+commissioning identity and scope binding, original boot nonce/challenge, conservative
+round-trip expansion and role validity. Acceptance consumes the attempt. Invalid
+responses cannot reset its original one-second deadline; monotonic rollback or
+elapsed deadline closes it permanently. Unknown fields, altered signatures,
+wrong-context replies, invalid numerical policy, excessive uncertainty and arithmetic
+overflow reject. Role expiry is checked conservatively against the outward-rounded
+latest time. No signature selects its own trust key or namespace.
+
+Seven new tests use the existing openly known deterministic test seed 01*32 (02*32
+only for the wrong-key case); no real key, credential or service is provisioned.
+Together with five existing clock arithmetic tests, 12/12 passed offline locally.
+The first three-target build was stopped by the existing resource supervisor and
+its cleanup was confirmed. The narrower target with one build job completed in
+60.064 seconds including cleanup. The failed attempt remains retained; limits
+were not increased. The CI selection regression, Ruff and Rust formatting passed.
+Rust CI selects the new target explicitly; no hosted success is claimed for this
+uncommitted change. The historical 41-test VM profile and binaries are unchanged.
+
+Evidence is retained outside the checkout at
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-initial-time`, including both
+supervisor outcomes, tested-source hashes and the pending diff. No VM trials ran.
+
+This is a cryptographic prerequisite under `SuppliedInitialTimeTrust`, not M1
+provenance or a runtime clock adapter. Production freshness/entropy, authenticated
+clock-policy import, qualified NTS measurement identity and resume/recovery still
+need integration. A caller-supplied role is not an accepted deployment assignment.
+The result has no conversion to a registration permit or READY. R1.1/R1.2 source
+and publisher proofs, R1.3 authenticated bootstrap, and R1.4 durable anchor/state
+composition remain necessary before full Stage 3 acceptance; existing components
+and retained evidence must continue to be reused at their recorded seams.
+
+
+#### R1.4 local anchor ledger prerequisite - local implementation
+
+At base `ffe5cad0d2ef34df77401852c4e6b8c8f5fb47e3`,
+`scripts/connector_anchor_local.py` reuses the existing serialized Storage
+interface and `LocalHistoryStorage`; it introduces no second SQLite adapter.
+A dedicated store retains the commissioned binding, sequence, digest and latest
+transaction/predecessor. Canonical closed R1.4 requests drive serialized reads,
+compare-and-swap advancement, exact latest retries and conflicts. Results leave
+the transaction only after its successful commit. Missing state never implicitly
+commissions a namespace; existing/incompatible stores cannot be recommissioned.
+
+The focused 17 local SQLite tests cover restart/reopen, changed retry challenges,
+predecessor/candidate conflicts, two connections and lock contention, wrong
+namespace/identity/binding, malformed requests and integer boundaries, failed
+writes, and a committed transaction whose completion is lost. That last case is
+an injected post-commit exception, not a process-crash or power-loss experiment.
+Final local verification passed 106 tests: 17 anchor cases, 88 existing
+persistence neighbors and one initial-time CI-selection regression. Ruff and
+diff checks passed. No hosted run is claimed for these uncommitted changes.
+
+This is a local ledger prerequisite, not a deployed independent recovery anchor.
+Commissioning and gateway identity are supplied inputs, not authenticated M1 or
+TLS evidence. It emits unsigned commit data, not a trusted receipt or permit.
+The reused backend uses DELETE/FULL for this dedicated anchor store; it does not
+implement the gateway's required WAL/FULL PENDING/FINALIZED snapshot journal.
+The existing inclusion stores and historical evidence remain unchanged.
+
+Remaining composition includes independently provisioned custody and namespace
+identity, signed response production/verification, bounded transport and trusted
+time, gateway snapshot/deferred-negative persistence, and restart reconciliation.
+Real C1-C6/M1/M3/M4 assignments remain unfilled. No VM trial or Stage 3 closure is
+claimed. The pending diff and local verification record are retained outside the
+checkout at `C:/Users/bajra/Documents/Codex/2026-11-28/connector-anchor-local`.
+
+
+#### R1.4 signed anchor receipt verification - local composition
+
+The same `scripts/connector_anchor_local.py` now contains a single-use receipt
+attempt, reusing the request validator, canonical CBOR and existing COSE Sign1
+primitive. Its independently supplied recovery-anchor role binds the full local
+commissioning identity/scope/namespace, key/kid and validity interval. The signed
+response must match the exact request digest, challenge, context and namespace.
+Advanced/duplicate receipts must match the requested candidate and transaction;
+read accepts only current. Conflict remains an explicit non-authorizing result.
+Lower sequences or a different digest at an equal retained sequence reject.
+
+The attempt retains its original 3-second monotonic budget across invalid replies;
+rollback, invalid monotonic input or expiry closes it permanently. Acceptance is
+single-use. Supplied outward-rounded UTC windows must satisfy the clock bounds,
+role validity and exclusive receipt expiry. These synchronous checks do not yet
+measure transport/verification completion or authenticate clock observations.
+The caller still needs serialized namespace operations and a fresh deadline/time
+check at final publication; this object is not an HTTP client or permit.
+
+A composed test obtains committed data from the actual local SQLite ledger,
+signs the exact R1.4 response using the existing public deterministic test seed,
+and verifies it through the existing cryptographic primitive. Negative cases
+cover signature/key/kid/role/scope, request/challenge replay, closed schema,
+integer/time bounds, clock rollback, elapsed deadline, wrong candidate and
+retained-floor rollback. No real credential or deployment source is provisioned.
+
+Local verification passed 244 tests: 51 anchor/receipt cases plus existing SQLite,
+inclusion persistence, CBOR and COSE neighbors. Ruff and diff checks passed.
+The initial missing-verifier regression failed before implementation. This extends
+the earlier 17-case ledger evidence; it does not relabel that historical result.
+Evidence and the complete pending diff are retained at
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-anchor-receipts`.
+
+Still missing: authenticated M1 role import and deployment assignments, a bounded
+mutually authenticated service/client with post-commit signing, gateway WAL/FULL
+snapshot/deferred-negative journals, and restart/publication composition. No new
+VM trial, hosted CI result, runtime READY or Stage 3 closure is established.
+
+
+#### R1.4 WAL/FULL storage prerequisite - local process-exit recovery
+
+The existing `scripts/local_history_sqlite.py` now accepts explicit
+`journal_mode="wal"` at create/open. This reuses its transaction serialization,
+atomic commit, uncertain-commit latch and exact store slots. Existing callers
+retain DELETE/FULL. Mode selection is validated before creating a file; only new
+explicitly owned databases can switch mode. Opening an existing database rejects
+a mode mismatch rather than converting it. FULL synchronization is verified.
+The network ownership journal in `nbsr/gateway_journal.py` is unrelated and unchanged.
+
+Eleven new tests cover both modes, invalid selections before file creation,
+nonconverting reopen, cooperating writers, and abrupt local child process exits
+before/after a transaction commits. The crash tests disable automatic checkpointing
+on their own connection, establish a nonempty WAL sidecar after child exit, then
+reopen and check the exact two-value state: both old values for an uncommitted
+transaction, both new values for a committed one. Each child is bounded to ten
+seconds and reaped; the recovered test-owned database can be renamed after close.
+No VM, SSH, service port or benchmark process is used.
+
+The initial eight selection regressions failed because the API was absent. The
+first crash-test run exposed a test-local missing-name error, corrected without
+changing storage behavior. Final verification passed 150 tests across the SQLite,
+inclusion-persistence and anchor/receipt suites; Ruff and diff checks passed.
+This is Windows local process-exit evidence, not power-loss, Linux-hosted or
+hostile-path evidence. Never copy just the main database while WAL is active.
+
+This increment supplies the required storage mode, not the PENDING/FINALIZED
+state machine. Exact snapshot/deferred-negative persistence, receipt-based restart
+reconciliation, authenticated source-history recovery and final publication checks
+still require composition. Real authority commissioning remains unfilled. No new
+VM trial or Stage 3 closure is claimed. The complete pending diff and verification
+record are retained at
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-wal-local`.
+
+
+#### R1.4 pending/finalized journal sequencing - local composition
+
+`scripts/connector_publication_local.py` composes the existing WAL/FULL adapter,
+canonical CBOR and signed anchor receipt verifier. It requires explicit WAL mode;
+missing state never commissions itself. Explicit supplied-seed commissioning retains
+the exact canonical seed and derives the R1.4 genesis digest. This is not M1 import.
+
+A pending candidate retains exact snapshot bytes and predecessor/transaction
+identity before an advance request can leave storage. A second different candidate
+is refused. Matching signed advanced/duplicate or fresh read evidence can finalize
+the candidate atomically with the exact receipt; an anchor still at the predecessor
+keeps the original pending transaction for retry. Conflicting/older/unreconstructable
+state cannot finalize. Finalized snapshots and receipts remain retained in sequence;
+transaction IDs cannot be reused. Existing canonical limits bound the whole journal,
+and capacity failure does not evict history or deferred evidence.
+
+Supplied verified negative bytes are retained in a separate journal field without
+changing a pending snapshot or waiting for network I/O. Late acknowledgment keeps
+those bytes. The mandatory semantic callback sees the exact candidate, predecessor
+and full deferred tail before preparation/advance/reconciliation; tests explicitly
+supply fixture-only checks. The callback must perform local semantic authentication
+and non-regression, including recovery-only handling of an older pending snapshot.
+No callback result is cryptographic provenance. The module only checks the snapshot
+envelope/linkage itself; it does not yet authenticate nested governance, typed event
+effects, source-history completeness or initial seed approval. These remaining
+boundaries must not be inferred from SQLite or signed receipt success.
+
+Every returned result is a recovery status: FINALIZED_REQUIRES_FRESH_AUTHORITY,
+MATCHED_REQUIRES_FRESH_AUTHORITY or RETRY_SAME_PENDING. None grants a registration,
+clears retained negatives or permits positive publication. A rolled-back deferred
+tail still requires complete authenticated source recovery. Receipt timing is the
+local supplied-time verification contract; transport and publication-time deadline
+checks remain to be composed.
+
+Eleven new tests compose two actual local SQLite databases with deterministic
+public-fixture signatures. They cover pending reopen/immutability, lost response
+and fresh read reconciliation, predecessor retry, anchor conflict, late negative
+retention, semantic/write failures, missing/default-mode stores, transaction reuse,
+capacity rejection and bare boolean callback rejection. The transaction-reuse
+regression failed before its focused fix. Final local verification passed 161 tests
+across this journal and the anchor, SQLite and inclusion-persistence neighbors;
+Ruff and diff checks passed. Prior WAL process-exit evidence remains a separate
+lower-layer result, not a process-crash test of this full journal composition.
+
+Evidence and complete pending diff:
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-publication-local`.
+No new VM run, hosted CI result or Stage 3 closure is claimed. The remaining
+implementation includes the authenticated snapshot/source verifier, M1 deployment
+assignments, bounded service/client and final runtime publication/cleanup integration.
+
+
+#### R1.1 source cut and acceptance proof prerequisites - local verification
+
+`scripts/connector_source_authority.py` reuses existing deterministic CBOR,
+COSE Sign1 and transparency leaf/inclusion/consistency primitives. Explicit
+SuppliedSourceAssignment inputs pin commissioning/scope/domain/source/epoch,
+separate source-cut/source-acceptance keys and roles, the record profile/type
+allowlist and independently supplied initial log head. No signed payload can
+choose its own commissioning assignment, role or key.
+
+Cut verification checks the exact closed schemas and body commitment, W6 signed
+validity/coverage-age bounds, role validity, sorted unique lists and dependency
+version tuples, explicit empty-tree state, immutable retained same-cut wire bytes,
+revision/coverage non-regression and append-only consistency against retained or
+commissioned heads. A complete cut set requires exactly the assigned domains and
+one commissioning ID/scope, then resolves every named dependency to its exact
+verified epoch/revision. The proof subset is cumulatively bounded; an enclosing
+publisher/status verifier must still charge all other fields to the W6 body budget.
+
+Acceptance verification independently verifies the acceptance-role signature,
+assignment, sequence, exact Ref and acceptance/effective timestamps, then verifies
+inclusion of the exact canonical signed receipt payload at sequence minus one.
+Historical acceptance role validity is checked at acceptance time. This does not
+verify the original record issuer or governing authority, or prove that state lists
+contain every applicable accepted record. Those obligations remain with the source
+contract and complete-view governing verifier. Merkle evidence is not source honesty.
+
+Twenty-seven new cases use existing public deterministic test seeds. They cover
+signed cut/receipt composition, future-effective receipt metadata, malformed/wrong
+assignment inputs, separate roles/keys, signature tampering, immutable same-cut
+representations, freshness boundaries, append consistency and forks, explicit empty
+logs, complete/missing domain sets and cross-domain dependency joins. A focused
+review regression reproduced mixed-scope joins before the fix. Final verification
+passed 139 tests including transparency, COSE and CBOR neighbors; Ruff and diff
+checks passed. Evidence and complete pending diff are retained at
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-source-authority`.
+
+These are cryptographic prerequisites with supplied commissioning/time, not an
+authenticated bootstrap or deployed source. The publication journal still requires
+its complete semantic verifier: source proofs alone do not authenticate all governing
+artifacts, typed negative effects, publisher/status pairing or recover complete
+histories after rollback. No frozen allocation or existing leaf mapping changed.
+No new VM trial, hosted result, runtime permit or Stage 3 closure is claimed.
+
+
+#### R1.2 withdrawal history prerequisite - local verification
+
+`scripts/connector_status_history.py` verifies the exact status query/history and
+withdrawal schemas with existing canonical CBOR and COSE. Supplied status trust
+pins context/grant/epoch, the dedicated status role/key and role validity. The
+reply binds exact request bytes and challenge; its first row must equal the supplied
+retained row/commitment and subsequent revisions are consecutive, with non-regressing
+coverage. Final coverage and signature validity obey W6. No transport response
+selects its own trust or resets the retained base.
+
+Withdrawal artifacts are sorted unique type-3 payload Refs whose exact signed bytes
+are retained. New objects require valid signatures and ingress validity and must
+name their introduction revision and immediate predecessor commitment. Previously
+retained objects must match original bytes; expiry of their delivery signature
+does not erase an accepted effect. Future/effective classification is checked
+against each row's coverage time, with no omission, replacement or backward move.
+Authenticated conflicting payloads at one status revision raise a distinct
+StatusConflict; ordinary malformed input is not evidence of such a conflict.
+
+Twenty-six focused cases cover future-to-effective progression after signature
+expiry, idempotent retained delivery, history/request binding, role/key/issue-time
+validity, missing rows/artifacts, gaps, cut regression, wrong introduction bindings,
+expired new objects and retained negative preservation. The same-revision conflict
+regression first reproduced acceptance, then passed after the focused correction.
+Final local verification passed 169 tests across status history, source proofs,
+publication journal, COSE and CBOR; Ruff and diff checks passed. All signatures use
+existing public deterministic fixture material, not deployment credentials.
+
+The result is immutable retained history data, never authorized/READY. This pure
+verifier does not persist a conflict latch, schedule effective events, authenticate
+commissioning, enforce transport deadlines or verify the C6/publisher-status join.
+Runtime composition must retain a StatusConflict as scope unavailability and route
+verified negatives through the existing serialized owner/event path. The journal's
+semantic callback has not been replaced by a complete authority verifier yet.
+These remain required work, not deployment assumptions satisfied by these tests.
+
+Evidence and complete pending diff:
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-status-history`.
+No new VM trial, hosted CI result or Stage 3 closure is claimed.
+
+
+#### R1.2/R1.4 verified status persistence - local integration
+
+The existing PublicationJournal now calls the status-history verifier directly
+and atomically writes the returned row, exact signed withdrawal artifacts and
+corresponding deferred negative bytes through the existing WAL/FULL transaction.
+A separately formatted companion uses the existing second storage slot only in
+this dedicated publication database; it is not an inclusion watermark or anchor
+store. Both slots share one 65,536-byte bound; no history/evidence is evicted.
+
+Explicit local status commissioning derives revision 1 from the retained seed and
+pins the complete supplied status-role identity. It requires an unused publication
+state and cannot overwrite an existing status assignment. Lookup/refresh does not
+commission missing state. Context, grant, epoch or role-key replacement requires
+independent recovery/provisioning, not a reply-selected change.
+
+An authenticated StatusConflict writes a persistent unavailable latch and original
+request/reply evidence, also appending the evidence to the deferred tail, before
+raising the conflict. Later valid history cannot clear that latch. Invalid challenge
+or malformed replies do not acquire an authenticated conflict label. If persistence
+or transaction completion fails after verification, the instance remains unavailable;
+there is no successful return. A failed durable write still needs independent restart
+reconciliation, not an assumption that a volatile latch survived the process.
+Anchor reconciliation under a status failure is explicitly recovery-only.
+
+Seven new integration checks cover verified bytes across close/reopen, conflict
+persistence and non-clearing valid replies, atomic rollback on companion write
+failure, rejection without a false conflict latch, recommissioning/identity changes,
+lost completion after a real commit, and recovery-only anchor results. The write
+failure regression reproduced a missing instance latch before the focused fix.
+Final local verification passed 194 tests across status history, publication journal,
+SQLite, anchor and inclusion-persistence suites; Ruff and diff checks passed.
+The lost-completion test injects an exception after commit; it is not a process-crash
+or power-loss test of the full signed composition.
+
+This replaces the previously missing local status-persistence seam, not the complete
+runtime integration. Typed scheduling at effective boundaries, governing/source/C6
+joins, authenticated M1 commissioning and complete restart-tail recovery remain.
+A false status-unavailable flag is never positive authority or READY. No VM trial,
+hosted CI result or Stage 3 closure is claimed. Evidence and pending diff:
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-status-persistence`.
+
+
+#### R1.2 effective publisher withdrawal - local negative gate
+
+The existing offline authority timer targets governing owner revocation and starts
+drain/termination. It is intentionally unchanged: publisher-grant withdrawal only
+removes new-use eligibility, so routing it through that timer would impose the
+wrong effect on independently authorized active work.
+
+The publication journal now explicitly polls retained publisher effects. It
+rechecks original signed withdrawal bytes under the pinned context/grant/status
+role, preserves delivery-expired accepted effects, and returns a restriction-only
+PublisherNegativeObservation. With a supplied trusted UTC interval, an upper bound
+reaching effective_at blocks new use; a lower bound reaching it confirms the due
+effect. The crossing interval does not claim certain dispatch. Original Ref/time
+pairs are sorted deterministically and remain idempotent observations.
+
+Confirmed effective markers are committed into the existing deferred journal
+before returning due observations. Reopen or an earlier injected restart sample
+cannot remove an observed denial. Invalid/backward in-process lower bounds or
+persistence failure latch the instance unavailable; no owner cleanup is invoked.
+A fresh clock adapter and independent rollback-tail recovery remain required across
+restart. A marker proves prior local observation, not current clock confidence.
+Expired status-role validity prevents new use but does not erase retained effects.
+
+Ten added cases cover exact/uncertain/late boundaries, unchanged original times,
+reopen, malformed/backward clocks, marker write failure, tampered retained signatures,
+role expiry and composition with the existing connector control model. The model
+composition only narrows Permission.new_use: active work retains its deadline,
+never starts drain, finishes normally, and subsequent new work is refused. This is
+mock ownership evidence plus real signature/SQLite verification, not a deployed
+Connector transport demonstration. Existing owner revocation semantics are unchanged.
+
+Final local verification passed 181 tests across status history, the control model,
+authority timer and publication journal; Ruff and diff checks passed. Evidence and
+complete pending diff:
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-publisher-effects`.
+
+There is no background runtime dispatch, positive authority or READY conversion.
+The complete snapshot/governance verifier, C6/publisher joins, authenticated bootstrap,
+qualified runtime clock, transport and final runtime composition remain necessary.
+No new VM run, hosted CI result or Stage 3 closure is claimed.
+
+
+#### Consolidated local verification and commissioning boundary - 2026-11-28
+
+The owner was asked for the independently approved M1 authority/channel/verification
+reference and any real C1-C6/M3/M4 assignment records, and answered that they do not
+know. This confirms no reference was supplied in this exchange; it does not prove
+that no external operator or record exists. Keep the existing inventory entries
+UNSELECTED/UNVERIFIED. K1-K5 and the later R1 implementation approval remain recorded;
+this answer neither revokes them nor supplies their missing deployment evidence.
+
+The M1 contract explicitly requires selecting the actual commissioning authority,
+channel and verification procedure before implementing/using that real import path.
+The existing trust-admission script is an offline fixture and cannot supply this
+provenance. Do not replace the approved external-partner trust model with local test
+keys, a self-selected CA, a Git signing key or an endpoint-provided bootstrap digest.
+Profile-independent local contract work can continue; real import, positive runtime
+acceptance and full real-authority VM closure remain gated on the named assignments.
+
+One combined local verification run passed 471 tests across all new Python R1
+components, their SQLite/persistence/transparency/COSE/CBOR neighbors, existing
+connector model/timer checks and initial-time CI selection. Ruff passed for the
+changed Python implementation/tests/CI selection. The two initial-time Rust source
+hashes still exactly match their previously retained 12-test local run; no new Rust
+run or VM result is inferred. This combined check does not prove hosted CI success,
+complete R01-R22 coverage, authenticated commissioning or whole Stage 3 closure.
+
+Evidence and complete pending diff:
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-r1-local-consolidated`.
+
+
+#### R1 paired publisher/status wrapper - local composition
+
+`scripts/connector_currentness_pair.py` composes the existing source-cut and
+retained-withdrawal verifiers with canonical CBOR/COSE. Explicit supplied pair trust
+pins R1 wrapper selection, scope/grant, separate publisher/status keys, source
+assignments and the status-source domain join. It accepts exactly two signatures
+bound to one request/challenge/context/grant/State digest and one consistency-proof
+digest. Draft1/R1 mixing has no fallback.
+
+Request heads must equal independently supplied retained authenticated cut heads
+or commissioned initial heads. Coverage entries bind the exact signed-cut Ref,
+source/epoch/revision/body commitment and covered-through time. One path per domain
+binds old request heads to new authenticated cut heads and uses the existing Merkle
+verifier. Required source-declared record Refs resolve in the artifact inventory;
+negative/future lists must be represented in the corresponding State lists.
+Exact unchanged cuts require unchanged retained State bytes. Request-specific paths
+remain outside State: different retained log predecessors can verify the same final
+State without changing state_digest.
+
+The status revision/ledger commitment/cut must equal retained status and the supplied
+status-source cut. A persisted unavailable input or retained effective withdrawal
+rejects an authorized wrapper. Future withdrawals remain represented with exact
+retained bytes and cap the candidate's validity. Currentness windows also cap at
+grant/status/source-key validity and cut deadlines. Publisher issued_at must cover
+every domain, not merely the oldest cut used for age/deadline calculation.
+
+Twenty-eight new cases cover pairing, mixed signatures/challenges, version/schema
+and validity negatives, retained heads/state, different predecessor proof paths,
+authorized-after-withdrawal rejection and two-domain timing. Focused regressions
+reproduced acceptance of a publisher issue time before a newer domain cut, and
+omission of a source-declared negative from State; both are corrected. Final local
+verification passed 209 tests across wrapper/source/status/transparency/COSE/CBOR
+suites; Ruff and diff checks passed. Public deterministic fixture signatures are
+used throughout; empty fixture governance is not a production acceptance profile.
+
+The result is PairedWireEvidence only. It does not verify arbitrary governing
+artifact payload/signature/quorum semantics, all componentwise authority floors,
+bootstrap provenance, wall-clock qualification, transport deadlines or final
+owner/publication consistency. Its expires_at is an upper cap pending those checks,
+not a lease. Supplied retained inputs and the negative flag must come from the
+serialized authenticated/durable provider path, not caller claims. No runtime
+registration or READY conversion exists here. Real assignments remain unfilled.
+
+Evidence and complete pending diff:
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-currentness-pair`.
+No new VM trial, hosted CI result or Stage 3 closure is claimed.
+
+
+#### R1 pre-VM evidence audit and local crash composition
+
+The current native provider still compiles through its integration-test target and
+registration_ready() returns false. The new Python prerequisites are not a sealed
+native runtime provider. Production profile/action allocation and authenticated
+M1/operator/source assignments remain separate unresolved gates; no fixture result
+promotes either boundary.
+
+The publication tests now use a bounded child process and the existing journal,
+anchor, signed-status and signed-receipt components. Four os._exit boundaries skip
+normal Python/SQLite cleanup: before PENDING, after PENDING, after anchor commit,
+and after local finalization. The parent reaps the child (10-second timeout), checks
+that WAL bytes remain, reopens both stores, obtains a fresh signed anchor read and
+asserts the exact recovery-only result. Handles are closed and exact test-owned DBs
+can be renamed. Existing response helpers are reused; no new VM launcher is added.
+
+A fifth case checkpoints/closes the current local database, restores a separately
+saved older valid database including both primary and status companion values, and
+keeps the anchor newer. Both local values demonstrably differ from the latest ones;
+fresh anchor reconciliation rejects the restored state. This is whole local-state
+rollback detection against a separate test database, not independent administrative
+custody, power-loss durability or real M1 provenance. Semantic governance checks
+remain the explicitly supplied fixture callback.
+
+Two additional source cases verify that a mathematically valid same-scope source-B
+acceptance signature cannot authorize source A, and that individually valid source
+cuts with an incompatible named dependency revision cannot form a view. Final local
+verification passed 238 tests across publication/source/status/SQLite/anchor/
+inclusion suites; Ruff and diff checks passed. No runtime implementation changed
+in this increment. Evidence and complete pending diff:
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-r1-crash-audit`.
+
+The following is a coverage audit, not a declaration that the R01-R22 acceptance
+matrix passed end-to-end. A local prerequisite can be proven while its runtime or
+deployment obligation remains open.
+
+| Gate | Current local evidence | Remaining acceptance boundary |
+| --- | --- | --- |
+| R01 | Paired wrapper, cuts, receipt and journal component tests | Complete commissioned governance and sealed final attempt recheck absent |
+| R02 | Missing domains, wrong assignments/scopes and source-declared omission reject | Real source qualification and integrated independent negative effects |
+| R03 | Signed empty log/root and malformed/missing-state negatives | Real source empty-interval evidence |
+| R04 | Immutable cuts, epoch mismatch and consistency/fork checks | Durable source-floor/provider composition |
+| R05 | Individually valid but incompatible dependency revisions reject | Full live multi-domain view composition |
+| R06 | Existing governing verifiers retained | Required governing checks are not yet joined to the new paired evidence |
+| R07 | Signed future withdrawal, local new-use gate, model work preservation, wrapper rejection | Runtime timed dispatch and fresh positive-publication recheck |
+| R08 | Anchor/status/pair request and scope binding regressions | Full owner-bound runtime path |
+| R09 | Missing state is not bootstrap in local stores | Authenticated M1 channel/import and swapped-reference tests absent |
+| R10 | Real local CAS, duplicate/conflict and lost-response reconciliation | Independent authenticated anchor service |
+| R11 | Four abrupt process-exit boundaries now tested locally | Complete runtime owner restoration and infrastructure-specific durability |
+| R12 | Both local slots rolled back with newer separate anchor; reconciliation rejects | Independent rollback-domain/custody qualification |
+| R13 | Deferred negatives, invalid-time latches and recovery-only completion | Unified runtime negative/clock/positive-completion race proof |
+| R14 | Native integer interval boundaries and local window checks | Qualified real measurement adapter |
+| R15 | Initial-time replay and local clock rollback rejection | Measurement-identity reuse, resume and real confidence integration |
+| R16 | Writer serialization, write failures, capacity rejection and retained evidence | Actual disk-full/native owner-cleanup integration |
+| R17 | Context-independent fixture seed retained | Complete authenticated cycle-free M1 package import |
+| R18 | Corrected slow-oscillator arithmetic with native tests | Qualified oscillator/error policy for deployment |
+| R19 | Retained expired withdrawal signatures preserve their effects | Full governing/runtime recovery composition |
+| R20 | Valid source-B signature cannot substitute for source A | Real independently commissioned assignments |
+| R21 | Pending bytes immutable; deferred negative survives late acknowledgment | Semantically verified next successor and final positive-publication gate |
+| R22 | Same final State across different heads; proof/version/binding negatives | Complete publisher/status transport and governing verifier |
+
+No new VM trial or hosted result is claimed. Real-authority Stage 3 remains open;
+repeating the synthetic positive VM demo would not discharge these missing gates.
+
+
+### B2B authority operating decision and commissioning checklist - 2026-11-29
+
+**APPROVED organizational decision:** in the user's 2026-11-29 task, NBSR is
+selected as the organization operating authority for the B2B offering. Customer
+businesses consume the service; they acquire no operator role without a separate,
+explicit assignment. This paragraph records that task approval locally; an
+independently authenticated commissioning approval record is still **UNASSIGNED**.
+No public identity, key, endpoint or deployed control has been verified by that
+organizational decision.
+
+**Scope:** this is a B2B deployment track. The existing K1 external-partner pilot
+and its independent-role requirements remain unchanged. NBSR operation does not
+collapse controller/normal/emergency roles, normal 3/5 or emergency 2/5 governance,
+control-domain eligibility, or independently administered status/recovery duties.
+Internal appointments count only if they satisfy the existing independence rules;
+otherwise separately qualified custodians are required. This decision is not a
+blanket K1-K5 approval, a new protocol contract or runtime authorization.
+
+Status vocabulary: **PROPOSED** is an unapproved operational selection;
+**APPROVED** identifies the exact decision and its provenance; **VERIFIED** requires
+retained evidence for the stated scope. Local supplied-trust test evidence is
+never deployment verification. Blank assignments below are deliberate, not defaults.
+Historical inventories remain accurate for their recorded scope and date.
+
+#### B2B C1-C6 commissioning checklist
+
+Reuse the [existing source inventory](#p1-document-derived-inventory-evidence-and-missing-assignments---2026-11-26)
+and [source/evidence register](#source-and-evidence-register-initial-unfilled-deployment-record).
+The only new approved assignment is the NBSR organization-level operating role.
+Each responsible person/team, eligible authority identity and source mapping below
+remains **UNASSIGNED / UNVERIFIED**. The role allocation is **PROPOSED**.
+
+| Domain / role | Proposed accountable responsibility under NBSR operation | Source / endpoint reference to commission | Required verification evidence; current state |
+| --- | --- | --- | --- |
+| C1 - trust roots and governing configuration | Trust custodian maintains scoped roots, signer lineage and governing configuration; commissioning reviewer authenticates provenance. | UNASSIGNED: immutable trust-package reference, public root fingerprints, accepted contract version, authenticated source identity/endpoint and applicable log/witness roster. | Authenticated commissioning record, package digest and signature/lineage checks. Existing inventory documents the contract only; deployment UNVERIFIED. |
+| C2 - key, ownership and delegation authority | Registration/ownership administrator validates service ownership, delegation and exact Connector/service/Gateway binding; customers receive no implicit operator role. | UNASSIGNED: authorized ownership/delegation and key-status source identities/endpoints, peer public key and scoped binding record. | Authenticated live chain/status and scoped current coverage. Existing native genesis evidence is supplied-signer evidence only; deployment UNVERIFIED. |
+| C3 - controller revocation | Explicitly appointed target controller owns scoped revocation, notification and recovery handling. | UNASSIGNED: purpose-bound controller identity/key, target scope, authenticated revocation source/endpoint and history/cut. | Controller eligibility, signed scoped records and complete accepted history/cut. Existing synthetic integration is not commissioning; deployment UNVERIFIED. |
+| C4 - normal revocation | Governance custodian maintains the eligible five-member roster and independently evidenced control domains; normal acceptance retains 3/5. | UNASSIGNED: authenticated roster/configuration, purpose-bound public keys, normal-record source/endpoint and applicable log/witness sources. | Roster independence, governing provenance, threshold and source coverage evidence. Existing local conformance registry is not a deployed roster; deployment UNVERIFIED. |
+| C5 - emergency revocation | Separately assigned eligible emergency authority maintains 2/5 deny-only operation, notification and recovery responsibilities. | UNASSIGNED: emergency roster, purpose-bound public keys, authorized scope and authenticated source/endpoint/cut. | Eligibility, threshold, deny-only enforcement and recovery assignment evidence. Normal signers are not automatically emergency signers; deployment UNVERIFIED. |
+| C6 - publisher and status authority | Publisher maintains eligible publications; independently administered status authority controls withdrawal/status history and recovery. | UNASSIGNED: dedicated publisher/status identities, authenticated grants/status anchor, ledger references and transport endpoints. | Grant provenance, administrator separation, signed current status/history, withdrawals and source joins. Local signature/history tests are supplied-trust prerequisites only; deployment UNVERIFIED. |
+
+For each row retain the accountable name/team, authorized scope, source-contract
+version, public signer identity/fingerprint and lineage, authenticated endpoint
+identity, approval-record reference, verifier/result and evidence digest/date.
+Use an access-controlled configuration reference for private endpoints; do not
+publish credentials or private destinations in logs or this document. The simplest
+proposed distribution arrangement is one package endpoint with separate eligible
+roles/signatures and independently authenticated provenance, not one universal signer.
+
+#### B2B M1 - bootstrap commissioning
+
+**PROPOSED simplest option:** reuse explicit local import of one immutable package
+under the [existing M1 contract](#m1-authenticated-bootstrap-import), with a named
+NBSR commissioning approver, a package preparer and a reviewer distinct from the
+preparer. Names, authority scope and approval-record path are **UNASSIGNED**.
+The approver must be authorized by the accepted governance; the organizational
+operating decision alone does not authenticate that authority.
+
+- [ ] Select the actual independent authenticated channel. Proposed first-install
+  option: in-person verification with the named authorized custodian, recording the
+  public root fingerprint, exact package digest and scope in the commissioning
+  record; distribute package bytes separately. This authenticates provenance and
+  does not replace required package signatures or governance checks. No selected
+  channel or completed verification is evidenced yet.
+- [ ] Retain package bytes/digest, public identity lineage, approval and reviewer
+  record in the existing source register; the package endpoint must not supply its
+  own independently trusted expected digest/root.
+- [ ] Verify the import against those independently provisioned values, canonical
+  package/signatures, scope/profile and governing/source assignments. Demonstrate
+  swapped root/digest/reference, wrong scope and stale package rejection; missing
+  local state must not auto-bootstrap. Record exact source/build and results.
+
+**VERIFIED scope:** existing local signature/source checks use supplied trust.
+Authenticated M1 import remains unverified (R09/R17 in the retained audit above).
+There is no approved real package or channel to import.
+
+#### B2B M3 - rollback reference and recovery
+
+**PROPOSED simplest option:** reuse [R1.4](#r14-recovery-anchor-and-local-publication-contract)
+SQLite WAL/FULL and the authenticated compare-and-advance anchor. Assign a dedicated
+recovery custodian with a separately administered anchor service/account, namespace
+and backup/restore policy outside the Connector, Gateway and publisher rollback
+control. NBSR may operate the organization, but actual custodian, service reference,
+administrator separation and authenticated identity are **UNASSIGNED / UNVERIFIED**.
+Another database or VM alone does not establish independence.
+
+- [ ] Record who may advance, administer, back up and restore each side; prove a
+  Connector/Gateway/publisher restore cannot rewind the independent reference.
+- [ ] Retain authenticated namespace/context, exact anchor receipts and recovery
+  approval record. Commission only explicitly; do not infer genesis from absence.
+- [ ] In a separately approved trial, finalize a newer state/anchor, restore an
+  older Connector-side snapshot while retaining the newer independent anchor,
+  and demonstrate rejection of positive admission/publication, retained ownership
+  and no restored live permit. Retain before/after hashes, receipts, failure result
+  and cleanup; include unavailable/conflicting anchor behavior without fallback.
+
+**VERIFIED local prerequisite only:** the retained
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-r1-crash-audit/local-verification.json`
+records 238 local tests at base `ffe5cad0d2ef34df77401852c4e6b8c8f5fb47e3`
+plus the saved dirty patch and test hashes. Its adjacent `pending.diff` was reviewed
+for this update. The audit above records rejection after rolling back both local
+slots against a newer separate anchor. This does not qualify administrative or
+backup independence, runtime recovery, or power-loss durability.
+
+#### B2B M4 - trusted time
+
+**PROPOSED simplest option:** reuse chrony/NTS, the conservative interval adapter,
+suspend-aware monotonic deadlines and signed initial-time prerequisite from
+[R1.5](#r15-clock-policy-bootstrap-and-exact-interval-checks). Assign a NBSR time-policy
+owner to commission authenticated source identities and an initial-time signer
+under M1, and approve the measured policy after engineering qualification.
+Actual owner, source operators/endpoints, initial-time public identity and approval
+record are **UNASSIGNED / UNVERIFIED**; no public server is selected by implication.
+
+- [ ] Record authenticated source identities, operator provenance, availability
+  assumptions and initial-time verification path; no unauthenticated fallback or
+  certificate-validity bypass during bootstrap.
+- [ ] Reuse the numerical contract in [W6](#w6-proposed-numeric-limits-and-exact-freshness-tests)
+  and R1.5: UTC interval width at most 2 seconds and local observation age at most
+  1 second. These are acceptance bounds, not measured source capabilities.
+- [ ] Engineering derives and tests the conservative error envelope from source
+  uncertainty, measurement age, offset, read latency, outward rounding and a
+  qualified drift bound. A fresh read of stale measurements cannot refresh their
+  age/confidence. Record startup, backward time, stale confidence and resume tests.
+- [ ] The named policy owner approves the resulting source/error policy and
+  evidence reference. Unbounded uncertainty or failed validation stays fail-closed.
+
+**VERIFIED local prerequisite only:** the existing R1.5 initial-time section and
+`C:/Users/bajra/Documents/Codex/2026-11-28/connector-initial-time/tested-source-hashes.json`
+identify the tested native fixture sources. No qualified real NTS measurement,
+initial-time authority or deployed uncertainty bound follows.
+
+#### Remaining owner decisions and closure boundary
+
+1. Name the accountable B2B commissioning/governance owner and approve concrete
+   C1-C6 role assignments, including eligible normal/emergency rosters and the
+   independently administered status role. Supply public assignment references;
+   unavailable roles stay unfilled.
+2. Name the M1 approver, preparer and distinct reviewer; select the authenticated
+   channel (proposed: initial in-person verification) and approval-record location.
+3. Name the M3 custodian and choose the separately administered anchor service/
+   account and backup boundary; provide its configuration/ownership references.
+4. Name the M4 policy owner and nominate available authenticated time sources and
+   initial-time authority for qualification. Engineering supplies the error-budget
+   evidence; final policy approval follows that evidence, not a guessed drift value.
+
+Stage 3 remains **OPEN**. These decisions still require authenticated commissioning
+records and verification, completion of the remaining runtime/integration gates,
+and a separately authorized real-authority trial with retained evidence and verified
+cleanup. This documentation step authorizes none of those actions and changes no
+runtime flags. The external-partner pilot remains a separate track.
+
+
+### Development-track clarification and simulated-role evidence - 2026-11-29
+
+**APPROVED scope clarification:** the user explicitly selected protocol development
+with roles operated as simulations by the development team, rather than a current
+customer deployment. Continue local development using existing contracts and
+fixtures. The real B2B commissioning checklist above remains a future deployment
+gate; missing real people/endpoints do not block this simulated development track.
+This does not approve runtime flags, public release, new VM trials, commit or push.
+
+Network administrator, operator and observer labels may describe harness access,
+but are not substitutes for protocol signer purpose, scope, governance or threshold
+requirements. Use separate explicit test identities for the contract roles. A single
+developer may run them all; this cannot establish independent human administration.
+A test consumer receives no authority signing permissions. No host account, ACL,
+credential store or infrastructure permissions are changed by this simulation.
+
+**Implementation reused:** `tests/federation/test_connector_source_authority.py`
+now extends its existing supplied-assignment fixture with six logical domains,
+each with distinct source-cut and source-acceptance test identities. This mapping
+exercises C1-C6 source-envelope separation only; the original root/ownership/
+controller/normal/emergency/publisher governing artifacts still require their own
+existing verifiers. It introduces no second authority implementation or registry.
+
+**VERIFIED locally:** 13 added cases check complete six-domain coverage, valid
+acceptance receipts, omission of each domain, and all 132 wrong-role/key signature
+attempts even when the attacker claims the expected key ID. The affected source
+and paired-currentness suites passed 70 tests. This is neither six-domain governing
+composition nor runtime admission evidence. Exact command, source hash and result:
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-development-roles/local-verification.json`.
+
+**Development completion remains OPEN:** discharge the existing R01-R22 matrix
+using explicitly labelled simulated commissioning, controlled time, test-only
+signers and retained test anchor state. In particular, joining original governance
+to paired evidence, authenticated test-package import, final owner revalidation,
+negative/time races and full recovery composition remain required; changing the
+input provenance to fixtures does not waive these behaviors. Reuse existing
+components and negative tests rather than replacing the matrix with role checks.
+Any later VM run requires separate authorization and must retain fixture provenance,
+source/binary hashes, results and verified cleanup. Real B2B readiness and the
+external-partner pilot remain separate, open acceptance tracks.
+
+
+#### R1.3 first-import lifecycle prerequisite - 2026-11-29
+
+The development-track continuation adds `scripts/connector_bootstrap_local.py`
+using the existing canonical codec, WAL/FULL storage and anchor ledger. This is
+first-import sequencing under explicitly supplied commissioning, not the complete
+M1 verifier or an authenticated channel. It is never a registration permit.
+
+The importer binds the independently supplied exact package/approval digests,
+commissioning identity, scope, reference-content digests, recovery namespace and
+R1 wrapper version. It checks the context-independent seed shape and separate
+source/status namespaces. It rejects successor provisioning on this first-import
+path, and invokes the mandatory semantic verifier again on reopen/commit. That
+verifier still owns complete source/role/governing/clock/transport qualification
+and transitive cycle detection; exact supplied pins are not a substitute.
+
+The transitions persist `VALIDATED_PENDING` before external context/anchor work,
+then atomically publish references with `COMMITTED_BLOCKED`. Failed external or
+reference persistence leaves pending state and no committed references. A supplied
+independent pristine proof must durably consume its namespace reservation; loss of
+local files cannot authorize a second first import. Retried external persistence
+must reconcile exact existing context/genesis rather than overwrite it. Existing
+anchor commission rejects an existing store, and no recovery fallback was added.
+
+Focused verification: 21 bootstrap tests passed after review. Before the final
+four seed cases, 133 tests passed across bootstrap/publication/anchor/SQLite.
+Ruff passed. Tests include a real close/reopen of the local database, actual anchor
+ledger creation, wrong scope/reference/digest/approval, unknown wrapper, a retained
+namespace denial and injected persistence failures. The governance and commissioning
+proof callbacks are explicitly mocked; no new process-crash, network or VM result
+is claimed. Source hashes, commands and patch are retained in
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-bootstrap-local`.
+The existing python-protocol CI profile collects the federation test directory,
+including this new suite; no hosted CI run is claimed.
+
+R09/R17 now have additional local import-lifecycle/seed rejection evidence, but
+remain open for complete authenticated test-package/governance composition.
+R01/R06/R13 and the full runtime recovery/final-owner recheck also remain open.
+The development goal is not complete; neither B2B readiness nor the separate
+external pilot is closed by these local prerequisite results.
+
+
+#### Signed local development flow composition - 2026-11-29
+
+The development-only `scripts/connector_registration_composition.py` now joins
+all six explicitly supplied source domains and the publisher/status pair to the
+existing signed genesis registration verifier. It requires exact Scope equality,
+complete governing Ref resolution to the original signed KAR/ownership/delegation
+bytes, and the existing signature/purpose/delegation checks. Both the source-pair
+and inner governance expiries cap the candidate. The result is evidence, not a
+registration permit; the existing offline Coordinator performs its own final
+revision/time/owner check. No second coordinator or transport was introduced.
+
+`tests/federation/test_connector_stage3_local_flow.py` composes an independently
+pinned, signed **test** delivery channel, the existing bootstrap importer, WAL/FULL
+publication journal, a separate local anchor ledger, all six source cuts, the
+signed registration verifier and the offline Coordinator. The signed delivery
+format and fixture channel are local test arrangements, not protocol allocations
+or real commissioning. The exact package is independently pinned; the test
+semantic callback checks that fixture and invokes the real existing genesis
+verifier. This is not a general-purpose package/role/governance verifier.
+
+The snapshot retains exact governing/cut artifacts and source floors plus the
+context-derived status commitment in a distinct namespace. The package retains
+only the context-independent status seed. A focused review corrected the local
+bootstrap checker to permit source revision zero, as allowed by W2's u64 floor
+encoding; initial publisher-status revision remains exactly one. This enables the
+commissioned empty source floor to advance to its first observed cut without
+inventing an already-accepted revision or changing an approved contract.
+
+The retained local cases cover positive admission/cleanup, governing denial
+between challenge and commit, failed cleanup with retained ownership and explicit
+retry, wrong commissioning signer, altered package, actual database reopen,
+rollback of both local slots against the newer anchor, and invalid time during
+pending publication. Cleanup closes test database handles and verifies renaming
+of the exact test-owned stores, including rejected import cases. Reopening a
+SQLite connection is not a power-loss or new-process test. Namespace custody,
+initial trusted time, oscillator qualification and transport/exporters are still
+explicitly simulated; no customer deployment or VM result follows.
+
+Reproduce the current composed local slice from
+`C:/Users/bajra/Documents/Codex/2026-11-28/nbsr-connector-stage3`:
+
+```powershell
+python -m pytest -q -p no:cacheprovider tests/federation/test_connector_stage3_local_flow.py tests/federation/test_connector_registration_composition.py tests/federation/test_connector_bootstrap_local.py
+```
+
+These files contribute 43 passing cases in the combined affected-suite run.
+That broader run returned **610 passed, 12 failed**: historical counter-vector
+inputs were absent from the sparse checkout. The checked manifest has Git's
+skip-worktree flag. A separate temporary materialization of the exact HEAD vector
+blobs, using unchanged current tests/source, passed **all 107 vector tests**.
+The original missing-input failure is retained; this is not a successful rerun
+of the original whole command and the checkout's sparse files were not restored.
+Do not add these counts, because the vector run overlaps the broader run.
+Ruff and diff whitespace checks passed. Commands, source hashes, materialization
+record and review diff are retained under
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-stage3-composition`.
+The existing python-protocol directory selection collects these federation suites;
+no CI workflow/runtime activation or hosted result is claimed.
+
+**Remaining boundaries, not waived by simulation:** the new composition supports
+positive genesis and rejects negative/event artifacts; it is not the full typed
+normal/emergency/controller revocation provider. Independently applicable negatives
+must still be delivered/enforced through the existing typed path. General M1
+role/evidence/clock/transport qualification, successor provisioning, the unified
+native provider and complete R01-R22 end-to-end acceptance remain open. Local
+fixtures and passing component tests do not close those gaps. The development goal
+and Stage 3 are therefore still OPEN; no commit, push, VM trial or production
+readiness is authorized or claimed by this increment.
+
+
+#### Normal revocation delivery to the local owner timer - 2026-11-29
+
+`scripts/connector_normal_revocation_local.py` composes the existing normal-v2
+package verifier through `inclusion_persistence.Repository.apply` with the existing
+`OfflineAuthorityTimer`. The exact target/scope and dependency digest are supplied
+fixture bindings. A valid package is retained before its effect is scheduled;
+invalid signatures/quorums cannot become bare trusted event objects. Returned
+snapshots must retain the existing independently supplied digest discipline.
+The bridge returns no positive permission or registration.
+
+The bridge supports only the model's already approved typed `DENY_NEW_USE` and
+`TERMINATE_ACTIVE_USE` modes, mapped explicitly from the verified Federation field.
+Other modes reject without reinterpretation. Duplicate receipt delivery uses the
+original record digest as event identity and cannot restart completion grace.
+The timer's revision is captured before storage and cannot be silently replaced
+by a newer revision on completion. If scheduling fails after a commit, the
+retained negative remains; recovery is required, not a positive fallback.
+
+Ten new local tests cover both effects, exact original effective time, duplicate
+receipt handling, insufficient normal quorum, corrupted signature, wrong scope or
+target, mismatched validation time, unsupported model mode, cleanup failure with
+retained ownership, and revision change during storage. The combined bridge,
+normal-v2, inclusion-persistence, timer and model run passed **264 tests**; Ruff
+passed. SQLite is used only in fresh test-owned temporary roots. No VM, real
+revocation transport, real commissioning or native-provider result is claimed.
+The existing python-protocol federation-directory selection includes the new suite.
+Evidence and review diff:
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-normal-delivery`.
+
+#### R2 proposal: separately selected all-mode inclusion profile - OWNER REVIEW REQUIRED
+
+**PROPOSED, not approved or implemented.** The earlier permission to use simulated
+operators does not amend a frozen proof contract. The concrete boundary is:
+
+- [The existing v2 parser](../../scripts/revocation_inclusion_v2.py) accepts only
+  record version 2 and normal mode 2, and its verifier requires the normal group.
+- [The approved local registry](../protocol/registries/revocation-inclusion-local-v2.json)
+  pins the normal-revocation amendment and keeps runtime/live disabled.
+- [Area guidance](../agents/AREA_GUIDANCE.md) forbids silently repairing historical
+  v1 inclusion by omitting fields or reinterpreting field 39; its cycle-free leaf
+  mapping is not approved. The [development profile](../protocol/federation-v0.1-development-profile.md#signer-authority-matrix-and-cose-kid-binding)
+  already defines the three authority alternatives, but that alone does not extend
+  the normal-only inclusion package to the other two.
+
+**Recommended single decision:** approve a separate local successor profile
+`nbsr-federation-revocation-inclusion-dev-v2` with the following bounded contract.
+The name is proposed for explicit fixture selection, not a new runtime allocation.
+
+1. Preserve the old registry, vectors, pins and default verifier unchanged. The
+   successor keeps record version 2, package version 1, the existing closed package
+   fields, size limits, full-canonical-record Merkle leaf, prior-checkpoint field 39
+   with null proof-digest slot, detached signed inclusion proof, consistency and
+   context-specific witness verification. Select the successor independently;
+   never infer authority from the incoming profile string or downgrade on failure.
+2. Dispatch only the record's signed mode: controller 1, normal 2, emergency 3.
+   Controller uses a new explicit local named policy `target-controller-revocation-v1`,
+   one `controller` group, 1/1 eligible `TARGET_CONTROLLER` signer with `REVOCATION`
+   purpose, minimum one organization, `TypedRevocationRecord` / `REVOCATION_PUSH`,
+   deny-only authority effect. Require the exact independently supplied controller
+   identity/operator and target/scope entitlement; one arbitrary valid key is not
+   controller authority. Normal retains `normal-revocation-v1`, 3/5 eligible
+   independent authorities. Emergency reuses `deny-only-emergency-v1`, 2/5 eligible
+   independent authorities and the existing deny-only restrictions. Do not combine
+   signatures across alternatives or substitute global-trust governance.
+3. Keep emergency nonterminal, `DENY_NEW_USE` only and validity at most 300 seconds;
+   reject emergency grant or termination. Do not add new enforcement behavior to
+   the Connector model: its bounded dispatcher remains the existing two typed modes.
+   Keep governing eligibility, role-purpose, original issuer/target and exact
+   record/scope/lineage bindings mandatory before any scheduled effect.
+4. Preserve exact record bytes, retained denials, request/event bindings, monotonic
+   checkpoints and the existing same-record reuse rule F=C. Retain applicable
+   negative effects independently of an incomplete positive currentness view.
+   No controller/emergency shortcut may use a fabricated semantic-threshold token
+   or bypass signature, coverage, governing obligations or retained-state checks.
+5. Reuse the current verifier/store/timer primitives behind explicit successor
+   selection. Add valid controller, normal and emergency fixtures plus wrong-role,
+   mixed-mode, insufficient-quorum, wrong-target, emergency-escalation, replay,
+   rollback and delayed-dispatch cases. Test both profiles to prove old behavior
+   unchanged. Use public deterministic fixture keys, simulated custody/clock and
+   no runtime/live flags, VM execution, commit or push.
+
+This approval would authorize the local successor implementation and tests only.
+It would not close Stage 3, approve a general M1 verifier/native provider, change
+real B2B commissioning, or alter the external-partner pilot. Those integration
+and acceptance obligations remain visible. No successor registry or historical
+protocol file has been modified in this increment.
+
+
+#### R2 approval and local implementation evidence - 2026-11-29
+
+**APPROVED:** the user answered "Po loqkan e aprovoj" to the concrete R2 proposal
+above. This approves its five numbered points for local successor implementation
+and tests; the historical proposal's pending label is superseded by this record.
+It grants no runtime activation, VM trial, commit/push, production commissioning or
+change to the external-partner pilot.
+
+**IMPLEMENTED:** the new immutable-version registry is
+[revocation-inclusion-all-modes-local-v1.json](../protocol/registries/revocation-inclusion-all-modes-local-v1.json),
+selecting `nbsr-federation-revocation-inclusion-dev-v2`. The new
+[verifier/fixture producer](../../scripts/revocation_inclusion_all_modes.py) reuses
+the parent's common signature/inclusion/consistency/witness/replay engine. The
+parent's normal-only authority checks and default entry point remain selected by
+default; common checks were factored for reuse, not replaced with a second verifier.
+Original registry bytes, parent pins and historical retained vectors are unchanged.
+
+The successor dispatches exactly the signed authority alternative: controller 1/1
+with independently supplied exact identity/operator/kid/target/scope; normal 3/5;
+emergency 2/5 with nonterminal deny-only validity at most 300 seconds. It rejects
+mixed alternatives, unknown modes, wrong-purpose signers, missing obligations and
+unqualified common-control rosters. No global-trust policy substitutes for revocation.
+The original v2 record bytes are the signed/logged identity; field 39 keeps its
+prior-anchor role and full-record inclusion remains detached and authenticated.
+
+The existing persistence coordinator now accepts explicit profile selection while
+keeping its original default and encoded historical snapshot behavior. R2 uses a
+distinct state type and profile-bound snapshots; default decoding cannot silently
+import them. Existing negative retention, event binding, checkpoint monotonicity,
+F=C reuse and uncertain-commit latching remain enforced. The existing owner-timer
+bridge adds `deliver_r2` with explicit selection and no new lifecycle implementation.
+Only its already approved typed DENY_NEW_USE and TERMINATE_ACTIVE_USE modes are
+dispatched; emergency cannot acquire termination through that shared path.
+
+**VERIFIED locally:** 231 tests passed across the R2 suite (68 cases), old v2,
+persistence, normal delivery, threshold-container and witness neighbors. Ruff and
+diff checks passed. The R2 CLI verifies five retained public packages under
+`vectors/revocation-inclusion-all-modes-local-v1/packages.json`: controller and
+normal deny/terminate, plus emergency deny. Tests include both witness policies,
+wrong controller assignment, insufficient quorum, correctly signed emergency grant,
+forbidden terminal/termination/lifetime expansion, corrupted signatures, wrong
+purpose, mixed-mode substitution, profile/state confusion, rollback, replay,
+SQLite reopen, uncertain writes, delayed dispatch and idempotent grace preservation.
+The python-protocol profile selects both old and new vector checks and collects
+the new federation suite; this is not a hosted CI result.
+
+Retained failed attempts: the initial new suite had three test-fixture deepcopy
+errors for non-pickleable public-key objects (fixed by copying only the mutated
+validation dictionary). A broader run then had 267 passes and one missing-input
+failure because the historical normal-vector file is excluded from the sparse
+checkout; the old v2 CLI also reported its excluded package file missing. Both
+files had skip-worktree flags. Exact HEAD blobs were materialized outside the
+checkout, with only test resource paths redirected: all 39 normal-conformance
+tests and all six historical v2 package checks passed. No excluded checkout file
+was restored or test expectation weakened. Counts overlap earlier runs and must
+not be summed indiscriminately.
+
+Evidence, source/artifact hashes, temporary-materialization record and review diff:
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-r2-all-modes`.
+Reproduce R2 from
+`C:/Users/bajra/Documents/Codex/2026-11-28/nbsr-connector-stage3`:
+
+```powershell
+python -m pytest -q -p no:cacheprovider tests/federation/test_revocation_inclusion_all_modes.py
+python -m scripts.revocation_inclusion_all_modes --profile nbsr-federation-revocation-inclusion-dev-v2 --check
+```
+
+**Still open:** general M1 package/role/clock/transport qualification and the
+unified native provider/end-to-end Stage 3 acceptance. This R2 implementation
+removes the normal-only inclusion-contract barrier for local fixtures; it does
+not establish commissioned sources, real timers, network delivery or production
+readiness. The broader development goal and real-authority Stage 3 remain open.
+
+
+### Local M1 package-binding validation (2026-11-29)
+
+Implemented in `scripts/connector_bootstrap_local.py` under the existing R1.3
+contract. Import checks canonical role entries, source-role digests and purpose
+separation, source floor coverage/epochs, artifact envelope ordering, publisher
+and status role bindings, the R1.5 clock map/initial-time role, and explicit HTTPS
+transport bindings before external callbacks or any namespace/database write.
+The lifecycle suite reuses `commissioned_package()` from the existing signed
+Stage 3 flow instead of accepting an empty package as its positive fixture.
+
+Focused verification: 159 tests passed across bootstrap, signed Stage 3 flow,
+registration composition, paired currentness and source authority. Ruff passed
+after fixing two import/name findings. No Rust sources or native readiness
+flags changed. No VM/network trial, commit or push occurred.
+
+This is structural validation, not completion of general M1: independent role
+authorization, source-contract provenance, reference-content verification,
+qualification evidence and the transitive dependency/cycle check remain the
+mandatory semantic verifier's responsibility. The integrated positive still
+uses pinned test commissioning and existing signed genesis verification.
+Native positive-provider integration and separately authorized VM acceptance
+remain outstanding; Stage 3 stays open.
+
+
+### Local M1 genesis evidence binding (2026-11-29)
+
+`verify_bootstrap_genesis` in `scripts/connector_registration_composition.py`
+now joins the imported package to the existing signed KAR/ownership/delegation
+verifier. It requires exact original artifact bytes/Refs, registration Scope,
+package-derived context, six commissioned source identities/epochs/log roots,
+cut/acceptance keys and validity, and the supplied publisher/status binding.
+The signed-flow test invokes this bridge before namespace reservation. The
+currentness and bootstrap paths share the existing genesis artifact mapping;
+no second cryptographic verifier or coordinator was introduced.
+
+The bounded genesis path rejects extra/negative/pending evidence rather than
+ignoring it. This is not a change to R1's general retained-denial contract: that
+general importer remains outstanding. Independent role authorization, source
+contract provenance, reference-content checks, oscillator qualification and
+transitive dependency verification remain separate incomplete M1 obligations.
+
+Verification: 239 tests PASS across signed Stage 3 flow, bootstrap, registration
+composition, signed authority, paired currentness and source authority; Ruff and
+`git diff --check` PASS (existing CRLF warnings). Fourteen new negative cases
+include source-role substitution, corrupt/mismatched artifacts, status key
+substitution, negative/pending seeds, context mismatch, and genuinely signed but
+ineligible genesis records. Existing allow/restart/rollback/cleanup cases pass.
+One focused diff review found no further concrete defect in this bounded bridge.
+
+Evidence and incremental diff: external local directory
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-m1-genesis/`.
+Native positive-provider integration remains open. No VM trial, commit or push;
+no Lab 8765 or benchmark 20k changes. Stage 3 is not declared closed.
+
+
+### Signed commissioning for the local development role simulation (2026-11-29)
+
+The existing bootstrap module now provides `verify_test_commissioning` only under
+explicit `connector-commissioning-local-test-v1` selection. It uses existing COSE
+verification with an independently supplied commissioner key. The signed approval
+binds every package field except field 15 (its own digest); the separately signed
+delivery binds the completed package digest and approval digest. Both signatures
+must verify before import can reserve a namespace. This is a local test-channel
+encoding, not a new Core/Federation allocation or deployment approval.
+
+The existing signed-flow fixture now retains actual bytes for the three logical
+references, each source contract, role eligibility, time-source identity and
+oscillator qualification claim. The verifier resolves every digest and checks its
+closed fixture payload against the signed package. Role eligibility binds exact
+role fields and assigned source/domain/epoch/scope; time qualification binds the
+approved numeric policy. Unknown or unused evidence rejects. Closed evidence
+leaves reference no completed-package/context digest and perform no external fetch.
+This supplies an acyclic development fixture graph, not an arbitrary deployment
+evidence resolver. Qualification claims and independent roles remain simulated.
+
+The same bootstrap -> signed currentness -> WAL publication/anchor -> registration
+flow now invokes this verifier and the existing genesis bridge. No duplicate
+signature verifier, coordinator, database adapter or VM launcher was added.
+Seventeen new negative cases and one positive case cover signature/key/channel,
+missing/corrupt/extra references and evidence, and signed but internally inconsistent
+role/source/clock approvals. All rejection cases leave bootstrap storage empty
+and never invoke namespace reservation. Existing restart/rollback/cleanup checks
+continue to pass with the expanded commissioning package.
+
+Validation: 445 tests PASS across commissioning/signed flow, bootstrap, genesis
+composition, signed authority, currentness/source/status, publication/anchor, R2
+all-modes and normal delivery; Ruff PASS. One scoped review retained the explicit
+fixture boundary. Evidence and incremental diff:
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-commissioning-fixture/`.
+
+VM gate remains CLOSED: the native provider currently verifies the historical
+normal negative path and keeps `registration_ready()` false. Native positive
+governance/currentness/bootstrap/persistence composition and native R2 integration
+are not established by these Python tests. No VM connection or trial was made,
+no commit/push, and no Lab 8765 or benchmark 20k changes. Stage 3 stays open.
+
+
+### Native signed-time measurement retention (2026-11-29)
+
+The existing `connector_initial_time.rs` test-only verifier now exposes
+`accept_measurement`, returning an opaque `VerifiedInitialTime` only after the
+existing exact COSE, challenge, CID, role-validity and interval checks succeed.
+The original one-shot API delegates to this same path. The retained object owns
+the original observation, immutable drift policy and role-validity bounds; repeated
+reads cannot manufacture a new measurement age. A stale reading, subsecond
+monotonic rollback or expired role latches the object off permanently.
+
+Three new native regressions exercise age retention, rollback and role expiry,
+alongside the existing signature/binding/interval cases. Fifteen Rust tests pass
+in the existing offline image with one build job, network disabled, 2 GiB memory
+and the existing 120-second cleanup-inclusive supervisor. The initial run took
+74.58 seconds and confirmed cleanup; a separate artifact-retention build records
+the executable and hash. The CI-selection regression passes; rustfmt and diff
+checks pass. Source snapshot hashes, commands, retained build result, binary hashes
+and incremental diff are recorded under
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-native-time-retention/`.
+
+This closes measurement retention within the native initial-time component only.
+It does not authenticate deployment commissioning/NTS, supply runtime entropy,
+or integrate the token into a provider-wide lifecycle. Native positive provider
+and R2 integration remain outstanding, and `registration_ready()` remains false.
+No VM execution, commit or push occurred; Stage 3 remains open.
+
+
+### Native provider binding to signed initial time (2026-11-29)
+
+The existing test-only `LocalAuthorityProvider` now accepts an explicit one-time
+initial-time role binding and owns the opaque signed measurement. Installation
+compares the complete supplied role: CID, Scope digest, kid, public key, validity
+and drift policy. Neither a response nor a replacement measurement chooses this
+role. The existing proof and enforcement engines are reused behind signed-clock
+entrypoints which sample time both before verification and before application.
+Caller-supplied-clock entrypoints reject once signed-clock mode is selected.
+
+Provider-level UTC/monotonic floors and the failure latch survive measurement
+replacement. The focused review identified one extra case: an already stale
+measurement could otherwise be replaced without observing its confidence gap.
+Installation now samples the retained measurement at the replacement instant
+first. A regression covers that gap alongside replacement during valid confidence.
+Other new tests cover seven role-field substitutions, expiry between verification
+and application, subsecond rollback across replacements, legacy API bypass, and
+missing role/measurement. Rejection preserves the existing owner; this bridge
+does not invent a new admission or cleanup policy.
+
+The final native authority target passes 49 tests (the first 47-test build remains
+retained separately). Source snapshots, bounded build results, executable hashes
+and the incremental diff are retained in
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-native-clock-provider/`.
+The companion initial-time target and CI-selection regression are recorded in
+that directory's final verification manifest. Formatting checks used
+`rustfmt --config skip_children=true` on the changed files because a historical
+KAR test module is sparse; the build snapshot materializes the exact Git blob
+without restoring files over the checkout.
+
+All builds use the existing offline image, one job, 2 GiB memory, no network, and
+the existing 120-second cleanup-inclusive supervisor. The historical 41-test VM
+runner profile is unchanged and does not establish coverage of these new tests.
+M1 role provenance remains supplied; R2 and positive native registration remain
+open. `registration_ready()` remains false. No VM trial, commit or push occurred.
+
+
+### Stage 3 combined local audit and native implementation gate (2026-11-29)
+
+This is a current coverage audit, not Stage 3 closure or production readiness.
+The original 610 PASS / 12 FAIL invocation was recovered from the thread's
+retained tool call `call_c5a3498629824809b30fcf21b5d930f4`. Its exact fourteen
+pytest paths are retained in `suite.json` under the evidence directory below.
+The same full selection now passes 700 tests, zero failures and zero skips.
+The count increased because the selected files acquired additional tests; the
+selection was not reduced or replaced with the historical 107-case subset.
+
+All materialized tracked files and current nonignored untracked Stage 3 files
+were copied from the existing worktree into an isolated source snapshot. All
+20 files in `vectors/connector-registration-v1-counter/` were materialized from
+exact HEAD Git blobs; original byte hashes are retained. Existing vector bytes
+must match before copying. No generator, skip or expectation change was used.
+The original worktree's sparse flags and files remain untouched.
+
+A native genesis check initially could not compile because its historical KAR
+module includes the sparse schema fixture `vectors/federation-v0.1-schema-proposal/
+literal-fixtures.json`. The exact Git blob was added only to the snapshot; the
+rerun passes 27 tests. No source fix was justified. The native signer inventory
+already checks exact signer membership in `tests/support/connector_request_evidence.rs`;
+older prose describing that as missing is historical and must not motivate a
+second implementation. The checked result still is not a registration permit.
+
+The runner's local suite initially reported three errors in the source-only copy:
+it needs Git history for its pinned `38f485cf` inputs. The unchanged runner files
+were hash/byte-compared and tested in the original worktree instead. This is a
+local-only unittest suite, not `--run-vm`; both outcomes are retained. The full
+fourteen-file Python suite is rerun in the materialized snapshot after resolving
+these environment failures. See the final manifest for the final observed counts.
+
+#### Current R01-R22 mapping
+
+PASS below means the named local component/fixture obligation has passing evidence,
+not that the entire row has passed through a native deployed registration path.
+
+| Gate | Passing local evidence / reused implementation | Remaining native or deployment boundary |
+| --- | --- | --- |
+| R01 | `test_connector_stage3_local_flow.py`, `test_connector_registration_composition.py`: signed six-source genesis, publication, final coordinator recheck | Native complete verified view -> final registration result is absent; `registration_ready()` stays false |
+| R02 | currentness/source/composition tests reject missing/wrong source and omitted negative input | Native composed positive and independently delivered negative effects are not joined |
+| R03 | source-authority tests authenticate empty intervals and reject missing/invalid claims | Commissioned real empty-interval source and native consumer |
+| R04 | source/anchor/publication tests preserve tuples/floors and reject forks/rollback | Unified native durable source-floor ownership |
+| R05 | source tests reject incompatible signed dependency revisions | Native multi-domain view verifier |
+| R06 | R2 all-modes suite checks controller, normal and emergency thresholds, purpose and effects | Native provider currently supports the historical normal negative path only |
+| R07 | status/currentness/publication/timer tests retain and dispatch future withdrawals | Native scheduler plus final positive-view recheck |
+| R08 | pair/anchor/receipt tests reject request/context/grant/namespace swaps | Native owner-bound transport-to-publication composition |
+| R09 | bootstrap/signed-flow tests check independent test commissioner, reference bytes, wrong channel and lost state | General commissioning provenance remains outside the closed named fixture profile |
+| R10 | anchor/publication tests exercise CAS, exact retry/conflict and reconciliation | Authenticated native anchor transport and real independent custody |
+| R11 | publication tests retain four abrupt process-exit boundaries and recovery-only results | Native durable owner/provider startup and separately measured VM durability |
+| R12 | publication/signed-flow tests reject restored local slots with a newer separate anchor | Independent real rollback domain; native storage adapter |
+| R13 | publication/timer/coordinator tests reject stale positive completion and retain cleanup ownership | One native path must compose timed negatives, storage completion and owner transitions |
+| R14 | native clock/initial-time interval boundary tests | Qualified deployment measurements; native full provider composition |
+| R15 | native retained measurement and signed-clock provider tests prevent age reset, rollback and confidence-gap replacement | Runtime resume/monitor integration and independent source qualification |
+| R16 | SQLite/publication/cleanup tests cover serialization, write failure, capacity and stale cleanup tickets | Real native disk-full and complete native cleanup integration; injected write errors are not full disk evidence |
+| R17 | bootstrap tests reject context-bound status seeds; closed signed commissioning uses context-independent evidence leaves | General acyclic deployment evidence resolver / successor provisioning |
+| R18 | native clock tests cover slow oscillator and invalid rho | Real oscillator qualification remains simulated |
+| R19 | retained status tests preserve earlier authenticated withdrawal bytes and effects | Native governing/recovery composition |
+| R20 | source and bootstrap semantic tests reject same-scope cross-source role substitution | Actual independently commissioned roles; native source verifier |
+| R21 | publication tests retain immutable pending snapshot and deferred negative effects | Native durable successor plus final publication/admission gate |
+| R22 | paired-currentness tests preserve State across retained heads and reject path/version swaps | Native paired-wrapper verifier and transport integration |
+
+#### Concrete remaining implementation and dependency decision
+
+Do not replace `SyntheticAuthority` with a genesis-only success or construct the
+existing public test `Decision` from a callback verdict. The native request/evidence
+checker and signer inventory already exist and should be reused. Its private
+signature checks plus evidence-expiry upper bound do not establish complete
+currentness, durable publication or all-mode governance. The existing native
+normal-negative verifier/cleanup path must remain active while extending R2.
+
+M3's SQLite WAL/FULL choice is already approved; this audit does not reopen it.
+Its implemented storage/journal is Python (`local_history_sqlite.py` and
+`connector_publication_local.py`). The Rust Cargo manifest/lock contain no SQLite
+adapter dependency. Read-only inspection found no rusqlite/libsqlite3-sys/sqlx
+source or crate archive in the existing host cache or the verified offline build
+image's Cargo registry. A log confirms that registry directories exist; an absent
+path was not treated as evidence of an empty cache.
+
+Proposed next step, pending dependency-provisioning authorization: add a pinned
+Rust SQLite adapter dependency for the native gateway, preserving the existing
+WAL/FULL and watermark/PENDING/anchor/finalization contract and reusing its test
+vectors. Recommend `rusqlite` with a pinned bundled SQLite build for reproducible
+Windows/Linux tests. Resolve/review the exact version, transitive lock changes and
+resource impact before building; no version is asserted selected here. Do not
+invent an unsafe FFI adapter, substitute in-memory storage, or create an unreviewed
+Python sidecar trust boundary to bypass the missing dependency. No Cargo manifest,
+lockfile, dependency cache or network setting has been changed by this audit.
+
+`AGENTS.md` states: "Reuse cached dependencies; an offline cache miss is not
+permission to download." Permission to obtain/pin the native dependency is needed;
+no credentials, real customer/operator assignment or VM access is requested.
+This prerequisite alone will not finish the native provider: native paired/source
+verification, R2 composition, durable publication and the sealed final authority
+result still need implementation and tests before VM eligibility.
+
+#### VM plan: blocked, not executed
+
+Reuse `interop/nbsr-go-peer/connector/vm_pair.py` and its existing workers and
+receipt/cleanup checks. Preserve the historical positive and 41-test authority
+profiles. Add a separately identified Stage 3 profile only after native integration
+is complete; do not merely relabel their existing evidence or lower expected tests.
+
+Before requesting VM execution, finish the native gates above, rerun the full
+materialized suite and affected native targets, then retain exact source+dirty
+patch hashes, build-input hashes, Linux binary hashes and a locally validated
+new-profile manifest. This source snapshot is not a deployment authorization.
+
+After separate authorization, read-only host identity/resource verification comes
+first. Run one bounded owned trial at a time using the existing supervisor and
+runner. Exercise positive registration/renewal/application observation, valid
+controller and normal denial/termination, emergency deny-only, invalid thresholds,
+clock loss and recovery-only startup, stale backup versus independent test anchor,
+negative arrival during pending publication, and cleanup failure/retry. Keep
+simulated source/commissioner/clock/anchor roles explicitly named. Bind observations
+to the exact scenario/attempt and keep trace IDs local to each trust boundary.
+
+PASS requires expected service result (including zero service delivery for denied
+new use), correct owner/authority transition, no stale positive commit, retained
+negative/floors after restart, and final cleanup receipts from both hosts. Wrong
+service outcome, accepted invalid authority/backup/time, leaked credential/private
+destination, lost ownership, timeout, or missing cleanup receipt is FAIL or
+UNCONFIRMED, never PASS. Check owned child process exit/reaping, worker sockets,
+exact temporary paths, pending cleanup ticket/connection/owner counters and final
+runner receipts against preflight inventory. Never kill unrelated processes or
+clean benchmark resources. Cleanup injection must retain ownership until the
+matching successful retry; both failed and final observations stay in evidence.
+
+The VM trial is blocked by unfinished native integration and its artifact/profile
+validation, as well as separate execution approval. No SSH, VM/SPHERE, deploy,
+commit/push, Lab 8765 or benchmark 20k action occurred. Even all local checks plus a
+future named-role VM pass would not prove real authority or B2B production readiness.
+
+Evidence directory:
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-stage3-full-acceptance/`.
+`run-full-suite.py` verifies recorded vector hashes and executes the exact full
+selection in `checkout/`; it does not generate vectors or contact any VM.
+
+#### Native dependency authorization and SQLite prerequisite (2026-11-29)
+
+The user explicitly approved native dependency preparation and the necessary local
+downloads: "Po, përgatite varësinë native". This supersedes the dependency permission
+block above only; it grants no VM, publication or runtime activation authority.
+
+Selected [rusqlite 0.43.0](https://docs.rs/crate/rusqlite/0.43.0), exactly pinned,
+optional, default features disabled, with bundled SQLite. `Cargo.lock` adds eight
+packages and changes only the root package's dependency list among existing
+packages; no pre-existing version/checksum was replaced or removed. The retained
+`dependency-review.json` and `provisioned-cache-hashes.json` record the lock delta
+and provisioned archives/index bytes. No old source-authority registry was changed.
+
+`src/connector_storage.rs` is a test-only native adapter for the existing Python
+`values_store` schema and primary/watermark slots. It requires WAL/FULL, rejects
+implicit creation or mode migration when reopening, serializes with BEGIN
+IMMEDIATE, rolls back known operation failures, and latches access after uncertain
+COMMIT or unwind. Paths remain caller-owned fixture paths; opening another handle
+is not an authenticated recovery operation. No anchor, sealed publication receipt,
+positive registration or permission to clear an authority latch follows from this
+storage primitive. Schema-name tests are not cross-language process interoperability.
+
+Validation: `native-storage-retry.log/.json` records **6 PASS, 0 FAIL, 0 ignored**,
+36.77 seconds including confirmed container cleanup. A bounded initial compile
+expired at 80 seconds (exit 124); its partial task-owned cache was reused for the
+successful attempt. The earlier CRLF shell-helper failure is retained separately.
+All builds used the cached image with network disabled; downloads occurred only
+during the explicitly authorized dependency preparation. Binary SHA-256:
+`a08785afb7e26e83140b0cfae7208be9294900a78feb5e97c07380213ac019d0`.
+
+This narrows the R12 storage-adapter gap, not the remaining native publication,
+independent anchor, currentness verifier, R2 composition or final authority-result
+gaps. Windows compilation and hosted CI are unverified. The VM gate and Stage 3
+remain open. Commands, source hashes and the final full-suite rerun are retained
+in the same combined-local-audit evidence directory.
+
+#### Native currentness, publication/anchor and R2 composition (2026-11-29)
+
+This local implementation supersedes the preceding statements that these native
+components are absent. It does not supersede the approved R1/R2 contracts, the
+remaining complete-provider gate or the separate VM authorization requirement.
+
+- `crates/nbsr-transport/src/connector_source.rs` ports the existing signed cut,
+  retained-head, Merkle consistency and exact assigned-domain/dependency checks.
+  It reuses the native canonical codec and exact COSE signature primitive.
+- `connector_currentness.rs` authenticates the paired publisher/status response,
+  request/challenge/grant/state/proof binding, source coverage, retained signed
+  withdrawals, freshness and same-cut/same-state rule. Its opaque result is wire
+  evidence, not original governing authorization or a registration decision.
+- `connector_anchor.rs` implements the existing R1.4 SQLite ledger CAS and
+  duplicate/conflict semantics plus single-use signed receipt verification with
+  deadline, monotonic attempt time and retained floor checks.
+- `connector_publication.rs` reuses the approved snapshot/journal representation
+  and existing native SQLite adapter: immutable PENDING, deferred original
+  negatives, signed anchor reconciliation and durable finalization. Finalization
+  returns `FinalizedRequiresFreshAuthority`; it never returns READY.
+- `connector_authority.rs` extends the existing negative verifier through explicit
+  R2 controller/normal/emergency selection. Exact selected policy, issuer, roster,
+  scope, target, threshold and emergency restrictions are checked before reusing
+  the existing owner/event/cleanup implementation. Legacy selection is separate.
+
+The composition test uses an epoch-aligned version of the existing public
+deterministic paired fixture, so currentness and R2 use the same logical UTC
+interval. It persists an authenticated R2 package while an immutable snapshot is
+pending, applies the verified event through the existing owner path, and proves
+that a positive retry fails while the pending bytes remain unchanged. Controller
+and normal termination retain the exact cleanup ticket until successful completion;
+emergency denies new use while retaining the owner. Initial-time loss before
+negative commit also rejects without losing ownership. The owner setup, source
+commissioning, clock/anchor custody and snapshot semantic binding remain named
+fixtures. No client/service traffic or real operator deployment was tested.
+
+Positive composition separately verifies paired currentness, persists PENDING,
+advances a separate local SQLite anchor, verifies its signed response and finalizes
+without granting authority. Restart, stale restored predecessor, conflicting
+transaction, expired/altered receipt and deferred-negative rejection are covered.
+Existing retained publisher status in the watermark slot is **rejected**, not
+ignored: native status-history storage/scheduling is not yet joined. The Python
+status journal remains unchanged. Native source acceptance receipts and complete
+genesis/currentness/governance-to-registration result composition remain open.
+The existing native revocation log-proof horizon is still 0->1 or 1->2 leaves;
+this change does not claim arbitrary log history support.
+
+Focused review retained all legacy tests and found two concrete boundary checks
+to make explicit: selected issuer class/operator validation for R2 and the total
+64-KiB retained-status-artifact budget. Regression coverage includes issuer drift,
+future signed withdrawal expiry/omission, wrong policy/mode/controller mapping,
+below-threshold signatures and forbidden emergency termination/lifetime.
+
+Observed validation after the final source change:
+
+| Check | Result | Evidence log |
+| --- | --- | --- |
+| Native authority target, storage feature | 55 PASS / 0 FAIL / 0 ignored | `native-reviewed-after.log` |
+| Native storage/currentness/publication target | 18 PASS / 0 FAIL / 0 ignored | same log |
+| Independent fixture, R2/delivery and CI-selection neighbors | 82 PASS | `native-integration-python-neighbors.log` |
+| Exact original fourteen-file full suite | 700 PASS / 0 FAIL / 0 skipped | `full-suite-native-integration.log` |
+
+The full-suite helper checked the twenty original Git counter-vector hashes.
+Compilation attempts with a missing integer annotation/helper imports were retained
+alongside successful reruns; no test expectation or contract was weakened. The
+final native run completed in 30.27 seconds with confirmed owned-container removal.
+Native binary SHA-256:
+
+- authority: `d4517bb0d8340951c30e2f6feb61478c9fd7e0cf98bf6a5a847ec84f8c128bfa`
+- storage: `61ac77f3d18c1fce78333a61a41a74c75ef7267ddd0ea5f783ed79f69d83f585`
+
+Logs remain under
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-stage3-full-acceptance/`;
+final binaries are in its `binaries/native-reviewed-final/` subdirectory. The
+turn-specific diff, source/fixture hashes and reproduction helper are under
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-native-integration/`. Earlier
+shared `binaries/connector_storage-*` outputs were replaced by subsequent builds;
+use the per-run final directory and exact hash, not that mutable earlier path.
+
+VM eligibility remains blocked by complete native bootstrap/governing acceptance,
+status-journal/scheduler integration, the sealed final registration result and a
+matching validated runner profile. The preceding VM plan/PASS/FAIL/cleanup criteria
+still apply after those gates and separate authorization. No VM/SSH/SPHERE, deploy,
+commit/push, Lab 8765 or benchmark 20k action occurred. Stage 3 remains open and no
+B2B production-readiness claim follows from these local fixture results.
+
+#### Focused native integration review: journal readability (2026-11-29)
+
+One concrete important defect was confirmed in the local publication journal.
+The native CBOR encoder does not enforce the decoder's array/byte-string bounds.
+Appending a 65th deferred event, wrapping an otherwise valid 18-KiB event, or
+commissioning an otherwise valid 20-KiB seed could therefore commit a journal
+that its own next read/restart rejected. The total 64-KiB check alone was insufficient.
+
+The four journal write paths now share a small save check that decodes the exact
+encoded state before replacing SQLite's primary slot. Unsupported capacity fails
+before commit; no bounds are increased, history is not evicted, and retained state
+is preserved. Three focused regressions failed before the fix and passed afterward;
+they also check unchanged bytes, readable state after reopen, and pristine storage
+following rejected commissioning. One scoped re-review confirmed all four writes
+use this check. No other concrete defect was established in the integration diff.
+
+Fresh local checks: focused publication selection **4 PASS** (before: 1 PASS / 3 FAIL),
+then complete affected native targets **55 authority PASS + 21 storage PASS**, with
+zero failures/ignored tests and confirmed owned-container cleanup. Rust formatting
+and `git diff --check` passed. The unchanged Python suite's earlier 700 PASS is
+historical evidence and was not rerun for this Rust-only fix.
+
+Review-only and consolidated diffs, source/binary hashes and RED/GREEN/full logs:
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-native-review/`.
+Earlier integration snapshots/logs/binaries are preserved. No commit/push, VM/SSH,
+Lab 8765 or benchmark work occurred. VM eligibility remains unchanged: native
+bootstrap/governing acceptance, retained-status journal/scheduler, the sealed
+positive registration result and the matching validated runner profile are still
+open. Stage 3 is not closed and the full VM trial is not ready to start.
+
+
+#### Native first-generation provider and VM conformance preparation (2026-11-29)
+
+This entry supersedes the preceding *absence* claims for the native bootstrap,
+status journal/scheduler and final registration adapter. Historical results and
+remaining runtime/production limits above are retained. Stage 3 remains OPEN.
+
+The closed `connector-commissioning-local-test-v1` path now composes the existing
+signed approval/delivery fixture, original governing KAR/NOR/direct delegation,
+six authenticated source cuts, paired currentness, signed initial time, SQLite
+publication and separately stored anchor with the existing development Gateway's
+REQUEST/PROOF owner transition. It does not export a production provider. Original
+CRP-1 dependency pairs are preserved; the explicit registered-R2 constructor binds
+that inventory and its hash instead of substituting the historical negative
+harness's map inventory. Controller, normal and emergency KAR-targeted effects
+then use the existing verified owner/event/cleanup path.
+
+Native retained status now preserves signed history, future effective boundaries,
+withdrawals past delivery expiry, same-revision conflict evidence and failure
+latches. Both SQLite slots commit atomically; timed negatives and final owner
+checks retain quota until confirmed cleanup. Native source acceptance receipts
+reuse the existing signature and Merkle path verifier. Bootstrap import retains
+VALIDATED_PENDING and its external namespace reservation on uncertain completion;
+a missing local database cannot silently reinitialize the reserved namespace.
+
+Focused review corrected trust substitution across sealed bootstrap/candidate
+calls: all supplied source/status configuration and each used signer's complete
+identity are pinned, excluding only advancing observation time. The regression
+first proves the altered still-valid signer/status metadata would independently
+verify, then proves the commissioned provider rejects it. Source-domain/epoch
+joins are explicit. The publisher-status namespace is **not** the C6 source domain
+(R1 seed definition above); a mistaken equality check failed three tests and was
+removed, without changing the contract or fixtures. Journal reads enforce the
+combined slot budget, and bootstrap checks encoded-record readability before
+reserving its external namespace. Sequential VM workers invalidate the previous
+completion marker before launch so an earlier exit cannot certify later cleanup.
+
+Local acceptance and retained evidence:
+
+| Check | Result | Log under evidence directory below |
+| --- | --- | --- |
+| Exact original fourteen-file Python suite, twenty original Git vector hashes checked | 700 PASS / 0 FAIL / 0 skipped | `full-suite-after.log` |
+| Native storage/bootstrap/provider target, unfiltered | 78 PASS / 0 FAIL / 0 ignored | `native-final-corrected.log` |
+| Native authority/R2 target, unfiltered | 55 PASS / 0 FAIL / 0 ignored | same log |
+| Native control, genesis, initial-time, KAR, registration/cleanup, signature neighbors | 88 PASS / 0 FAIL / 0 ignored | `native-neighbors-final.log` |
+| Independent Python fixture/R2/delivery neighbors | 82 PASS | `python-fixtures.log` |
+| Changed composition and native fixture parity | 17 PASS | `python-composition-after.log` |
+| Local runner contracts, including stale worker receipt regression | 26 PASS | `runner-final.log` |
+| Packaged final binaries, exact inventory and cleanup, local container only | 78 + 55 PASS | `vm-binaries-final.json`, `vm-artifacts-final/*.local.log` |
+
+Counts overlap across targets; do not sum them as distinct requirements. The first
+full Python rerun retained 698 PASS / 2 FAIL from an undefined fixture-time variable;
+the fixture call was corrected and its original rejection expectations retained.
+Other retained failed attempts include two fixture-export/binding mistakes, a shell
+line-ending failure, an invalid test-target name and Git-dependent runner tests
+mistakenly run from the exported snapshot. Runner tests pass from the real Git
+worktree. All bounded container attempts have confirmed owned-container cleanup.
+No failed log was replaced by a passing run.
+
+R01-R22 evidence delta (the earlier matrix is historical): R01/R02/R05/R08 now
+have a sealed *first-generation* native owner path; R06 has all three registered
+KAR-targeted modes; R03/R20 have native source/acceptance verification; R07/R13/R19
+have retained native history, boundary polling and final owner rechecks; R09/R17
+have closed-profile fixture commissioning/import; R04/R10/R11/R12/R21 have native
+SQLite publication, fresh signed-anchor reconciliation, restart and stale-restore
+rejection; R14/R15/R18 compose retained signed initial-time measurements; R16 adds
+native atomic-write failure and cleanup retention; R22 composes authenticated
+paired currentness. These are local named-fixture results, not a claim that every
+R01-R22 deployment gate has closed. Generic successor/reprovisioning, arbitrary
+revocation-log history, other registered target types, private-path/ACL deployment,
+real crash/power-loss evidence, source qualification, and a live authority transport
+remain separate. This provider deliberately handles a first-generation view;
+recovery does not silently treat a stored view as fresh permission.
+
+**Profile prepared at this point (execution recorded below):** `connector-stage3-native-conformance-v1`, selected
+by `--stage3-tests`. It runs both complete native test binaries on each VM, with
+78 and 55 exact test names, no ignored/filtered tests. It is **not** cross-VM
+Connector/Gateway transport or a real authority deployment. Native owner transport,
+source roles, logical UTC and separate anchor custody remain named local fixtures.
+The historical two-VM positive transport and R1.5 profiles remain separate. Passing
+this new profile cannot substitute for a later separately authorized composed
+inter-host authority/traffic test or close Stage 3/B2B production readiness.
+
+Evidence and complete diffs:
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-native-completion/`.
+Use `vm-artifacts-final/manifest.json`, not the earlier `vm-artifacts/` candidate:
+the manifest pins HEAD plus dirty/untracked input hashes and exact binary hashes.
+The recorded source commit alone does not identify these uncommitted binaries.
+Final Linux x86_64 binary SHA-256:
+
+- `rust-stage3`: `32b8e4fd2d057b89c9f043d32a52790630ece70d8fc92af0333cecdaf94e8b5d`
+- `rust-authority`: `abc40ef7e77ba192b056806fb0fbc8cb2aeccae815ee5387687f9f105996ab2e`
+
+Commands from `C:/Users/bajra/Documents/Codex/2026-11-28/nbsr-connector-stage3`:
+
+```powershell
+python -B C:/Users/bajra/Documents/Codex/2026-11-29/connector-native-completion/reproduce.py full
+python -B C:/Users/bajra/Documents/Codex/2026-11-29/connector-native-completion/reproduce.py native
+python -m pytest -q -p no:cacheprovider interop/nbsr-go-peer/connector/test_vm_pair.py
+python interop/nbsr-go-peer/connector/vm_pair.py --repo . --artifacts C:/Users/bajra/Documents/Codex/2026-11-29/connector-native-completion/vm-artifacts-final --stage3-tests
+```
+
+**At preparation time, VM execution had not occurred and required separate authorization.**
+The subsequent authorized execution is recorded in the next entry; the following
+paragraph retains the preparation plan and its original scope.
+After approval, first verify host identity, pinned SSH host keys, x86_64 dynamic
+loader/libc compatibility (retained `*.ldd`), available resources and exclusive
+staging, without interacting with Lab 8765 or benchmark 20k. Then use the existing
+runner with the same arguments plus `--run-vm`; retain its result and manifest.
+PASS requires both hashes verified on both hosts, every declared test exactly once,
+zero failures/ignored/filtered, no timeout, and confirmed cleanup. FAIL includes
+missing/duplicate/unexpected output, stale completion evidence, signature/time/
+restore-control regression, nonzero exit or uncertain cleanup. Work stops by 95s;
+the shared cleanup deadline is 120s. Cleanup requires workers reaped, their current
+exit receipts, an empty task-owned fixture directory, staging removed and absence
+confirmed on both hosts. Unexpected leftovers remain visible and fail cleanup;
+never replace them with zero counts or recursive deletion. No VM/SSH/SPHERE,
+commit/push, deploy, Lab 8765 or benchmark work was performed for this entry.
+
+
+#### Authorized native conformance on both VMs — retained result (2026-11-29)
+
+**VERIFIED: PASS for `connector-stage3-native-conformance-v1`.** The user explicitly
+authorized preflight, this native conformance profile on both VMs, evidence retention
+and cleanup. This supersedes only the preceding unexecuted-profile status. Stage 3
+development completion remains OPEN; B2B production and the external pilot remain
+separate. No commit/push, Lab 8765 or benchmark 20k action accompanied the trial.
+
+Source identity: base commit `ffe5cad0d2ef34df77401852c4e6b8c8f5fb47e3` on
+`codex/nbsr-v3-wp0-wp1`, **with uncommitted changes**. Exact dirty/untracked build
+inputs are pinned in `trial/result.json` under `manifest.source_sha256`; the base
+SHA alone does not identify these binaries. The final prepared artifacts were
+reused without rebuilding or replacing the verified manifest.
+
+| Retained identity | SHA-256 |
+| --- | --- |
+| `rust-stage3` | `32b8e4fd2d057b89c9f043d32a52790630ece70d8fc92af0333cecdaf94e8b5d` |
+| `rust-authority` | `abc40ef7e77ba192b056806fb0fbc8cb2aeccae815ee5387687f9f105996ab2e` |
+| Build manifest (`build-manifest.json`) | `308a4f9385a29ba3dd5a1c9363eecd3cade896c8e6a0e92cdbebdd91cbca401a` |
+| Executed `vm_pair.py` | `22184ccb46e3fa26ec94dc4c5736dd820b0215dcf8df095b148bdd08ffee18cb` |
+
+Read-only preflight checked expected hostnames/network identities using strict
+existing SSH host-key checks, x86_64, UID 1001, two CPUs, glibc 2.39 against the
+binaries' 2.34 requirement, loader/tools and an executable `/tmp` mount. Available
+memory was 3,539,072 KiB / 3,538,972 KiB and free disk 27,542,068 KiB / 26,777,296 KiB
+(client/server), above the recorded 2-GiB memory / 8-GiB disk gates.
+
+| Host | Complete native Stage 3 target | Complete authority target | Outcome |
+| --- | --- | --- | --- |
+| client | 78 PASS | 55 PASS | 133 PASS |
+| server | 78 PASS | 55 PASS | 133 PASS |
+
+There were 266 test executions across the two hosts, not 266 independent protocol
+requirements. The runner required every declared test exactly once and zero failed,
+ignored or filtered tests. Both remote artifact hash checks passed. All four SSH
+worker exits were zero. Runner elapsed time including cleanup was **103.724272 s**,
+within the 120-s cleanup-inclusive limit; it retained the 95-s work deadline.
+
+Cleanup: both current worker completion receipts were checked; task fixture
+subdirectories had to be empty before `rmdir`; both staging trees were removed.
+A second independent read-only SSH check confirmed absence of
+`/tmp/nbsr-connector-38f485cf-ac2ffc16546f` on both hosts and no visible process
+executable/cwd link beneath that exact path. Combined with the four successful
+worker exits, both runner and independent cleanup results are PASS. This is scoped
+process/path evidence, not a privileged whole-host process or network audit.
+No unrelated directories/processes were removed. Worktree status remained unchanged
+and the final manifest was revalidated after the trial.
+
+Evidence root (local, outside Git):
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-stage3-native-vm/`.
+
+- `preflight.json`, `client-preflight.log`, `server-preflight.log`: identity/resource gates.
+- `command.json`: exact working directory and executed command.
+- `build-manifest.json`, `trial/result.json`: input/binary hashes, exact inventories,
+  allowlisted per-target PASS receipts, worker exits, elapsed time and cleanup.
+- `trial/redacted.log`, `runner.log`, `runner-exit.json`: retained execution receipts.
+- `cleanup-verification.json` and both `*-cleanup-verification.log`: independent checks.
+- `summary.json`, `evidence-sha256.json`: result summary and evidence-file integrity pins.
+
+These receipts were checked against their retained hashes during documentation.
+No raw worker diagnostics, secret material or new VM execution was needed to record
+this result. The exact reproduction command is in `command.json`; replay would be
+a new VM run requiring separate authorization and a fresh evidence directory.
+
+#### Remaining development-track VM acceptance — not yet an executable full profile
+
+The approved development track permits named simulated commissioner/source/clock/
+anchor roles. A real customer, production credentials or independently commissioned
+B2B authority are **not prerequisites for completing that development track**.
+They remain prerequisites for the separate real-authority/production claim. This
+scope distinction does not waive R01-R22 behavior or silently redefine Stage 3.
+
+Do not repeat the 133-test-per-host profile as a substitute for the missing composed
+proof. Reuse the existing Go/Rust two-host runner/transport, native genesis provider,
+SQLite journal/status/anchor and R2 verifier. The native profile just executed runs
+local conformance independently on each host: its owner transport and authority
+inputs are fixtures, and it observes no real inter-host service request.
+
+Before a composed VM trial, local integration must expose the verified provider to
+the existing transport/owner path, carry currentness/status/revocation inputs through
+that path, observe a test service, and produce exact per-scenario ownership/cleanup
+receipts. `connector_genesis_provider.rs` currently limits its view to first-generation
+registration; later publication/renewal and recovery must preserve retained floors,
+not recreate a fresh genesis view. The registered R2 adapter currently binds KAR
+targets and the native revocation proof horizon remains 0->1 or 1->2 leaves. Extend
+only behavior required by the approved scope; unsupported inputs must reject and
+cannot be counted as successful coverage. Qualify any further exclusions against
+R01-R22 explicitly before a closure decision.
+
+The following are acceptance bundles for the existing matrix, **not newly approved
+wire allocations or a replacement protocol contract**. They require a locally
+verified composed runner, pinned artifacts and separate VM execution approval.
+
+| Remaining VM bundle | Reuse / prerequisite | Required PASS evidence |
+| --- | --- | --- |
+| 1. Registration and renewal (R01/R02/R05/R08/R22) | Existing two-host Go/Rust control transport and sealed native provider | Valid fixture governance/currentness yields exactly one registered owner; invalid authority rejects admission. Renewal preserves ownership/bounds without reconnecting. TLS/exporter identity binds the signed registration. Private-origin relay belongs to roadmap Stage 5. |
+| 2. Delivered revocations and publication races (R06/R07/R13/R19/R21) | Existing R2 verifier, retained status scheduler, journal and exact cleanup tickets, connected to the transport owner | Valid controller/normal/emergency effects follow their exact semantics; insufficient quorum, wrong purpose/target/context rejects. Future-effective withdrawals, lost/delayed delivery and a negative arriving during pending publication cannot produce a stale positive commit. Termination retains ownership until exact cleanup; emergency remains deny-only. |
+| 3. Restart, actual process crash and old backup restore (R04/R09/R10/R11/R12/R17/R21) | Existing SQLite slots/import and separate test anchor custody; add supervised process-boundary scenarios rather than only object reopen | Kill/restart the owned test process at declared commit/anchor/ack boundaries; retained bytes reconcile with a fresh authenticated anchor read. Restore an older connector backup while retaining newer anchor state: admission rejects. Missing/corrupt local state cannot rebootstrap a reserved namespace. Retry is idempotent and negative/floor state survives. A process crash is not a VM power-loss proof. |
+| 4. Trusted-time and source-loss boundaries (R03/R14/R15/R18/R20/R22) | Existing signed initial-time interval/monotonic checks and source verification; controlled named test inputs | Expiry, backward/invalid monotonic samples, uncertainty/drift limits, source outage/omission/fork and stale checkpoints block new use, including between REQUEST and PROOF. Restoration does not reset age or erase latches/floors. Use injected test clocks; do not change VM clocks or host settings. |
+| 5. Storage faults and lifecycle cleanup (R13/R16/R21) | Existing atomic-write/uncertain-commit and cleanup retry tests, connected to real owned processes | Failed/uncertain writes never grant authority or lose ownership. Lost close/ack and failed cleanup retain the exact ticket until confirmed retry. Test actual ENOSPC only in a separately approved bounded task-owned quota/filesystem; injected SQLite errors do not prove disk-full behavior and the VM disk must not be filled. Confirm child reap, task sockets closed, zero remaining owned resources and staging absence. |
+| 6. Final evidence/closure review (all R01-R22) | Existing matrix, retained local results and new composed VM evidence | Each applicable requirement maps to an exact scenario, source/dirty-patch and binary hash, observed registration/owner result and cleanup receipt. Keep failed attempts, unsupported scope and fixture provenance visible. No unverified required row, stale positive result or uncertain cleanup can be marked closed. |
+
+**Current gate:** native VM conformance is complete; the composed inter-host
+acceptance profile and its local integration are not yet complete. More VM runs of
+the same binaries alone cannot close that gap. Once the applicable composed bundles
+pass and the existing R01-R22 development matrix is reviewed against evidence, the
+development track can be considered for closure. Do not mark the overall real-authority
+Stage 3 gate or B2B production readiness closed on fixture results; keep the external
+pilot's independent-role requirements unchanged. This documentation step authorizes
+no implementation, new VM trial, privileged filesystem setup or power-loss experiment.
+
+
+#### Composed control trial and recovery work in progress - 2026-11-29
+
+Current authorization covers local and two-VM development tests, scoped repairs,
+and signed commit/push to `codex/nbsr-v3-wp0-wp1` after completion. Lab 8765 and
+benchmark 20k remain excluded. No commit/push occurred in this increment. Stage 3
+remains OPEN; production and externally commissioned authority remain unproven.
+
+Scope correction: the existing
+[operator-package roadmap](../superpowers/plans/2026-10-10-single-instance-operator-package.md)
+assigns private-origin relay to Stage 5. Stage 3 requires persistent authenticated
+registration and two control exchanges without reconnecting. The preceding row is
+corrected; this does not waive R01-R22 or establish application readiness.
+
+The opt-in `connector_stage3_live` target reuses existing TLS/framing, the Go
+Coordinator, sealed native GenesisAuthority, SQLite/status/anchor and R2 enforcement.
+The fixture TLS client key matches the signed KAR identity. Same-owner renewal
+preserves the original statement/session/generation; the existing Gateway checks
+prior ACCEPT digest and counter. Pending renewal does not replace committed ownership.
+The Go gateway-policy pin and commissioned source/clock roles remain named fixtures.
+
+Retained evidence directory:
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-stage3-composed/`.
+The seven local cases passed. `vm-allow-first/` retains a failed VM attempt: the Go
+helper used a wildcard bind while the runner required the selected client interface.
+Its residual fixture files were inventoried/hashed and removed only after checking
+no owned process remained. The VM-specific bind correction has a Go regression;
+no result assertion was relaxed.
+
+Successful composed sessions and cleanup receipts are retained in `vm-allow-bound/`,
+`vm-proof-clock-loss-bound/`, `vm-renew-clock-loss-bound/`, `vm-bad_exporter-bound/`
+and `vm-r2-controller-bound/`, with independent cleanup checks. Normal mode's first
+attempt (`vm-r2-normal-bound/`) timed out waiting for client readiness before the
+server worker started; both staging directories were removed. Any retry remains a
+separate result. Normal/emergency completion and final aggregation are pending here.
+
+These sessions use real inter-host Go/Rust control and TLS exporter verification.
+They do not qualify real authority endpoints, establish private-origin relay or
+production readiness. Process-boundary recovery, R21 safe-successor publication
+and final applicable R01-R22 acceptance remain open. Earlier component-only VM
+results are not substitutes for those remaining checks.
+
+#### Final named-fixture development acceptance - 2026-11-29
+
+This entry supersedes the preceding **in-progress development** status only.
+**Stage 3 development acceptance: PASS for the explicitly selected first-generation,
+KAR-targeted profile with simulated operator roles.** The user authorized completion,
+two-VM tests, repairs and signed publication on the development branch. This is not
+closure of the real-authority deployment/production gate or the independent external
+pilot. B2B is **NOT production-ready**. NBSR's B2B operator assignment is unchanged;
+the customer gains no operator role from these tests.
+
+The retained [machine-readable evidence](2026-11-29-connector-stage3-development-evidence.json)
+binds base commit `ffe5cad0d2ef34df77401852c4e6b8c8f5fb47e3`, every relevant dirty or
+untracked build input, exact binary/test inventories, each VM result and independent
+cleanup checks. A base SHA alone does not identify this build. Its source archive is
+`C:/Users/bajra/Documents/Codex/2026-11-29/connector-stage3-composed/final-native-source.zip`,
+SHA-256 `300a621cbc569e68c0c81c149fbda18d24fdd4ee2107552f99e4c1abaa86d8f5`.
+The published commit records this implementation; the archive retains exact build
+bytes independently of Git checkout line-ending conversion. Manifests retain their
+historical pre-commit base and are not rewritten to pretend binaries were rebuilt.
+
+| Binary | SHA-256 |
+| --- | --- |
+| `rust-stage3` | `fab1e66fcec18427fe2d2bac75b8fe43c40100220e85a29a032fc6723eef5d6a` |
+| `rust-authority` | `865eb13ed2ffa2147016f072dc5e4580fe6c7cd5ac35c8f7ffba281424313d1a` |
+| `rust-stage3-live` | `e94279e0c804f9f29713f0a1dfe835665597b6361dc2766e620a42c5ff92dee4` |
+| `go-connector` | `dc566efa9a930db76233c655c945f2a054905837d4c36d7ec7b2b09eddf33dde` |
+
+The native provider now supports same-owner renewal, fresh-anchor-confirmed retry,
+process-boundary recovery and a bounded safe successor after a verified R2 negative.
+The latter keeps the in-flight candidate immutable, retains original verified packages,
+reconciles a late acknowledgment only for recovery and anchors the next negative view.
+It never clears denial or restores eligibility. The new explicitly selected
+`connector-commissioning-local-test-v2` fixture authenticates each source's artifact
+allowlist inside its signed source-contract leaf. Legacy v1 bytes and default selection
+remain unchanged; v1 rejects this extension. This is a test commissioning profile,
+not a Core/Federation allocation or deployment authorization.
+
+The same fixture assembly serves native recovery and live control. Four declared
+process-exit phases (before PENDING, after PENDING, after anchor advance, after
+finalization) reopen only through fresh signed time/anchor checks. A fifth scenario
+restores both older logical SQLite slots while retaining the newer separate anchor
+and rejects admission. Actual `SQLITE_FULL` is induced with SQLite's page quota on
+the task-owned database; both previous durable slots survive. No host disk is filled,
+and neither process exit nor logical restore claims physical power-loss durability.
+
+##### Applicable R01-R22 evidence mapping
+
+All rows below are PASS **within the named development fixture scope**. `S` means
+the complete `connector_storage` target (82 tests); `A` means the complete
+`connector_authority` target (56 tests). Both run unfiltered on each VM. `P` means
+the exact original fourteen-file Python suite (700 tests, no skips, twenty original
+Git counter-vector files hash-checked). `L` means the selected real Go/Rust control
+case across the two VMs. Counts overlap; they are not counts of unique requirements.
+
+| Requirement | Exact retained test/scenario and observation |
+| --- | --- |
+| R01 | S `native_commissioned_provider_reaches_owner_and_rechecks_interruptions`; L `allow`: one owner, registration and renewal on one TLS/exporter-bound connection |
+| R02 | S `native_commissioned_six_source_genesis_rechecks_governing_bytes_and_currentness`; P `test_source_declared_negative_cannot_be_omitted_from_state`: missing/omitted/wrong-scope inputs reject |
+| R03 | S `native_source_authenticates_empty_cut_and_rechecks_retained_currentness` and `native_source_rejects_signed_wrong_bindings_empty_log_claims_and_roles`: signed zero-root interval only |
+| R04 | S `native_source_consistency_rejects_extra_nodes_and_checks_non_power_of_two`; P `test_append_consistency_and_revision_floor`, `test_cut_time_boundaries_and_same_cut_immutability`: no floor rollback or equivocation acceptance |
+| R05 | S `native_source_complete_set_requires_exact_dependency_join`; P `test_join_cannot_combine_different_commissioning_scopes`: individually signed incompatible views reject |
+| R06 | A `r2_modes_reuse_existing_owner_denial_and_cleanup_path`, `r2_mode_and_controller_assignment_cannot_be_substituted`, `r2_rejects_selected_issuer_class_and_operator_drift`: insufficient quorum, wrong purpose and forbidden emergency effects reject; independent R2 Python negatives and all three L modes |
+| R07 | S `native_status_journal_retains_boundary_markers_across_restart`, `native_currentness_rechecks_retained_signed_withdrawal_boundary`; P `test_authorized_wrapper_cannot_erase_retained_effective_withdrawal`: original effective boundary retained |
+| R08 | S `native_anchor_rejects_signed_binding_time_and_signature_failures`, `native_currentness_matches_twenty_existing_python_signed_cases`: challenge/context/namespace/pair substitutions reject |
+| R09 | S `native_bootstrap_reuses_signed_python_commissioning_and_independent_pins`, `native_bootstrap_import_preserves_pending_and_external_namespace_reservation`: self-trust/swapped binding/reimport rejects |
+| R10 | S `native_anchor_commit_reopen_retry_and_stale_writer`, `commissioned_fixture::process_crash_recovery_rechecks_native_provider`: exact PENDING retry needs fresh authenticated predecessor read; changed candidate cannot replace it |
+| R11 | S `commissioned_fixture::process_crash_recovery_rechecks_native_provider`: four owned child exits at declared boundaries, fresh recovery, no restored live owner |
+| R12 | Same S test, `restore-old`: both old logical slots restored, separate newer anchor retained, no registration callback/admission |
+| R13 | S `commissioned_fixture::pending_r2_negative_requires_anchored_safe_successor`; A `r2_commit_rechecks_signed_time_and_retains_owner_on_failure`; L `proof-clock-loss`, `renew-clock-loss` and three R2 cases |
+| R14 | S/A `authority::clock::tests::age_boundary_and_monotonic_rollback`, `outward_rounding_cannot_hide_a_three_second_window`: exact age/rounded-width boundaries |
+| R15 | A `signed_clock_replacement_cannot_hide_provider_monotonic_rollback`, `signed_clock_replacement_cannot_hide_unpolled_staleness`; retained local initial-time neighbor target tests single-use challenge, rollback and unchanged-measurement age |
+| R16 | S `competing_writer_is_rejected_without_poisoning_retry`, `storage::sqlite_full_preserves_both_durable_slots`, `native_publication_capacity_reject_keeps_readable_retained_negatives`; A exact termination/cleanup tests; L confirms no release before worker/socket receipts |
+| R17 | P `test_context_bound_status_seed_and_duplicate_namespace_reject`; S authenticated bootstrap/context derivation and namespace reservation |
+| R18 | S/A `authority::clock::tests::slow_clock_uses_rate_error_denominator`, `rejects_invalid_rate_bounds_and_utc`: conservative interval and singular-rate rejection |
+| R19 | S `native_status_history_retains_expired_delivery_and_rejects_disappearing_negative`: original retained bytes/effects survive signature-window expiry without accepting unrelated history |
+| R20 | S `native_source_acceptance_binds_exact_leaf_role_and_inclusion`; P `test_same_scope_source_b_acceptance_key_cannot_authorize_source_a`: exact source/domain/epoch role pin |
+| R21 | S `commissioned_fixture::pending_r2_negative_requires_anchored_safe_successor`: controller/normal/emergency negative during PENDING, unchanged old candidate, late ack recovery-only, omitted denial rejects, exact fresh covered successor anchored, owner remains denied until cleanup |
+| R22 | S `native_currentness_matches_twenty_existing_python_signed_cases`; P `test_different_log_predecessors_do_not_change_state_digest`, `test_mixed_or_invalid_signed_wrapper_rejects`: State independent of proof path; wrapper/version swaps reject |
+
+##### Final execution and cleanup
+
+Evidence root: `C:/Users/bajra/Documents/Codex/2026-11-29/connector-stage3-composed/`.
+`final-preflight.json` records host identity, UID, interface, architecture, glibc,
+CPU, available memory and disk on both hosts. Final component conformance is
+`vm-final-native/`: **82 + 56 PASS on each VM (276 executions)**, no ignored or
+filtered cases. It includes real process exits/restore and actual quota-induced
+SQLITE_FULL on each host; component execution is not claimed as network delivery.
+
+All seven final cases passed with final binary hashes in `vm-final-<case>/`
+(`vm-final-r2-normal-retry/` for normal): `allow`,
+`proof-clock-loss`, `renew-clock-loss`, `bad_exporter`, `r2-controller`,
+`r2-normal`, `r2-emergency`. These use real inter-host QUIC/TLS/exporter control.
+Authority delivery is supplied signed fixture input to the native verifier; the
+test does not deploy external source/publisher/anchor services. Local owner and
+socket observations are joined by the supervisor, with no exported common trace ID.
+
+Every final run has `result.json`, `redacted.log`, and independent cleanup evidence:
+both workers exited, exact owned staging roots are absent, and `/proc` has no
+owned executable or working directory under those roots. Live cases additionally
+prove both socket releases and zero owned registration state before exact ticket
+confirmation. Limits remain 95 seconds of work and 120 seconds including cleanup.
+No VM clock, global network, Lab 8765 or benchmark 20k settings/resources changed.
+
+Earlier failures remain retained: wildcard client binding (`vm-allow-first`),
+normal-mode client-start timeout (`vm-r2-normal-bound`) and emergency-mode SSH-start
+timeout (`vm-r2-emergency-bound`). A final normal-mode staging attempt
+(`vm-final-r2-normal`) failed before either worker started, with cleanup confirmed;
+the runner retained only the failure class, so the precise transport cause is not
+established. Its separately retained retry uses identical artifacts and limits.
+The binding fix has a focused Go regression;
+startup uses compressed artifact transfer and refuses to launch without its
+remaining work budget. No assertion/deadline was weakened. The original failed
+cleanup flags are retained; exact residual inventories/corrective cleanup and
+later independent absence checks are separate evidence, never substituted zeros.
+
+Local final gates: P **700 PASS**, S/A **82 + 56 PASS**, seven live loopback cases,
+**31 runner contracts**, **7 fixture-parity/CI-selection checks**, **78 R2 Python
+neighbors**, five independent R2 package checks, Cargo format and scoped Ruff PASS.
+The prior unchanged native-neighbor run (88 PASS, including initial-time tests)
+remains separately identified in the preceding evidence entry. An initial R2 CLI
+invocation omitted its mandatory `--profile` and rejected without running; the
+explicit-profile rerun passed. Historical RED/compiler/fixture failures remain in
+the evidence root; no original counter vector was regenerated or skipped.
+
+Reproduction from the development worktree (reuse the provisioned environment):
+
+```powershell
+Set-Location C:/Users/bajra/Documents/Codex/2026-11-28/nbsr-connector-stage3
+$e = 'C:/Users/bajra/Documents/Codex/2026-11-29/connector-stage3-composed'
+python -B "$e/run-full-suite.py"
+python -B -m unittest discover -s interop/nbsr-go-peer/connector -p test_vm_pair.py
+python -B -m scripts.revocation_inclusion_all_modes --profile nbsr-federation-revocation-inclusion-dev-v2 --check
+python -B interop/nbsr-go-peer/connector/vm_pair.py --repo . --artifacts "$e/final-artifacts-native" --stage3-tests
+python -B interop/nbsr-go-peer/connector/vm_pair.py --repo . --artifacts "$e/final-artifacts-allow" --composed-case allow
+```
+
+The first command deliberately uses the complete isolated checkout with original
+Git vectors and this increment's changes. VM commands above validate locally only.
+For a separately authorized rerun add `--run-vm --evidence <new-directory>`, selecting
+the matching per-case artifacts. After commit the manifest's historical base SHA
+will intentionally differ: verify the retained source inventory against the new
+checkout, then make a **new** manifest/artifact directory; never rewrite historical
+evidence or bypass the provenance check. Build/test shell scripts and bounded
+supervisor commands are retained beside the artifacts, with their logs/receipts.
+
+Further deployment work requires real C1-C6 endpoint/role assignments, independently
+qualified M1 commissioning, M3 custody and M4 time, separately approved real-authority
+execution and evidence/cleanup. These remain UNSELECTED/UNVERIFIED where previously
+unfilled. Generic reprovisioning, arbitrary history/target support, physical power-loss
+and Stage 4/5 reconnect/application relay are not silently included in this gate.

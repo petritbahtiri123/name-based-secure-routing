@@ -65,6 +65,20 @@ def _hex(value, minimum=32, maximum=32):
     return _bytes(data, minimum, maximum)
 
 
+def _profile_rules(profile):
+    if profile == PROFILE:
+        return FixtureState, parse_record, verify_package, AMENDMENT
+    if profile == "nbsr-federation-revocation-inclusion-dev-v2":
+        from scripts import revocation_inclusion_all_modes as r2
+        return r2.FixtureState, r2.parse_record, _verify_r2, r2.AMENDMENT
+    raise SnapshotRejected("unsupported explicit inclusion profile")
+
+
+def _verify_r2(raw, context, state):
+    from scripts import revocation_inclusion_all_modes as r2
+    return r2.verify_package(raw, context, state, selection=r2.PROFILE)
+
+
 @dataclass(frozen=True)
 class Snapshot:
     state: FixtureState
@@ -72,6 +86,7 @@ class Snapshot:
     amendment_sha256: bytes
     transaction: int
     previous_snapshot_digest: bytes | None
+    profile: str = PROFILE
 
     @property
     def digest(self):
@@ -79,8 +94,11 @@ class Snapshot:
 
 
 def _value(snapshot):
-    if type(snapshot) is not Snapshot or type(snapshot.state) is not FixtureState:
+    if type(snapshot) is not Snapshot:
         raise SnapshotRejected("snapshot type")
+    state_type, parser, _, _ = _profile_rules(snapshot.profile)
+    if type(snapshot.state) is not state_type:
+        raise SnapshotRejected("profile state type")
     state = snapshot.state
     if type(snapshot.transaction) is not int or snapshot.transaction < 1:
         raise SnapshotRejected("transaction")
@@ -92,7 +110,7 @@ def _value(snapshot):
     _bytes(state.floor)
     _bytes(state.record, 1, 32768)
     try:
-        record = parse_record(state.record)
+        record = parser(state.record)
     except (ValueError, TypeError, KeyError) as exc:
         raise SnapshotRejected("record") from exc
     if type(state.retained_revocations) is not frozenset or type(state.requests) is not tuple:
@@ -118,7 +136,7 @@ def _value(snapshot):
     return {
         "format": FORMAT,
         "schema": 1,
-        "profile": PROFILE,
+        "profile": snapshot.profile,
         "amendment_sha256": _bytes(snapshot.amendment_sha256).hex(),
         "context_binding": _bytes(snapshot.context_binding).hex(),
         "transaction": snapshot.transaction,
@@ -153,14 +171,15 @@ def _closed_pairs(pairs):
     return result
 
 
-def decode(data):
+def decode(data, *, profile=PROFILE):
+    state_type, _, _, _ = _profile_rules(profile)
     if type(data) is not bytes or not 0 < len(data) <= MAX_FEDERATION_SNAPSHOT_BYTES:
         raise SnapshotRejected("snapshot size")
     try:
         root = json.loads(data, object_pairs_hook=_closed_pairs)
         state = root["state"]
         snapshot = Snapshot(
-            FixtureState(
+            state_type(
                 _hex(state["floor"]),
                 _hex(state["record"], 1, 32768),
                 frozenset(_hex(x) for x in state["retained_revocations"]),
@@ -170,6 +189,7 @@ def decode(data):
             _hex(root["amendment_sha256"]),
             root["transaction"],
             None if root["previous_snapshot_digest"] is None else _hex(root["previous_snapshot_digest"]),
+            profile,
         )
         if encode(snapshot) != data:
             raise SnapshotRejected("noncanonical or mismatched snapshot")
@@ -180,7 +200,8 @@ def decode(data):
 
 def _successor(previous, candidate):
     if (
-        candidate.context_binding != previous.context_binding
+        candidate.profile != previous.profile
+        or candidate.context_binding != previous.context_binding
         or candidate.amendment_sha256 != previous.amendment_sha256
         or candidate.transaction != previous.transaction + 1
         or candidate.previous_snapshot_digest != previous.digest
@@ -198,7 +219,8 @@ def _successor(previous, candidate):
         if old.floor != new.floor or old.retained_revocations != new.retained_revocations:
             raise SnapshotRejected("idempotent floor/markers")
         return
-    a, b = parse_record(old.record), parse_record(new.record)
+    _, parser, _, _ = _profile_rules(previous.profile)
+    a, b = parser(old.record), parser(new.record)
     if (
         a[35]
         or a[32] != b[32]
@@ -221,10 +243,12 @@ class Repository:
     No method invokes a filesystem writer, private ACL helper or runtime action.
     """
 
-    def __init__(self, storage: Storage, *, context_binding: bytes):
+    def __init__(self, storage: Storage, *, context_binding: bytes, profile=PROFILE):
         self.storage = storage
         self.context_binding = _bytes(context_binding)
-        self.amendment = hashlib.sha256(AMENDMENT.read_bytes()).digest()
+        self.profile = profile
+        self._state_type, _, self._verify, amendment = _profile_rules(profile)
+        self.amendment = hashlib.sha256(amendment.read_bytes()).digest()
         self._mutex = threading.RLock()
         self._unavailable = False
         self._write_attempted = False
@@ -240,7 +264,7 @@ class Repository:
         data = self.storage.read(name)
         if data is None:
             return None
-        snapshot = decode(data)
+        snapshot = decode(data, profile=self.profile)
         if snapshot.context_binding != self.context_binding or snapshot.amendment_sha256 != self.amendment:
             raise SnapshotRejected("independent context mismatch")
         return snapshot
@@ -303,13 +327,13 @@ class Repository:
             with self._owned():
                 if self.storage.read(PRIMARY) is not None or self.storage.read(WATERMARK) is not None:
                     raise SnapshotRejected("bootstrap cannot replace existing state")
-                if type(initial) is not FixtureState or initial.record is not None or initial.requests or initial.retained_revocations:
+                if type(initial) is not self._state_type or initial.record is not None or initial.requests or initial.retained_revocations:
                     raise SnapshotRejected("nonempty bootstrap")
-                result, state = verify_package(raw, context, initial)
+                result, state = self._verify(raw, context, initial)
                 if result["decision"] != "ACCEPT":
                     return result, None
                 state = replace(state, requests=tuple(sorted(state.requests)))
-                snapshot = Snapshot(state, self.context_binding, self.amendment, 1, None)
+                snapshot = Snapshot(state, self.context_binding, self.amendment, 1, None, self.profile)
                 self._commit(snapshot)
                 return result, snapshot
 
@@ -318,11 +342,11 @@ class Repository:
             self._ready()
             with self._owned():
                 previous = self._load(expected)
-                result, state = verify_package(raw, context, previous.state)
+                result, state = self._verify(raw, context, previous.state)
                 if state == previous.state:
                     return result, previous
                 state = replace(state, requests=tuple(sorted(state.requests)))
-                snapshot = Snapshot(state, self.context_binding, self.amendment, previous.transaction + 1, previous.digest)
+                snapshot = Snapshot(state, self.context_binding, self.amendment, previous.transaction + 1, previous.digest, self.profile)
                 _successor(previous, snapshot)
                 self._commit(snapshot)
                 return result, snapshot

@@ -1,0 +1,40 @@
+{
+  "id": "revocation-inclusion-all-modes-local-v1",
+  "decision": "R2 approved 2026-11-29 for local simulated-role conformance",
+  "profile": "nbsr-federation-revocation-inclusion-dev-v2",
+  "record_version": 2,
+  "package_version": 1,
+  "leaf": "exact full canonical record payload",
+  "field39": "accepted prior checkpoint anchor; key4 null",
+  "floor_rule": "F=A forward or exact F=C reuse",
+  "maximum_package_bytes": 65536,
+  "runtime_enabled": false,
+  "live_enabled": false,
+  "parent_sha256": {
+    "docs/protocol/registries/revocation-inclusion-local-v2.json": "0498da29b3b7f24235481099448adffaab028a0c99c8bc77561a0406ad03c499",
+    "docs/protocol/registries/federation-v0.1-normal-revocation-conformance-v1.json": "792251eb0caa9b91831e8e7e2b9893be0f22756df5fb5f8ecc73774114532a0a",
+    "docs/protocol/registries/federation-v0.1-threshold-container-proposal.json": "d09e78c21a149e91a73f0da32b723a0038937da12c6543cbf1a7605c7e7acf08"
+  },
+  "controller_policy": {
+    "deny_only": true,
+    "minimum_organizations": 1,
+    "allowed_object_classes": [
+      "TypedRevocationRecord"
+    ],
+    "allowed_message_types": [
+      "REVOCATION_PUSH"
+    ],
+    "allowed_authority_effects": [
+      "deny"
+    ],
+    "groups": [
+      {
+        "id": "controller",
+        "required": 1,
+        "eligible": 1,
+        "class": "TARGET_CONTROLLER",
+        "purpose": "REVOCATION"
+      }
+    ]
+  }
+}

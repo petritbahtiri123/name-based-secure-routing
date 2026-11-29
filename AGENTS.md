@@ -237,6 +237,24 @@ bound; do not silently extend runtime or infer unbounded recovery from this tria
 
 ## Development authority clock arithmetic
 
+The R1.4 local anchor ledger is `scripts/connector_anchor_local.py`; its focused
+checks are `tests/federation/test_connector_anchor_local.py` with
+`test_local_history_sqlite.py` and `test_inclusion_persistence.py` in that directory.
+It reuses the serialized storage interface in a dedicated local SQLite store;
+never point it at an existing inclusion database or auto-commission on lookup.
+Commit data escapes only after the transaction completes. Supplied gateway identity
+is not TLS authentication; no signed receipt, independent custodian, private-path
+adapter, gateway WAL/PENDING journal or production readiness follows. Preserve the
+existing backend and historical rollback/uncertain-write evidence unchanged.
+
+`connector_initial_time` is a separate test-only R1.5 bootstrap target. It reuses
+the existing canonical CBOR, exact COSE signature verifier and clock interval
+arithmetic. Its public deterministic signatures and `SuppliedInitialTimeTrust`
+do not establish M1 provenance, qualified NTS, runtime entropy or registration
+readiness. Run the focused target offline under the existing resource guards and
+`tests/ci/test_connector_initial_time_selection.py`; Rust CI selects it explicitly.
+Keep the historical 41-test VM profile unchanged; it does not cover this new target.
+
 The development authority's R1 interval arithmetic is in
 `crates/nbsr-transport/src/connector_clock.rs`, included by the existing
 `connector_authority` integration target. Run that focused target with the
@@ -316,3 +334,249 @@ cycle. It injects a synthetic Gateway cleanup callback error, retains ownership
 through explicit retry, rejects the stale ticket and withholds the next fixture
 until exact successful confirmation. Preserve the bounded failed/retry-pending
 observations; this is not evidence of a real backend cleanup failure.
+
+The local anchor receipt verifier reuses canonical CBOR and COSE verification in
+`connector_anchor_local.py`, with the same focused anchor tests. Supplied role,
+clock window and retained floor are explicit inputs, not authenticated deployment
+provenance. Preserve request/challenge binding, exclusive expiry, monotonic
+attempt deadlines, single-use acceptance and rollback rejection. A verified
+conflict receipt never authorizes publication. This synchronous verifier does not
+provide network deadlines, namespace scheduling or a runtime clock adapter.
+
+`LocalHistoryStorage.create/open(..., journal_mode="wal")` explicitly selects
+WAL/FULL for the connector persistence prerequisite; existing callers retain
+DELETE/FULL by default. Opening an existing database never converts its mode.
+Keep the matching mode on reopen and retain WAL/SHM sidecars while active; copying
+only a live main DB is not a valid backup. Focused checks remain
+`tests/federation/test_local_history_sqlite.py` with inclusion-persistence and
+connector-anchor neighbors. The WAL tests use bounded, reaped local child exits;
+they prove process-exit recovery, not power-loss durability or runtime authority.
+
+`scripts/connector_publication_local.py` provides
+local R1.4 journal sequencing over the existing explicit WAL/FULL adapter. Run
+`tests/federation/test_connector_publication_local.py` with anchor/receipt, SQLite
+and inclusion-persistence neighbors. Its mandatory semantic verifier is supplied;
+fixture callbacks do not authenticate governance or bootstrap. Keep immutable
+pending bytes, exact receipts, finalized history and deferred negatives; refuse
+capacity exhaustion without eviction. Reconciliation never yields READY. Fresh
+source-history recovery and publication-time checks remain separate obligations.
+
+R1.1 source proof prerequisites are in `scripts/connector_source_authority.py`.
+Run `tests/federation/test_connector_source_authority.py` with transparency,
+COSE and CBOR neighbors. Reuse the existing leaf/inclusion/consistency algorithms;
+source-acceptance payloads are their own exact leaves, not revocation-record leaves.
+Keep cut/acceptance roles and keys separate, complete assigned-domain joins bound
+to one commissioning/scope, exact same-cut bytes immutable, and retained heads
+independent of publisher input. Supplied assignments and trusted UTC are not M1
+provenance. Receipt inclusion proves no original issuer authority or absence of
+omitted updates; do not turn these results into READY or a registration permit.
+
+The R1.2 status-history verifier is `scripts/connector_status_history.py`; focused
+checks are `tests/federation/test_connector_status_history.py` with source-proof,
+publication-journal, COSE and CBOR neighbors. Preserve exact retained withdrawal
+bytes beyond delivery-signature expiry, gap-free revisions and original effective
+times. `StatusConflict` identifies authenticated same-revision disagreement; the
+runtime must durably latch scope unavailability, not treat it as a retryable miss.
+This pure verifier supplies neither persistence nor typed event dispatch and never
+authorizes a registration. Supplied trust/retained state do not prove commissioning.
+
+The local publication journal now atomically retains verified status history,
+deferred withdrawal bytes and a companion conflict latch in its dedicated WAL
+store. Run the status-history and publication-journal tests with SQLite/anchor/
+inclusion neighbors. Malformed unsigned/unbound replies must not create a conflict
+latch; authenticated conflicts must survive reopen and later valid replies.
+Verified-update persistence failure blocks that instance, including lost commit
+completion. A false `status_unavailable()` is not READY: complete rollback-tail
+recovery, fresh authority and typed runtime dispatch remain mandatory.
+
+Publisher withdrawal polling uses `PublicationJournal.poll_publisher_effects`.
+It only narrows new-use eligibility; do not feed it into the owner-revocation
+scheduler, whose drain/termination semantics differ. Preserve original effective
+times and durable observed-effect markers. An uncertain interval crossing the
+boundary blocks new use without claiming a newly certain effect. Returned due
+observations are idempotent, not a positive permit or a background dispatch loop.
+Keep the existing control-model and authority-timer neighbors in focused checks.
+
+R1 paired currentness evidence is checked by `scripts/connector_currentness_pair.py`.
+Use its adjacent federation test with source/status/transparency/COSE/CBOR neighbors.
+Require explicit R1 wrapper selection, independent publisher/status keys, exact
+request/state/proof pairing and retained log heads. Source-declared negatives and
+future refs must remain represented in State; publisher issue time covers every
+domain. A PairedWireEvidence is not governing authorization or a permit, and its
+expiry is only an upper cap. Inner governance, durable floors/negative observations,
+transport budgets and final owner revalidation remain separate required checks.
+
+
+R1.3 first-import sequencing is `scripts/connector_bootstrap_local.py`; run
+`tests/federation/test_connector_bootstrap_local.py` with publication/anchor/SQLite
+neighbors. It uses supplied commissioning and mandatory semantic/persistence
+callbacks, not a full M1 verifier. Independent pristine proof must consume a
+namespace reservation; missing files never imply first boot. Failed external or
+reference persistence retains pending state, with no registration permission.
+Only exact durable context/anchor confirmation permits COMMITTED_BLOCKED. Keep
+successor/recovery and original governing verification outside this bounded
+first-import path; tests with mock callbacks do not establish their correctness.
+
+
+The development-only positive genesis join is
+`scripts/connector_registration_composition.py`. Run its federation composition
+suite and `tests/federation/test_connector_stage3_local_flow.py` with bootstrap,
+source/status/pair/publication/anchor and signed-registration neighbors. Reuse the
+existing Coordinator for final owner/revision/time checks. All six explicit source
+domains and exact original signed governing artifacts must match; source signatures
+cannot override governing checks. Negative/event-bearing candidates are rejected
+by this bounded join, not interpreted as revocation or allowed to clear existing
+effects. Its test channel, clock, exporter and custodians remain fixtures. Preserve
+sparse-checkout missing-vector failures and verify exact Git blobs in a temporary
+materialization instead of overwriting excluded files or weakening tests.
+
+
+`scripts/connector_normal_revocation_local.py` joins the approved normal-v2
+Repository verifier/store to the existing offline owner timer. Run its federation
+test with revocation-inclusion-v2, inclusion-persistence and timer/model neighbors.
+Require exact supplied scope/target and context/dependency bindings; capture the
+timer revision before storage. Retain verified negatives before dispatch, keep
+original effective time and record identity on retries, and preserve failed-cleanup
+ownership. This bridge supports only the existing two typed model modes; it adds
+no controller/emergency proof profile or runtime authority. Extending normal-only
+inclusion requires a separately approved successor, not an edit to frozen parents.
+
+
+R2 is the explicitly selected local successor implemented in
+`scripts/revocation_inclusion_all_modes.py`. Use
+`python -m scripts.revocation_inclusion_all_modes --profile nbsr-federation-revocation-inclusion-dev-v2 --check`
+and `tests/federation/test_revocation_inclusion_all_modes.py`, with old inclusion,
+persistence, normal-dispatch and threshold neighbors. Keep the default profile,
+old registries/vectors and signatures unchanged. Reuse the shared inclusion engine
+and snapshot coordinator; never select a profile from untrusted incoming bytes.
+R2 snapshots require explicit Repository/decode profile selection and distinct
+state types. `deliver_r2` preserves the existing timer's two typed modes, record
+identity/effective time, revision capture and retained cleanup ownership. R2's
+controller identity/operator/target/scope assignment is an independent supplied
+fixture, not a signer self-claim. Emergency remains nonterminal deny-only for at
+most 300 seconds. Runtime/live remain false; this is not native provider closure.
+
+M1 bootstrap import now checks R1 package structure and internal role/source,
+clock and transport joins before callbacks or storage. Reuse the signed-flow
+fixture for lifecycle tests; an empty governance fixture no longer passes.
+These checks do not authenticate role authorization, commissioning provenance,
+clock qualification or the general evidence dependency graph. The mandatory
+governance verifier remains responsible for those independent checks.
+
+The local M1 genesis bridge reuses `verify_bootstrap_genesis` in the existing
+registration composition module. Bind package artifacts and source/status roles
+to independently supplied inputs before invoking the existing signed genesis
+verifier. Its genesis-only path rejects negative/pending seed records; it cannot
+replace commissioning provenance, typed revocation or general bootstrap recovery.
+Run the signed Stage 3 flow with bootstrap/composition and signed-authority tests.
+
+The explicit `connector-commissioning-local-test-v1` selection verifies the
+existing signed-flow test commissioning approval and separate delivery envelope
+using an independently supplied public key. Exact reference bytes and closed
+role/source/time/oscillator fixture leaves must resolve; extra evidence rejects.
+Its two-step approval excludes the completed package digest. These local labels
+are not protocol allocations, deployment qualification or a runtime trust source.
+Reuse the signed Stage 3 flow tests; do not duplicate the signature verifier.
+
+The test-only native initial-time verifier also returns a retained
+`VerifiedInitialTime` measurement via `accept_measurement`. Its fields remain
+private: repeated interval reads keep the original measurement timestamp and
+drift policy; rollback, expiry or stale confidence latches that object off.
+The existing one-shot `accept` API uses the same signature/semantic path. This
+object is not a provider-wide clock latch, commissioning proof or positive permit.
+Run the existing `connector_initial_time` target and its CI-selection regression.
+
+The native authority target now optionally binds an independently supplied
+initial-time test role once. Installed opaque measurements must match CID, Scope,
+kid, public key, validity and drift policy exactly. Signed-clock entrypoints
+recheck time at event verification and application; caller-supplied-clock APIs
+reject after binding. Replacement must first validate the retained measurement
+at the replacement time; it cannot conceal an unpolled confidence gap. Clock
+failure remains provider-wide even when a fresh measurement is supplied. Run
+`connector_authority` and `connector_initial_time` separately under the existing
+bounded offline supervisor. This is still supplied-test-trust negative enforcement,
+not native M1 provenance, R2 support or positive registration readiness.
+
+## Native connector storage prerequisite
+
+The test-only `connector_storage` target requires explicit
+`--features connector-storage-fixture`. It uses pinned optional rusqlite with
+bundled SQLite and the existing Python history slot/schema names. Run
+`cargo test --release --locked --offline --manifest-path crates/nbsr-transport/Cargo.toml --features connector-storage-fixture --jobs 1 --test connector_storage`
+under the existing cache/resource supervisor. The dependency is absent from default
+features; hosted Rust CI selects this target explicitly. Its tests use disposable
+caller-owned roots and cover WAL/FULL, transaction rollback, writer contention and
+uncertain-commit latching. They do not establish private-path/ACL provisioning,
+independent rollback custody, power-loss durability or a complete native provider.
+Do not enable SQLite in benchmark/runtime features or update historical source
+authority pins merely to admit this development prerequisite.
+
+## Native Stage 3 local composition
+
+The optional `connector-storage-fixture` feature also selects the authority target
+for native composition. Run the existing supervised offline Cargo command with
+`--test connector_storage --test connector_authority`. Shared temporary-root and
+public deterministic signing helpers are in
+`crates/nbsr-transport/tests/support/connector_stage3_fixture.rs`. Retained native
+fixture bytes are independently checked by
+`tests/federation/test_connector_native_fixtures.py`, included in python-protocol.
+
+`connector_source.rs` and `connector_currentness.rs` authenticate supplied source
+cuts, acceptance receipts and paired publisher/status responses. The closed
+`connector-commissioning-local-test-v1` profile in `connector_bootstrap.rs` binds
+independent fixture approval/delivery evidence; `connector_genesis_provider.rs`
+reuses existing native KAR/NOR/direct-delegation verification for first-generation
+registration. Seal supplied trust and all used signer metadata across bootstrap
+and later calls. Advancing observation time does not permit replacing trust.
+
+`connector_publication.rs` now understands the existing status watermark format.
+It preserves original signed withdrawals, future boundaries, authenticated conflict
+latches and deferred negatives atomically with the primary journal. Never discard
+or silently migrate either slot. Anchor finalization stays recovery-only; the
+owner adapter rechecks current authority, durable state, clock and anchor freshness
+at REQUEST/PROOF. Restart requires fresh signed time and anchor reconciliation.
+
+R2 selection is explicit and separate from legacy normal enforcement. Controller
+1/1, normal 3/5 and emergency 2/5 reuse the same owner/event/cleanup path; emergency
+remains nonterminal deny-only for at most 300 seconds. Exact event evidence can
+be retained before effects in the local composition fixture. The existing native
+revocation proof horizon remains empty-to-one or one-to-two leaves. These fixture
+passes do not authorize a runtime export or a VM trial. The explicit registered-R2
+constructor binds the original CRP-1 REQUEST pair inventory and currently supports
+KAR targets. Do not rewrite that inventory into the historical negative harness's
+map representation or broaden the native proof horizon.
+
+`interop/nbsr-go-peer/connector/vm_pair.py --stage3-tests` is a distinct native
+conformance profile on each host, not cross-host authority interoperability. Its
+`vm_pair_stage3.py` manifest binds dirty/untracked source bytes, binaries and exact
+unfiltered test inventories. Default invocation validates artifacts locally;
+`--run-vm` still requires separate authorization. Keep the historical positive and
+R1.5 profiles distinct. Every sequential worker clears the prior completion marker;
+cleanup requires worker exit and an empty task-owned fixture directory, then verifies
+staging absence. Never recursively erase unexpected fixture leftovers to report
+cleanup success. Run adjacent `test_vm_pair.py` from this Git worktree, because
+historical overlay tests need pinned Git objects; exported snapshots lack them.
+Native fixtures remain supplied-test trust. First-generation/KAR-target conformance
+is not generic successor publication, deployment commissioning or Stage 3 closure.
+
+The separate `connector_stage3_live` target reuses the commissioned fixture and
+Go coordinator for opt-in registration/renewal and R2 control trials. Select
+`vm_pair.py --composed-case <case>`; default is local manifest validation, and
+`--run-vm --evidence <new-directory>` requires task authorization. Keep component
+inventories separate from the one selected live test. Both workers must report
+exact owner/socket cleanup before the retained gateway ticket is confirmed.
+The only VM bindings are the existing test pair; never use wildcard binding for
+this profile or log the private fixture handoff. This is control transport, not
+the Stage 5 private-origin relay.
+
+`connector_commissioned_fixture.rs` shares fixture assembly across live control,
+process-exit recovery, old-backup restore and pending-R2 publication tests. The
+R21 fixture explicitly selects `connector-commissioning-local-test-v2`, whose
+signed source leaves bind canonical artifact allowlists. Keep v1 bytes/defaults
+unchanged; v1 cannot authorize the R2 source extension. The bounded negative
+successor retains original verified packages and never restores eligibility.
+Retrying PENDING requires a fresh authenticated anchor read. SQLite page-quota
+tests establish actual SQLITE_FULL without filling a host disk. Process exit
+and logical backup restoration do not establish VM power-loss durability or
+independent production anchor custody. Check new and historical fixture bytes
+with `tests/federation/test_connector_native_fixtures.py`.

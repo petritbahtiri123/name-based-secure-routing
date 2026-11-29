@@ -158,7 +158,7 @@ def classify(
     expected_profile_id: str = "nbsr-federation-dev-v1",
 ) -> tuple[str, str, bool]:
     # Explicit local-conformance selector, never inferred from wire data.
-    if expected_profile_id not in {"nbsr-federation-dev-v1", "nbsr-federation-revocation-inclusion-dev-v1"}:
+    if expected_profile_id not in {"nbsr-federation-dev-v1", "nbsr-federation-revocation-inclusion-dev-v1", "nbsr-federation-revocation-inclusion-dev-v2"}:
         return result("REJECT", "ERR_VERSION")
     limits = profile["resource_limits"]
     if type(envelope) is not dict:
@@ -301,7 +301,8 @@ def classify(
     seen_global: set[bytes] = set()
     for group_index, (requirement, group) in enumerate(zip(requirements, groups, strict=True)):
         named_group = named["groups"][group_index]
-        expected_class, expected_purpose = CLASS[named_group["class"]], PURPOSE[named_group["purpose"]]
+        classes = CLASS | {"TARGET_CONTROLLER": 14} if expected_profile_id == "nbsr-federation-revocation-inclusion-dev-v2" else CLASS
+        expected_class, expected_purpose = classes[named_group["class"]], PURPOSE[named_group["purpose"]]
         if type(requirement) is not dict or set(requirement) - set(range(1, 12)) or not set(range(1, 11)) <= set(requirement):
             return result("REJECT", "ERR_SCHEMA")
         if 11 in requirement:

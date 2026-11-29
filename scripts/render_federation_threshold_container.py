@@ -61,10 +61,10 @@ def authority_id(authority_class: int, index: int) -> bytes:
     return hashlib.sha256(b"authority\x00" + bytes([authority_class, index])).digest()
 
 
-def policy(name: str, source: dict[str, Any], scope_digest: bytes) -> dict[int, Any]:
+def policy(name: str, source: dict[str, Any], scope_digest: bytes, *, authority_classes=None) -> dict[int, Any]:
     requirements = []
     for group in source["groups"]:
-        authority_class = CLASS[group["class"]]
+        authority_class = (CLASS if authority_classes is None else authority_classes)[group["class"]]
         purpose = PURPOSE[group["purpose"]]
         requirements.append(
             {
@@ -139,12 +139,13 @@ def envelope(
     authority_effect: str | None = None,
     policy_mutator: Any = None,
     reverse_collector_order: bool = False,
+    authority_classes=None,
 ) -> tuple[dict[int, Any], dict[str, Any]]:
     scope_digest = scope_digest or hashlib.sha256(b"scope/global-trust").digest()
     request_id = request_id or hashlib.sha256(b"request/global-trust/update/7/3").digest()[:16]
     payload_digest = hashlib.sha256(b"canonical-federation-target-payload-v1").digest()
     selected = profile["named_policies"][policy_name]
-    descriptor = policy(policy_name, selected, scope_digest)
+    descriptor = policy(policy_name, selected, scope_digest, authority_classes=authority_classes)
     if policy_mutator is not None:
         policy_mutator(descriptor)
         descriptor[2] = None

@@ -26,7 +26,7 @@ def ref(kind, operator):
     return {1: int(kind), 2: operator, 3: b"key", 4: operator}
 
 
-def fixture(**changes):
+def fixture(*, fixture_now=1000, **changes):
     scope = {1: "service.example", 2: SERVICE, 3: b"tenant", 4: C, 5: D, 6: "eu", 7: [[443, 443]], 8: [6], 9: [24576], 10: False, 11: 0}
     root = {
         1: 3,
@@ -34,8 +34,8 @@ def fixture(**changes):
         3: ref(AC.NAME_OWNER, A),
         4: 1,
         5: 1,
-        6: 900,
-        7: 2000,
+        6: fixture_now - 100,
+        7: fixture_now + 1000,
         32: "service.example",
         33: ref(AC.NAME_OWNER, A),
         34: SERVICE,
@@ -49,8 +49,8 @@ def fixture(**changes):
         3: ref(AC.NAME_OWNER, A),
         4: 1,
         5: 1,
-        6: 900,
-        7: 1900,
+        6: fixture_now - 100,
+        7: fixture_now + 900,
         32: ref(AC.NAME_OWNER, A),
         33: ref(AC.DELEGATE, C),
         34: scope,
@@ -63,8 +63,8 @@ def fixture(**changes):
         3: ref(AC.OPERATOR_IDENTITY_ROOT, C),
         4: 1,
         5: 1,
-        6: 900,
-        7: 1800,
+        6: fixture_now - 100,
+        7: fixture_now + 800,
         32: C,
         33: b"transport-key",
         34: PUB,
@@ -81,7 +81,7 @@ def fixture(**changes):
     if "delegation" in changes:
         delegation.update(changes["delegation"])
     authorities = tuple(
-        FederationAuthority(b"key", KEY.public_key(), op, purpose, KL.ACTIVE, 1, 1, 800, 2100, False)
+        FederationAuthority(b"key", KEY.public_key(), op, purpose, KL.ACTIVE, 1, 1, fixture_now - 200, fixture_now + 1100, False)
         for op, purpose in ((C, KP.IDENTITY_ROOT), (A, KP.NAME_OWNERSHIP), (A, KP.DELEGATION))
     )
 
@@ -107,7 +107,7 @@ def fixture(**changes):
         11: sha256(enc(refs)).digest(),
         12: b"P" * 32,
         13: 60,
-        14: 1000,
+        14: fixture_now,
         15: None,
     }
     kwargs = dict(
@@ -117,7 +117,7 @@ def fixture(**changes):
         record_inventory=inventory,
         signer_inventory=authorities,
         revision=1,
-        freshness_expires=1700,
+        freshness_expires=fixture_now + 700,
         freshness_ref=b"F" * 32,
     )
     context = dict(
@@ -127,7 +127,7 @@ def fixture(**changes):
         peer_key=PUB,
         key_authorization=key_record,
         chain=(ownership, grant),
-        now=1000,
+        now=fixture_now,
         revision=1,
     )
     return kwargs, enc(body), context

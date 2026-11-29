@@ -6,9 +6,11 @@ license = "Apache-2.0"
 publish = false
 
 [features]
+connector-storage-fixture = ["dep:rusqlite"]
 benchmark-harness = ["tokio/rt-multi-thread", "dep:libc"]
 
 [dependencies]
+rusqlite = { version = "=0.43.0", optional = true, default-features = false, features = ["bundled"] }
 bytes = "=1.12.1"
 ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["std"] }
 quinn = { version = "=0.11.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
@@ -25,3 +27,11 @@ libc = { version = "=0.2.189", optional = true }
 rcgen = { version = "=0.14.8", default-features = false, features = ["crypto", "ring"] }
 serde_json = "=1.0.151"
 tokio = { version = "=1.53.1", features = ["macros", "rt-multi-thread", "time"] }
+
+[[test]]
+name = "connector_storage"
+required-features = ["connector-storage-fixture"]
+
+[[test]]
+name = "connector_stage3_live"
+required-features = ["connector-storage-fixture"]

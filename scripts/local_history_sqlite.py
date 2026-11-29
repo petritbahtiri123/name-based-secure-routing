@@ -17,12 +17,13 @@ class LocalHistoryStorage:
         self._failed = False
 
     @classmethod
-    def create(cls, path):
+    def create(cls, path, *, journal_mode="delete"):
+        cls._validate_mode(journal_mode)
         path = Path(path).absolute()
         # Explicit fixture bootstrap; O_EXCL prevents replacing an existing store.
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         os.close(fd)
-        instance = cls.open(path, _bootstrap=True)
+        instance = cls.open(path, _bootstrap=True, journal_mode=journal_mode)
         try:
             with instance.exclusive():
                 instance._db.execute("CREATE TABLE values_store (name TEXT PRIMARY KEY, value BLOB NOT NULL)")
@@ -32,15 +33,26 @@ class LocalHistoryStorage:
             raise
         return instance
 
+    @staticmethod
+    def _validate_mode(mode):
+        if type(mode) is not str or mode not in ("delete", "wal"):
+            raise StorageUnavailable("unsupported journal mode")
+
     @classmethod
-    def open(cls, path, *, _bootstrap=False):
+    def open(cls, path, *, _bootstrap=False, journal_mode="delete"):
+        cls._validate_mode(journal_mode)
         connection = None
         try:
             connection = sqlite3.connect(Path(path).absolute().as_uri() + "?mode=rw", uri=True,
                                          timeout=0, isolation_level=None)
             connection.execute("PRAGMA synchronous=FULL")
-            # Default rollback journal; no uncheckpointed WAL sidecar in backup tests.
-            if connection.execute("PRAGMA journal_mode").fetchone()[0] != "delete":
+            if connection.execute("PRAGMA synchronous").fetchone()[0] != 2:
+                raise StorageUnavailable("FULL synchronization unavailable")
+            # Change mode only when explicitly creating a new owned database.
+            if _bootstrap and journal_mode == "wal":
+                connection.execute("PRAGMA journal_mode=WAL")
+            # Existing stores are never silently converted; DELETE stays the default.
+            if connection.execute("PRAGMA journal_mode").fetchone()[0] != journal_mode:
                 raise StorageUnavailable("unsupported journal mode")
             if not _bootstrap:
                 connection.execute("SELECT name, value FROM values_store LIMIT 0")
@@ -94,6 +106,10 @@ class LocalHistoryStorage:
             raise TypeError("history value must be bytes")
         self._db.execute("INSERT INTO values_store(name,value) VALUES(?,?) "
                          "ON CONFLICT(name) DO UPDATE SET value=excluded.value", (name, data))
+
+    @property
+    def journal_mode(self):
+        return self._db.execute("PRAGMA journal_mode").fetchone()[0]
 
     def close(self):
         if self._owned:

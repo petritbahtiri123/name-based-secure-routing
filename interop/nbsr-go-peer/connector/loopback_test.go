@@ -60,6 +60,12 @@ func loopSocketAddresses(endpoint string) (*net.UDPAddr, net.IP, error) {
 			return nil, nil, ErrInvalid
 		}
 		local = net.IPv4zero
+		if os.Getenv("NBSR_STAGE3_TWO_VM") == "1" {
+			if host != "10.77.0.1" {
+				return nil, nil, ErrInvalid
+			}
+			local = net.IPv4(10, 77, 0, 2)
+		}
 	}
 	addr, err := net.ResolveUDPAddr("udp4", endpoint)
 	if err != nil || addr.Port == 0 {

@@ -1,3 +1,4 @@
+use authority::clock;
 #[path = "../src/connector_authority.rs"]
 mod authority;
 #[path = "../src/connector_cleanup.rs"]
@@ -6,6 +7,9 @@ mod cleanup;
 #[path = "../src/connector_control.rs"]
 #[allow(dead_code)]
 mod codec;
+#[path = "../src/connector_initial_time.rs"]
+#[allow(dead_code)]
+mod initial;
 #[path = "../src/connector_registration.rs"]
 #[allow(dead_code)]
 mod owner;
@@ -611,4 +615,562 @@ fn stale_clock_and_bad_evidence_preserve_owner() {
         .is_err()
     );
     assert_eq!(g.owner, before);
+}
+
+fn time_role() -> initial::SuppliedInitialTimeTrust {
+    initial::SuppliedInitialTimeTrust {
+        cid: [3; 32],
+        scope_digest: [4; 32],
+        kid: b"tim".to_vec(),
+        public_key: ed25519_dalek::SigningKey::from_bytes(&[1; 32])
+            .verifying_key()
+            .to_bytes(),
+        not_before: 1750000000,
+        expires_at: 1750000200,
+        max_drift_ppb: 1000,
+    }
+}
+fn signed_measurement(
+    t: initial::SuppliedInitialTimeTrust,
+    sent: u64,
+    received: u64,
+    seed: u8,
+) -> initial::VerifiedInitialTime {
+    use ed25519_dalek::Signer;
+    let value = V::Map(
+        [
+            (0, V::Text("NBSR-Connector-Initial-Time-review1".into())),
+            (1, V::Uint(1)),
+            (2, V::Bytes(t.cid.to_vec())),
+            (3, V::Bytes(vec![5; 32])),
+            (4, V::Bytes(vec![6; 32])),
+            (5, V::Uint(1750000100000000)),
+            (6, V::Uint(1750000100000000)),
+        ]
+        .into_iter()
+        .collect(),
+    );
+    let raw = codec::encode(&value);
+    assert_eq!(t.kid.len(), 3);
+    let mut protected = vec![0xa2, 1, 0x27, 4, 0x43];
+    protected.extend(&t.kid);
+    let transcript = codec::encode(&V::Array(vec![
+        V::Text("Signature1".into()),
+        V::Bytes(protected.clone()),
+        V::Bytes(vec![]),
+        V::Bytes(raw.clone()),
+    ]));
+    let signature = ed25519_dalek::SigningKey::from_bytes(&[seed; 32]).sign(&transcript);
+    let mut signed = vec![0xd2];
+    signed.extend(codec::encode(&V::Array(vec![
+        V::Bytes(protected),
+        V::Map(Default::default()),
+        V::Bytes(raw.clone()),
+        V::Bytes(signature.to_bytes().to_vec()),
+    ])));
+    let (cid, scope) = (t.cid, t.scope_digest);
+    initial::InitialTimeAttempt::new(t, cid, scope, [5; 32], [6; 32], sent)
+        .unwrap()
+        .accept_measurement(&signed, &raw, received, 0)
+        .unwrap()
+}
+
+#[test]
+fn signed_clock_is_rechecked_at_native_negative_commit() {
+    let (mut g, mut p) = setup();
+    p.bind_initial_time_test_role(time_role()).unwrap();
+    p.install_initial_time(signed_measurement(time_role(), 10, 110, 1), 110)
+        .unwrap();
+    let event = p
+        .verify_normal_event_with_initial_time(&wire("deny"), g.owner.as_ref().unwrap(), 120)
+        .unwrap();
+    assert!(matches!(
+        p.apply_verified_event_with_initial_time(&mut g, event, 130)
+            .unwrap(),
+        Applied::Denied
+    ));
+    assert!(!g.owner.as_ref().unwrap().eligible);
+    assert!(!p.registration_ready());
+}
+
+#[test]
+fn signed_clock_expiry_before_commit_preserves_owner_and_latches_provider() {
+    let (mut g, mut p) = setup();
+    p.bind_initial_time_test_role(time_role()).unwrap();
+    p.install_initial_time(signed_measurement(time_role(), 10, 110, 1), 110)
+        .unwrap();
+    let event = p
+        .verify_normal_event_with_initial_time(&wire("deny"), g.owner.as_ref().unwrap(), 120)
+        .unwrap();
+    let owner = g.owner.clone();
+    assert!(
+        p.apply_verified_event_with_initial_time(&mut g, event, 1_000_111)
+            .is_err()
+    );
+    assert_eq!(g.owner, owner);
+    assert!(
+        p.install_initial_time(
+            signed_measurement(time_role(), 1_000_200, 1_000_210, 1),
+            1_000_210
+        )
+        .is_err()
+    );
+    assert!(p.bind_initial_time_test_role(time_role()).is_err());
+}
+
+#[test]
+fn signed_clock_role_binding_covers_identity_key_policy_and_validity() {
+    for field in 0..7 {
+        let (_, mut p) = setup();
+        p.bind_initial_time_test_role(time_role()).unwrap();
+        let mut other = time_role();
+        let mut seed = 1;
+        match field {
+            0 => other.cid = [9; 32],
+            1 => other.scope_digest = [9; 32],
+            2 => other.kid = b"bad".to_vec(),
+            3 => {
+                seed = 2;
+                other.public_key = ed25519_dalek::SigningKey::from_bytes(&[2; 32])
+                    .verifying_key()
+                    .to_bytes();
+            }
+            4 => other.max_drift_ppb = 2000,
+            5 => other.not_before -= 1,
+            _ => other.expires_at += 1,
+        }
+        assert!(
+            p.install_initial_time(signed_measurement(other, 10, 110, seed), 110)
+                .is_err()
+        );
+        assert!(
+            p.install_initial_time(signed_measurement(time_role(), 10, 110, 1), 110)
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn signed_clock_replacement_cannot_hide_provider_monotonic_rollback() {
+    let (_, mut p) = setup();
+    p.bind_initial_time_test_role(time_role()).unwrap();
+    p.install_initial_time(signed_measurement(time_role(), 10, 110, 1), 110)
+        .unwrap();
+    p.observe_initial_time(130).unwrap();
+    assert!(
+        p.install_initial_time(signed_measurement(time_role(), 100, 120, 1), 120)
+            .is_err()
+    );
+    assert!(p.observe_initial_time(140).is_err());
+}
+
+#[test]
+fn signed_clock_mode_cannot_fall_back_to_caller_supplied_time() {
+    for entry in 0..3 {
+        let (mut g, mut p) = setup();
+        let event = p
+            .verify_normal_event(&wire("deny"), g.owner.as_ref().unwrap(), clock())
+            .unwrap();
+        p.bind_initial_time_test_role(time_role()).unwrap();
+        match entry {
+            0 => assert!(
+                p.verify_normal_event(&wire("deny"), g.owner.as_ref().unwrap(), clock())
+                    .is_err()
+            ),
+            1 => assert!(p.apply_verified_event(&mut g, event, clock()).is_err()),
+            _ => assert!(
+                p.observe_interval(
+                    authority::Observation {
+                        earliest_us: 1750000100000000,
+                        latest_us: 1750000100000000,
+                        monotonic_us: 110,
+                        read_latency_us: 0
+                    },
+                    110,
+                    1000
+                )
+                .is_err()
+            ),
+        }
+        assert!(
+            p.install_initial_time(signed_measurement(time_role(), 10, 110, 1), 110)
+                .is_err()
+        );
+        assert!(g.owner.as_ref().unwrap().eligible);
+    }
+}
+
+#[test]
+fn signed_clock_requires_explicit_role_and_measurement() {
+    let (_, mut p) = setup();
+    assert!(
+        p.install_initial_time(signed_measurement(time_role(), 10, 110, 1), 110)
+            .is_err()
+    );
+    let (_, mut p) = setup();
+    p.bind_initial_time_test_role(time_role()).unwrap();
+    assert!(p.observe_initial_time(110).is_err());
+    assert!(
+        p.install_initial_time(signed_measurement(time_role(), 10, 110, 1), 110)
+            .is_err()
+    );
+}
+
+#[test]
+fn signed_clock_replacement_cannot_hide_unpolled_staleness() {
+    let (_, mut p) = setup();
+    p.bind_initial_time_test_role(time_role()).unwrap();
+    p.install_initial_time(signed_measurement(time_role(), 10, 110, 1), 110)
+        .unwrap();
+    assert!(
+        p.install_initial_time(
+            signed_measurement(time_role(), 1_000_200, 1_000_210, 1),
+            1_000_210
+        )
+        .is_err()
+    );
+    assert!(p.observe_initial_time(1_000_220).is_err());
+}
+
+#[test]
+fn signed_clock_fresh_replacement_keeps_provider_usable() {
+    let (g, mut p) = setup();
+    p.bind_initial_time_test_role(time_role()).unwrap();
+    p.install_initial_time(signed_measurement(time_role(), 10, 110, 1), 110)
+        .unwrap();
+    p.install_initial_time(signed_measurement(time_role(), 200, 210, 1), 210)
+        .unwrap();
+    assert!(
+        p.verify_normal_event_with_initial_time(&wire("deny"), g.owner.as_ref().unwrap(), 220)
+            .is_ok()
+    );
+}
+
+fn r2_fixture() -> serde_json::Value {
+    serde_json::from_str(include_str!("fixtures/connector_r2_native.json")).unwrap()
+}
+fn r2_mode(n: u64) -> authority::R2Mode {
+    match n {
+        1 => authority::R2Mode::Controller,
+        2 => authority::R2Mode::Normal,
+        3 => authority::R2Mode::Emergency,
+        _ => panic!("mode"),
+    }
+}
+fn r2_provider(row: &serde_json::Value, g: &Gateway) -> LocalAuthorityProvider {
+    let data = serde_json::to_vec(&row["trust"]).unwrap();
+    LocalAuthorityProvider::from_r2_supplied_test_trust(
+        &data,
+        Sha256::digest(&data).into(),
+        g.owner.as_ref().unwrap().binding.clone(),
+        clock(),
+        r2_mode(row["mode"].as_u64().unwrap()),
+    )
+    .unwrap()
+}
+#[test]
+fn r2_modes_reuse_existing_owner_denial_and_cleanup_path() {
+    for row in r2_fixture()["rows"].as_array().unwrap() {
+        for case in row["cases"].as_array().unwrap() {
+            let (mut g, _) = setup();
+            let mut p = r2_provider(row, &g);
+            let before = g.owner.clone();
+            let raw = hex(case["wire"].as_str().unwrap());
+            assert!(
+                p.verify_normal_event(&raw, g.owner.as_ref().unwrap(), clock())
+                    .is_err()
+            );
+            let result = p.verify_r2_event(&raw, g.owner.as_ref().unwrap(), clock());
+            assert_eq!(
+                result.is_ok(),
+                case["accepted"].as_bool().unwrap(),
+                "mode {} case {}",
+                row["mode"],
+                case["name"]
+            );
+            assert_eq!(g.owner, before);
+            if let Ok(event) = result {
+                let outcome = p.apply_verified_event(&mut g, event, clock()).unwrap();
+                assert!(!g.owner.as_ref().unwrap().eligible);
+                if case["name"] == "terminate" {
+                    let Applied::Cleanup(ticket) = outcome else {
+                        panic!("retained cleanup required")
+                    };
+                    assert!(g.owner.is_some());
+                    ticket.complete(Ok(()));
+                    g.finish_cleanup(&ticket).unwrap();
+                    assert!(g.owner.is_none());
+                } else {
+                    assert!(matches!(outcome, Applied::Denied));
+                    assert!(g.owner.is_some());
+                }
+            }
+            assert!(!p.registration_ready());
+        }
+    }
+}
+#[test]
+fn r2_mode_and_controller_assignment_cannot_be_substituted() {
+    for row in r2_fixture()["rows"].as_array().unwrap() {
+        let (g, _) = setup();
+        let data = serde_json::to_vec(&row["trust"]).unwrap();
+        for mode in [
+            authority::R2Mode::Controller,
+            authority::R2Mode::Normal,
+            authority::R2Mode::Emergency,
+        ] {
+            let result = LocalAuthorityProvider::from_r2_supplied_test_trust(
+                &data,
+                Sha256::digest(&data).into(),
+                g.owner.as_ref().unwrap().binding.clone(),
+                clock(),
+                mode,
+            );
+            assert_eq!(
+                result.is_ok(),
+                mode == r2_mode(row["mode"].as_u64().unwrap())
+            );
+        }
+    }
+    let row = &r2_fixture()["rows"][0];
+    let (g, _) = setup();
+    for field in ["authority_id", "operator_id", "kid", "scope", "target"] {
+        let mut changed = row.clone();
+        changed["trust"]["controller"][field] = "00".into();
+        let data = serde_json::to_vec(&changed["trust"]).unwrap();
+        assert!(
+            LocalAuthorityProvider::from_r2_supplied_test_trust(
+                &data,
+                Sha256::digest(&data).into(),
+                g.owner.as_ref().unwrap().binding.clone(),
+                clock(),
+                authority::R2Mode::Controller
+            )
+            .is_err()
+        );
+    }
+}
+#[test]
+fn r2_commit_rechecks_signed_time_and_retains_owner_on_failure() {
+    for row in r2_fixture()["rows"].as_array().unwrap() {
+        let (mut g, _) = setup();
+        let mut p = r2_provider(row, &g);
+        p.bind_initial_time_test_role(time_role()).unwrap();
+        p.install_initial_time(signed_measurement(time_role(), 10, 110, 1), 110)
+            .unwrap();
+        let raw = hex(row["cases"][0]["wire"].as_str().unwrap());
+        let event = p
+            .verify_r2_event_with_initial_time(&raw, g.owner.as_ref().unwrap(), 120)
+            .unwrap();
+        let before = g.owner.clone();
+        assert!(
+            p.apply_verified_event_with_initial_time(&mut g, event, 1_000_111)
+                .is_err()
+        );
+        assert_eq!(g.owner, before);
+        assert!(
+            p.verify_r2_event_with_initial_time(&raw, g.owner.as_ref().unwrap(), 120)
+                .is_err()
+        );
+    }
+}
+
+#[cfg(feature = "connector-storage-fixture")]
+#[path = "../src/connector_anchor.rs"]
+mod anchor;
+#[cfg(feature = "connector-storage-fixture")]
+#[path = "../src/connector_currentness.rs"]
+mod currentness;
+#[cfg(feature = "connector-storage-fixture")]
+#[path = "../src/connector_publication.rs"]
+mod publication;
+#[cfg(feature = "connector-storage-fixture")]
+#[path = "../src/connector_source.rs"]
+mod source;
+#[cfg(feature = "connector-storage-fixture")]
+#[path = "support/connector_stage3_fixture.rs"]
+mod stage3_fixture;
+#[cfg(feature = "connector-storage-fixture")]
+#[path = "../src/connector_storage.rs"]
+mod storage;
+#[cfg(feature = "connector-storage-fixture")]
+#[test]
+fn native_pair_publication_r2_negative_keeps_pending_immutable_and_owned() {
+    use storage::History;
+    for mode in [1, 2, 3] {
+        let root = stage3_fixture::Root::new();
+        let (j, trust, status) = stage3_fixture::pair_from_json(include_str!(
+            "fixtures/connector_currentness_native_epoch.json"
+        ));
+        let request = stage3_fixture::unhex(&j["cases"][0]["request"]);
+        let response = stage3_fixture::unhex(&j["cases"][0]["response"]);
+        let retained = std::collections::BTreeMap::from([(trust.status_domain, None)]);
+        let pair = currentness::verify(
+            &request, &response, &trust, &retained, &status, [b'R'; 32], None, 1750000100,
+            1750000101, false,
+        )
+        .unwrap();
+        let scope = codec::encode(&trust.scope);
+        let binding = anchor::Binding::supplied(
+            trust.cid,
+            trust.context,
+            [b'N'; 32],
+            Sha256::digest(scope).into(),
+            "gateway-test",
+        )
+        .unwrap();
+        let mut journal = publication::Journal::new(
+            History::create(&root.0.join("publication.db")).unwrap(),
+            binding.clone(),
+        );
+        let seed = codec::encode(&V::Map((0..4).map(|k| (k, V::Array(vec![]))).collect()));
+        let genesis = journal.commission_supplied_seed(&seed).unwrap();
+        let state = map(pair.state()).unwrap();
+        let mut floors = Vec::new();
+        for (domain, wire) in pair.cuts() {
+            let cut = source::verify_cut(
+                wire,
+                &trust.sources[domain],
+                None,
+                &[],
+                1750000100,
+                1750000101,
+            )
+            .unwrap();
+            floors.push(V::Array(vec![
+                V::Bytes(domain.to_vec()),
+                V::Uint(1),
+                get(map(cut.body()).unwrap(), 7).unwrap().clone(),
+                V::Bytes(Sha256::digest(codec::encode(cut.body())).to_vec()),
+            ]));
+        }
+        let snapshot = codec::encode(&V::Map(
+            vec![
+                V::Text("NBSR-Connector-Safety-Snapshot-review1".into()),
+                V::Uint(1),
+                V::Bytes(trust.context.to_vec()),
+                V::Bytes(vec![b'N'; 32]),
+                V::Uint(1),
+                V::Bytes(vec![b'T'; 32]),
+                genesis.clone(),
+                V::Array(floors),
+                V::Array(vec![]),
+                V::Array(vec![]),
+                state[&5].clone(),
+                state[&1].clone(),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(k, v)| (k as u64, v))
+            .collect(),
+        ));
+        let verify = |raw: &[u8], prior: &[u8], negative: &[V]| -> storage::Result<()> {
+            if raw != snapshot || prior != seed || !negative.is_empty() {
+                return Err("fixture snapshot invalidated".into());
+            }
+            currentness::verify(
+                &request, &response, &trust, &retained, &status, [b'R'; 32], None, 1750000100,
+                1750000101, false,
+            )?;
+            Ok(())
+        };
+        journal.prepare(&snapshot, verify).unwrap();
+        let advance = journal.advance_request([b'Q'; 32], verify).unwrap();
+        let mut ledger = anchor::Ledger::new(
+            History::create(&root.0.join("independent-anchor.db")).unwrap(),
+            binding,
+        );
+        ledger
+            .commission_supplied_seed(
+                codec::bytes(&genesis, 32, false)
+                    .unwrap()
+                    .try_into()
+                    .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(
+            ledger
+                .handle_supplied_identity(&advance, "gateway-test")
+                .unwrap()
+                .status,
+            "advanced"
+        );
+        // Existing owner setup is explicitly synthetic; this is not admission.
+        let (mut g, _) = setup();
+        let row = r2_fixture()["rows"][(mode - 1) as usize].clone();
+        let mut provider = r2_provider(&row, &g);
+        let case = if mode == 3 { 0 } else { 1 };
+        let raw = hex(row["cases"][case]["wire"].as_str().unwrap());
+        provider.bind_initial_time_test_role(time_role()).unwrap();
+        provider
+            .install_initial_time(signed_measurement(time_role(), 10, 110, 1), 110)
+            .unwrap();
+        let event = provider
+            .verify_r2_event_with_initial_time(&raw, g.owner.as_ref().unwrap(), 120)
+            .unwrap();
+        journal
+            .retain_supplied_negative(event.retained_evidence())
+            .unwrap();
+        let outcome = provider
+            .apply_verified_event_with_initial_time(&mut g, event, 121)
+            .unwrap();
+        assert!(!g.owner.as_ref().unwrap().eligible);
+        assert!(journal.advance_request([b'Q'; 32], verify).is_err());
+        let mut stored = History::open(&root.0.join("publication.db")).unwrap();
+        stored
+            .exclusive(|tx| {
+                let state = codec::decode_value(&tx.read(storage::Slot::Primary)?.unwrap())?;
+                assert_eq!(get(map(&state)?, 4)?, &V::Bytes(snapshot.clone()));
+                Ok(())
+            })
+            .unwrap();
+        if let Applied::Cleanup(ticket) = outcome {
+            assert!(g.owner.is_some());
+            ticket.complete(Ok(()));
+            g.finish_cleanup(&ticket).unwrap();
+            assert!(g.owner.is_none());
+        } else {
+            assert_eq!(mode, 3);
+            assert!(matches!(outcome, Applied::Denied));
+            assert!(g.owner.is_some());
+        }
+        assert!(!provider.registration_ready());
+    }
+}
+
+#[test]
+fn r2_rejects_selected_issuer_class_and_operator_drift() {
+    for row in r2_fixture()["rows"].as_array().unwrap() {
+        for field in [1, 4] {
+            let mut trust = row["trust"].clone();
+            let mut issuer = codec::decode_value(&hex(trust["issuer"].as_str().unwrap())).unwrap();
+            if let V::Map(m) = &mut issuer {
+                m.insert(
+                    field,
+                    if field == 1 {
+                        V::Uint(99)
+                    } else {
+                        V::Bytes(vec![b'X'; 32])
+                    },
+                );
+            }
+            trust["issuer"] = codec::encode(&issuer)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+                .into();
+            let data = serde_json::to_vec(&trust).unwrap();
+            let (g, _) = setup();
+            assert!(
+                LocalAuthorityProvider::from_r2_supplied_test_trust(
+                    &data,
+                    Sha256::digest(&data).into(),
+                    g.owner.as_ref().unwrap().binding.clone(),
+                    clock(),
+                    r2_mode(row["mode"].as_u64().unwrap())
+                )
+                .is_err()
+            );
+        }
+    }
 }

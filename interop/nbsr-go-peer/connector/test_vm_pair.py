@@ -17,6 +17,100 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 class VmPairTests(unittest.TestCase):
+    def test_composed_handoff_is_scoped_and_never_uses_public_endpoint(self):
+        data={"Endpoint":"10.77.0.1:12345","Case":"allow","Now":1750000100,
+              "CA":[1],"Cert":[1],"Key":[1],"ServerKey":[1]*32,"Request":[1]}
+        def line(d):return b"STAGE3_HANDOFF "+json.dumps(d).encode()
+        self.assertEqual(json.loads(vm.composed.handoff(line(data),"allow")),data)
+        for changed in ({"Endpoint":"10.77.0.2:12345"},{"Endpoint":"example.com:12345"},{"Case":"r2-normal"},{"Now":100},{"extra":True}):
+            with self.assertRaises(ValueError):vm.composed.handoff(line(data|changed),"allow")
+
+    def test_composed_default_check_is_local_only(self):
+        argv=["vm_pair.py","--repo",str(REPO),"--artifacts","unused","--composed-case","allow"]
+        with patch("sys.argv",argv),patch.object(vm.composed,"check",return_value={}),patch.object(vm,"execute") as execute,contextlib.redirect_stdout(io.StringIO()):
+            vm.main()
+        execute.assert_not_called()
+
+    def test_composed_profile_preserves_other_profiles_and_owned_staging(self):
+        staged=[]
+        def stage(role,hashes):staged.append((role,list(vm.FILES[role])))
+        with patch.object(vm,"stage",side_effect=stage),patch.object(vm.composed,"execute_tests") as composed,patch.object(vm.stage3,"execute_tests") as native,patch.object(vm,"test") as positive:
+            result=vm.execute({"profile":vm.composed.PROFILE,"source_commit":"a"*40,"case":"allow","artifacts":{}})
+        self.assertEqual(staged,[("client",["go-connector"]),("server",["rust-stage3-live"])])
+        composed.assert_called_once();native.assert_not_called();positive.assert_not_called()
+        self.assertEqual(result["profile"],vm.composed.PROFILE)
+
+    def test_each_sequential_worker_invalidates_previous_completion_receipt(self):
+        proc = Mock(stdout=io.BytesIO(b""))
+        with patch.object(vm, "remaining", return_value=20), patch.object(vm.subprocess, "Popen", return_value=proc) as popen, patch.object(vm.threading, "Thread"), patch.object(vm, "processes", []), patch.object(vm, "started", set()):
+            for binary in vm.stage3.BINARIES:
+                vm.start("server", "./" + binary)
+                command = popen.call_args.args[0][-1]
+                self.assertIn("rm -f -- worker.exit && : > worker.started && ./" + binary, command)
+                self.assertLess(command.index("rm -f -- worker.exit"), command.index("./" + binary))
+                self.assertIn('code=$?;', command)
+
+    def test_stage3_summary_requires_exact_inventory_without_skips_or_filters(self):
+        names = {"native_one", "native_two"}
+        self.assertEqual(vm.stage3.validate_line(b"test native_one ... ok", names), "native_one")
+        self.assertEqual(vm.stage3.validate_line(b"test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s", names), "summary")
+        for line in (b"test unexpected ... ok", b"test native_one ... ignored", b"test native_one ... FAILED",
+                     b"test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.02s",
+                     b"private diagnostic"):
+            with self.assertRaises(ValueError):
+                vm.stage3.validate_line(line, names)
+
+    def test_stage3_manifest_binds_untracked_input_hashes_binary_and_inventory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in vm.stage3.BINARIES:
+                (root / name).write_bytes(b"explicit local binary fixture")
+            inventory = {k:sorted(v) for k,v in vm.stage3.REQUIRED.items()}
+            (root / "test-inventory.json").write_text(json.dumps(inventory))
+            with patch.object(vm.stage3, "source_inventory", return_value=("a"*40, {"new-native-input.rs":"b"*64})):
+                receipt = vm.stage3.receipt(REPO, root)
+                (root / "manifest.json").write_text(json.dumps(receipt))
+                self.assertEqual(vm.stage3.check(REPO, root), receipt)
+                inventory["rust-stage3"].pop()
+                (root / "test-inventory.json").write_text(json.dumps(inventory))
+                with self.assertRaises(ValueError):
+                    vm.stage3.check(REPO, root)
+                (root / "test-inventory.json").write_text(json.dumps({k:sorted(v) for k,v in vm.stage3.REQUIRED.items()}))
+                (root / "rust-stage3").write_bytes(b"changed")
+                with self.assertRaises(ValueError):
+                    vm.stage3.check(REPO, root)
+
+    def test_stage3_default_check_does_not_contact_vm(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            argv = ["vm_pair.py", "--repo", str(REPO), "--artifacts", temporary, "--stage3-tests"]
+            with patch("sys.argv", argv), patch.object(vm.stage3, "check", return_value={}), patch.object(vm, "execute") as execute:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    vm.main()
+            execute.assert_not_called()
+
+    def test_stage3_profile_reuses_staging_but_not_historical_summaries(self):
+        with patch.object(vm, "stage") as stage, patch.object(vm, "test") as positive, patch.object(vm, "test_authority") as historical, patch.object(vm.stage3, "execute_tests") as native:
+            result = vm.execute({"profile":vm.stage3.PROFILE, "source_commit":"a"*40, "artifacts":{}})
+        self.assertEqual(stage.call_count, 2)
+        native.assert_called_once()
+        historical.assert_not_called()
+        positive.assert_not_called()
+        self.assertEqual(result["profile"], vm.stage3.PROFILE)
+        self.assertEqual(result["ready"], "NOT_ESTABLISHED")
+
+    def test_stage3_cleanup_requires_empty_task_owned_fixture_directory(self):
+        vm.started.add("server")
+        try:
+            with patch.object(vm, "run", return_value=Mock(returncode=0, stdout=b"")) as run, patch.object(vm, "emit"):
+                vm.cleanup("server")
+            command = run.call_args.args[0][-1]
+            self.assertIn("test -f worker.exit", command)
+            self.assertIn("fixture-tmp", command)
+            self.assertIn('rmdir -- "$d" || exit 4', command)
+            self.assertNotIn("rm -r", command)
+        finally:
+            vm.started.discard("server")
+
     def test_failed_authority_record_validation_leaves_no_manifest(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -205,6 +299,7 @@ class VmPairTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 vm.stage("client", expected)
+                self.assertIn("-C",next(command for command in commands if command[0]=="scp"))
                 self.assertIn(expected["go-connector"], commands[-1][-1])
                 self.assertNotIn(vm.hashlib.sha256(binary.read_bytes()).hexdigest(), commands[-1][-1])
                 commands.clear()
@@ -306,6 +401,42 @@ class VmPairTests(unittest.TestCase):
                 with self.assertRaises(FileExistsError):
                     vm.main()
             execute.assert_not_called()
+
+    def test_composed_does_not_start_workers_without_remaining_budget(self):
+        with patch.object(vm,"remaining",return_value=29), patch.object(vm,"start") as start:
+            with self.assertRaisesRegex(TimeoutError,"insufficient remaining"):
+                vm.composed.execute_tests(vm,{"case":"allow"})
+        start.assert_not_called()
+
+    def test_composed_flow_requires_both_receipts_and_redacts_handoff(self):
+        def output(lines):
+            q = queue.Queue()
+            q.overflow = threading.Event()
+            for line in lines:
+                q.put(line)
+            q.put(None)
+            return q
+        config = {"Endpoint":"10.77.0.1:1234", "Case":"allow", "Now":1750000100,
+                  **{key:[1,2,3] for key in ("CA","Cert","Key","ServerKey","Request")}}
+        for missing in (False, True):
+            client = Mock(stdin=io.BytesIO())
+            server = Mock(stdin=io.BytesIO())
+            client.wait.return_value = server.wait.return_value = 0
+            cq = output([b"STAGE3_CLIENT_READY", b"loopback_socket_released=10.77.0.2:4567",
+                         *([] if missing else [b"STAGE3_CONNECTOR_PASS owner_count=0 socket_released=true gateway_policy=supplied_fixture"]), b"PASS"])
+            sq = output([b"", b"running 1 test", b"test native_go_rust_commissioned_control ... ",
+                         b"STAGE3_HANDOFF "+json.dumps(config).encode(),
+                         b"STAGE3_CONTROL_PASS case=allow native_authority=true fixture_sources=true real_tls_exporter=true owner_count=0 socket_released=true",
+                         b"ok", b"test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 78 filtered out; finished in 1.00s"])
+            with patch.object(vm, "start", side_effect=[(client,cq),(server,sq)]), patch.object(vm,"remaining",return_value=30), patch.object(vm,"EVENTS",[]), contextlib.redirect_stdout(io.StringIO()) as printed:
+                if missing:
+                    with self.assertRaisesRegex(ValueError,"connector result incomplete"):
+                        vm.composed.execute_tests(vm, {"case":"allow","excluded_component_tests":78})
+                else:
+                    vm.composed.execute_tests(vm, {"case":"allow","excluded_component_tests":78})
+                    self.assertEqual(len(vm.EVENTS),2)
+                self.assertNotIn("10.77.",printed.getvalue())
+                self.assertNotIn("STAGE3_HANDOFF",printed.getvalue())
 
     def test_positive_flow_uses_exact_test_and_redacts_private_handoff(self):
         def output(lines):

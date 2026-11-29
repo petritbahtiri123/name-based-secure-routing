@@ -719,3 +719,85 @@ def test_authority_loss_retains_child_ownership_until_reaped(tmp_path, loss, fai
                            transport_closed=transport.closed, close_calls=transport.closes)
             (tmp_path / "child-cleanup-receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
     assert transport.child.returncode is not None
+
+
+@pytest.mark.parametrize("mode", ["delete", "wal"])
+def test_explicit_journal_mode_survives_reopen_without_conversion(tmp_path, mode):
+    path = tmp_path.resolve() / "mode.db"
+    with LocalHistoryStorage.create(path, journal_mode=mode) as storage:
+        assert storage._db.execute("PRAGMA journal_mode").fetchone()[0] == mode
+        assert storage._db.execute("PRAGMA synchronous").fetchone()[0] == 2
+        with storage.exclusive():
+            storage.replace(store.PRIMARY, b"retained")
+    other = "wal" if mode == "delete" else "delete"
+    with pytest.raises(store.StorageUnavailable):
+        LocalHistoryStorage.open(path, journal_mode=other)
+    with LocalHistoryStorage.open(path, journal_mode=mode) as storage:
+        assert storage._db.execute("PRAGMA journal_mode").fetchone()[0] == mode
+        with storage.exclusive():
+            assert storage.read(store.PRIMARY) == b"retained"
+
+
+@pytest.mark.parametrize("mode", ["off", "memory", "WAL", None, True, "wal;vacuum"])
+def test_invalid_journal_mode_rejected_before_file_creation(tmp_path, mode):
+    path = tmp_path.resolve() / "invalid.db"
+    with pytest.raises(store.StorageUnavailable):
+        LocalHistoryStorage.create(path, journal_mode=mode)
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("commit_successor", [False, True])
+def test_wal_real_process_exit_recovers_only_committed_transaction(tmp_path, commit_successor):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    path = tmp_path.resolve() / "crash.db"
+    # This test-owned child has no descendants or network operations. os._exit skips
+    # Python/SQLite cleanup; subprocess.run bounds and reaps it even on timeout.
+    program = """
+import os, sys
+from scripts.local_history_sqlite import LocalHistoryStorage
+from scripts.inclusion_persistence import PRIMARY, WATERMARK
+storage = LocalHistoryStorage.create(sys.argv[1], journal_mode="wal")
+storage._db.execute("PRAGMA wal_autocheckpoint=0")
+with storage.exclusive():
+    storage.replace(PRIMARY, b"old-primary")
+    storage.replace(WATERMARK, b"old-watermark")
+with storage.exclusive():
+    storage.replace(PRIMARY, b"new-primary")
+    storage.replace(WATERMARK, b"new-watermark")
+    if sys.argv[2] == "pending":
+        os._exit(23)
+os._exit(24)
+"""
+    result = subprocess.run([sys.executable, "-B", "-c", program, str(path),
+                             "committed" if commit_successor else "pending"],
+                            cwd=Path(__file__).resolve().parents[2], timeout=10,
+                            capture_output=True, text=True)
+    assert result.returncode == (24 if commit_successor else 23), result.stderr
+    wal = Path(str(path) + "-wal")
+    assert wal.exists() and wal.stat().st_size > 0
+    with LocalHistoryStorage.open(path, journal_mode="wal") as storage:
+        with storage.exclusive():
+            prefix = b"new-" if commit_successor else b"old-"
+            assert storage.read(store.PRIMARY) == prefix + b"primary"
+            assert storage.read(store.WATERMARK) == prefix + b"watermark"
+    # Verify handles/locks are released on this exact test-owned directory.
+    path.rename(path.with_suffix(".recovered"))
+
+
+def test_wal_cooperating_writer_is_serialized(tmp_path):
+    path = tmp_path.resolve() / "writers.db"
+    with LocalHistoryStorage.create(path, journal_mode="wal") as first:
+        with LocalHistoryStorage.open(path, journal_mode="wal") as second:
+            with first.exclusive():
+                first.replace(store.PRIMARY, b"first")
+                with pytest.raises(store.StorageUnavailable):
+                    with second.exclusive():
+                        pytest.fail("concurrent writer admitted")
+            with second.exclusive():
+                assert second.read(store.PRIMARY) == b"first"
+                second.replace(store.PRIMARY, b"second")
+            with first.exclusive():
+                assert first.read(store.PRIMARY) == b"second"

@@ -1,8 +1,10 @@
-//! Explicit supplied-test-trust normal negative enforcement. Never runtime authority.
+//! Supplied-test-trust negative enforcement: legacy normal and explicit R2 modes.
+//! Never registration or runtime authority.
 #![cfg(test)]
 use crate::{
     cleanup::CleanupTicket,
     codec::{self, Result, Value as V, get, map, uint},
+    initial::{SuppliedInitialTimeTrust, VerifiedInitialTime},
     owner::{Binding, Gateway, Owner},
     signature,
 };
@@ -13,7 +15,7 @@ use std::{
     sync::Arc,
 };
 #[path = "connector_clock.rs"]
-mod clock;
+pub(crate) mod clock;
 #[path = "connector_kar.rs"]
 mod kar;
 #[path = "connector_normal_kar.rs"]
@@ -22,6 +24,51 @@ pub use clock::{Observation, TimeWindow};
 
 const PROFILE: &str = "nbsr-federation-revocation-inclusion-dev-v1";
 const GROUP: &str = "normal-revocation";
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum R2Mode {
+    Controller,
+    Normal,
+    Emergency,
+}
+#[derive(Clone, Copy)]
+struct Selection {
+    profile: &'static str,
+    name: &'static str,
+    group: &'static str,
+    mode: u64,
+    class: u64,
+    quorum: u64,
+    eligible: u64,
+}
+impl Selection {
+    fn legacy() -> Self {
+        Self {
+            profile: PROFILE,
+            name: "normal-revocation-v1",
+            group: GROUP,
+            mode: 2,
+            class: 4,
+            quorum: 3,
+            eligible: 5,
+        }
+    }
+    fn r2(mode: R2Mode) -> Self {
+        let (name, group, mode, class, quorum, eligible) = match mode {
+            R2Mode::Controller => ("target-controller-revocation-v1", "controller", 1, 14, 1, 1),
+            R2Mode::Normal => ("normal-revocation-v1", GROUP, 2, 4, 3, 5),
+            R2Mode::Emergency => ("deny-only-emergency-v1", "emergency", 3, 4, 2, 5),
+        };
+        Self {
+            profile: "nbsr-federation-revocation-inclusion-dev-v2",
+            name,
+            group,
+            mode,
+            class,
+            quorum,
+            eligible,
+        }
+    }
+}
 fn hash(raw: &[u8]) -> Vec<u8> {
     Sha256::digest(raw).to_vec()
 }
@@ -120,6 +167,7 @@ fn signed(wire: &V, key: &J, t: TimeWindow, purpose: u64) -> Result<V> {
     codec::decode_value(payload)
 }
 pub struct VerifiedOwnerEvent {
+    evidence: Vec<u8>,
     provider: Arc<()>,
     revision: u64,
     owner: Owner,
@@ -130,12 +178,35 @@ pub struct VerifiedOwnerEvent {
     effect: u64,
     expires: u64,
 }
+impl VerifiedOwnerEvent {
+    pub(crate) fn matches_owner_binding(&self, binding: &Binding) -> bool {
+        &self.owner.binding == binding
+    }
+    /// The selected R2 profile hashes the original canonical record payload,
+    /// while its existing verifier authenticates the complete proof package.
+    pub(crate) fn snapshot_artifact(&self) -> Result<(V, Vec<u8>)> {
+        let package = codec::decode_value(&self.evidence)?;
+        Ok((
+            V::Array(vec![
+                f(&package, 2)?.clone(),
+                V::Uint(13),
+                V::Bytes(Sha256::digest(&self.record).to_vec()),
+            ]),
+            self.evidence.clone(),
+        ))
+    }
+    /// Original authenticated package for the separate deferred-update journal.
+    pub fn retained_evidence(&self) -> &[u8] {
+        &self.evidence
+    }
+}
 pub enum Applied {
     Denied,
     Cleanup(Box<CleanupTicket>),
     Idempotent,
 }
 pub struct LocalAuthorityProvider {
+    selection: Selection,
     normal_eligibility: Option<normal_kar::Eligibility>,
     trust: J,
     policy: V,
@@ -148,6 +219,8 @@ pub struct LocalAuthorityProvider {
     last_time: u64,
     last_monotonic_us: Option<u64>,
     clock_failed: bool,
+    initial_time_trust: Option<SuppliedInitialTimeTrust>,
+    initial_time_measurement: Option<VerifiedInitialTime>,
     record: Option<Vec<u8>>,
     events: BTreeMap<Vec<u8>, Vec<u8>>,
 }
@@ -158,7 +231,15 @@ impl LocalAuthorityProvider {
         binding: Binding,
         time: TimeWindow,
     ) -> Result<Self> {
-        Self::from_context(raw, expected, binding, time, true)
+        Self::from_context(
+            raw,
+            expected,
+            binding,
+            time,
+            true,
+            Selection::legacy(),
+            None,
+        )
     }
     pub fn from_supplied_test_trust(
         raw: &[u8],
@@ -166,7 +247,50 @@ impl LocalAuthorityProvider {
         binding: Binding,
         time: TimeWindow,
     ) -> Result<Self> {
-        Self::from_context(raw, expected, binding, time, false)
+        Self::from_context(
+            raw,
+            expected,
+            binding,
+            time,
+            false,
+            Selection::legacy(),
+            None,
+        )
+    }
+    pub fn from_r2_supplied_test_trust(
+        raw: &[u8],
+        expected: [u8; 32],
+        binding: Binding,
+        time: TimeWindow,
+        mode: R2Mode,
+    ) -> Result<Self> {
+        Self::from_context(
+            raw,
+            expected,
+            binding,
+            time,
+            false,
+            Selection::r2(mode),
+            None,
+        )
+    }
+    pub fn from_registered_r2_supplied_test_trust(
+        raw: &[u8],
+        expected: [u8; 32],
+        binding: Binding,
+        time: TimeWindow,
+        mode: R2Mode,
+        registration: &[u8],
+    ) -> Result<Self> {
+        Self::from_context(
+            raw,
+            expected,
+            binding,
+            time,
+            false,
+            Selection::r2(mode),
+            Some(registration),
+        )
     }
     fn from_context(
         raw: &[u8],
@@ -174,10 +298,20 @@ impl LocalAuthorityProvider {
         binding: Binding,
         time: TimeWindow,
         with_kar: bool,
+        selection: Selection,
+        registration: Option<&[u8]>,
     ) -> Result<Self> {
         check(raw.len() <= 262144 && hash(raw) == expected)?;
         let trust: J = serde_json::from_slice(raw).map_err(|_| "test trust JSON")?;
-        check(trust["label"] == "SuppliedTestTrust" && trust["profile"] == PROFILE)?;
+        check(trust["label"] == "SuppliedTestTrust" && trust["profile"] == selection.profile)?;
+        let issuer = jv(&trust, "issuer")?;
+        exact(&issuer, &[1, 2, 3, 4])?;
+        check(
+            n(&issuer, 1)? == selection.class
+                && b(f(&issuer, 4)?)? == binding.operator
+                && (1..=64).contains(&b(f(&issuer, 2)?)?.len())
+                && (1..=64).contains(&b(f(&issuer, 3)?)?.len()),
+        )?;
         let bundle = jv(&trust, "bundle")?;
         let normal_eligibility = if with_kar {
             Some(normal_kar::verify(&trust, &bundle, time)?)
@@ -199,7 +333,7 @@ impl LocalAuthorityProvider {
                 && n(&bundle, 5)? == 1,
         )?;
         check(f(&bundle, 32)? == &jv(&trust, "scope")? && f(&bundle, 41)? == f(&policy, 2)?)?;
-        check(f(&policy, 3)? == &text("normal-revocation-v1") && n(&policy, 1)? == 1)?;
+        check(f(&policy, 3)? == &text(selection.name) && n(&policy, 1)? == 1)?;
         exact(&policy, &[1, 2, 3, 4, 5, 6, 7, 9])?;
         check(
             f(&policy, 4)? == &V::Bool(true)
@@ -211,7 +345,7 @@ impl LocalAuthorityProvider {
         pd.insert(2, V::Null);
         check(f(&policy, 2)? == &h(&V::Map(pd)))?;
         let signers = trust["signers"].as_array().ok_or("missing roster")?;
-        check(signers.len() == 5)?;
+        check(signers.len() == selection.eligible as usize)?;
         let mut ids = BTreeSet::new();
         let mut orgs = BTreeSet::new();
         let mut controls = BTreeSet::new();
@@ -219,8 +353,8 @@ impl LocalAuthorityProvider {
         let mut public_keys = BTreeSet::new();
         for (index, signer) in signers.iter().enumerate() {
             active(signer, time, 12)?;
-            check(ju(signer, "class")? == 4)?;
-            key_reference(signer, 4, 12, time)?;
+            check(ju(signer, "class")? == selection.class)?;
+            key_reference(signer, selection.class, 12, time)?;
             check(
                 public_keys.insert(jb(signer, "key")?)
                     && (1..=64).contains(&jb(signer, "organization")?.len()),
@@ -239,34 +373,65 @@ impl LocalAuthorityProvider {
             let id = V::Bytes(jb(signer, "id")?);
             let operator = if with_kar {
                 V::Bytes(jb(&trust["normal_kar"][index], "operator")?)
+            } else if selection.mode == 1 {
+                V::Bytes(jb(&trust["controller"], "operator_id")?)
             } else {
                 id.clone()
             };
             refs.push(obj(vec![
-                (1, V::Uint(4)),
+                (1, V::Uint(selection.class)),
                 (2, id.clone()),
                 (3, V::Bytes(jb(signer, "kid")?)),
                 (4, operator),
             ]));
         }
         refs.sort_by_key(codec::encode);
-        check(f(&bundle, 34)? == &V::Array(refs))?;
+        check(f(&bundle, if selection.mode == 1 { 39 } else { 34 })? == &V::Array(refs))?;
+        if selection.mode == 1 {
+            let controller = &trust["controller"];
+            check(controller.as_object().is_some_and(|m| {
+                m.len() == 5
+                    && ["authority_id", "operator_id", "kid", "scope", "target"]
+                        .iter()
+                        .all(|k| m.contains_key(*k))
+            }))?;
+            check(
+                jv(controller, "scope")? == jv(&trust, "scope")?
+                    && jv(controller, "target")? == jv(&trust, "target")?
+                    && jb(controller, "operator_id")? == binding.operator,
+            )?;
+            let issuer = obj(vec![
+                (1, V::Uint(14)),
+                (2, V::Bytes(jb(controller, "authority_id")?)),
+                (3, V::Bytes(jb(controller, "kid")?)),
+                (4, V::Bytes(jb(controller, "operator_id")?)),
+            ]);
+            check(
+                jv(&trust, "issuer")? == issuer
+                    && jb(&signers[0], "id")? == jb(controller, "authority_id")?
+                    && jb(&signers[0], "kid")? == jb(controller, "kid")?,
+            )?;
+        }
         let requirements = a(f(&policy, 5)?)?;
         check(requirements.len() == 1)?;
         let requirement = &requirements[0];
         exact(requirement, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10])?;
         check(
-            f(requirement, 5)? == &V::Array(vec![V::Array(vec![V::Uint(4), V::Uint(3)])])
+            f(requirement, 5)?
+                == &V::Array(vec![V::Array(vec![
+                    V::Uint(selection.class),
+                    V::Uint(selection.quorum),
+                ])])
                 && f(requirement, 9)? == &V::Bool(true),
         )?;
         check(
-            f(requirement, 1)? == &text(GROUP)
-                && n(requirement, 2)? == 3
-                && n(requirement, 3)? == 5
-                && f(requirement, 4)? == &V::Array(vec![V::Uint(4)])
+            f(requirement, 1)? == &text(selection.group)
+                && n(requirement, 2)? == selection.quorum
+                && n(requirement, 3)? == selection.eligible
+                && f(requirement, 4)? == &V::Array(vec![V::Uint(selection.class)])
                 && f(requirement, 8)? == &V::Array(vec![V::Uint(12)])
                 && f(requirement, 6)? == &V::Array(ids.into_iter().map(V::Bytes).collect())
-                && n(requirement, 7)? == 3
+                && n(requirement, 7)? == selection.quorum
                 && f(requirement, 10)? == &h(f(&bundle, 32)?),
         )?;
         check(
@@ -286,11 +451,35 @@ impl LocalAuthorityProvider {
         check(
             hash(&inventory_bytes) == binding.dependencies
                 && !targets.is_empty()
-                && targets.contains(&jv(&trust, "target")?)
+                && (registration.is_some() || targets.contains(&jv(&trust, "target")?))
                 && targets
                     .windows(2)
                     .all(|w| codec::encode(&w[0]) < codec::encode(&w[1])),
         )?;
+        if let Some(raw) = registration {
+            let request = codec::decode_value(raw)?;
+            codec::validate_body(codec::REQUEST, &request)?;
+            check(
+                hash(raw) == binding.digest
+                    && b(f(&request, 3)?)? == binding.service
+                    && b(f(&request, 4)?)? == binding.operator
+                    && b(f(&request, 8)?)? == binding.peer
+                    && b(f(&request, 11)?)? == binding.dependencies
+                    && b(f(&request, 12)?)? == binding.policy
+                    && f(&request, 6)? == &text(&binding.gateway)
+                    && f(&request, 10)? == &inventory,
+            )?;
+            let target = jv(&trust, "target")?;
+            exact(&target, &[1, 2, 3])?;
+            // This registered genesis path is explicitly KAR-targeted. Historical
+            // arbitrary target fixtures keep their distinct constructor below.
+            check(
+                n(&target, 1)? == 2
+                    && b(f(&target, 2)?)? == binding.operator
+                    && f(&target, 3)? == f(&request, 9)?
+                    && targets.contains(&V::Array(vec![V::Uint(2), f(&target, 3)?.clone()])),
+            )?;
+        }
         check(
             ju(&trust, "required_witnesses")? == 2
                 && trust["witnesses"].as_array().is_some_and(|w| w.len() == 3),
@@ -333,7 +522,7 @@ impl LocalAuthorityProvider {
         )?;
         // These are explicitly supplied reference inventories, not verified genesis.
         for (field, class) in [(33, 1), (39, 14)] {
-            if with_kar && field == 33 {
+            if (with_kar && field == 33) || (selection.mode == 1 && field == 39) {
                 continue;
             } // Exact five checked roots above.
             let refs = a(f(&bundle, field)?)?;
@@ -347,6 +536,7 @@ impl LocalAuthorityProvider {
             )?;
         }
         let mut provider = Self {
+            selection,
             normal_eligibility,
             trust,
             policy,
@@ -359,6 +549,8 @@ impl LocalAuthorityProvider {
             last_time: 0,
             last_monotonic_us: None,
             clock_failed: false,
+            initial_time_trust: None,
+            initial_time_measurement: None,
             record: None,
             events: BTreeMap::new(),
         };
@@ -369,6 +561,66 @@ impl LocalAuthorityProvider {
     pub fn registration_ready(&self) -> bool {
         false
     }
+    /// Explicit test commissioning; never derive this role from a time response.
+    pub fn bind_initial_time_test_role(&mut self, trust: SuppliedInitialTimeTrust) -> Result<()> {
+        check(
+            !self.clock_failed
+                && self.initial_time_trust.is_none()
+                && self.record.is_none()
+                && self.events.is_empty(),
+        )?;
+        self.initial_time_trust = Some(trust);
+        Ok(())
+    }
+    pub fn install_initial_time(
+        &mut self,
+        mut measurement: VerifiedInitialTime,
+        now_us: u64,
+    ) -> Result<TimeWindow> {
+        // Replacing a sample cannot conceal a confidence gap since the last read.
+        if self.initial_time_measurement.is_some() {
+            self.observe_initial_time(now_us)?;
+        }
+        let result = self
+            .initial_time_trust
+            .as_ref()
+            .ok_or("initial-time role unassigned")
+            .and_then(|trust| measurement.interval_for(trust, now_us));
+        let window = result.inspect_err(|_| {
+            self.clock_failed = true;
+        })?;
+        self.observe_bound_window(window, now_us)?;
+        self.initial_time_measurement = Some(measurement);
+        Ok(window)
+    }
+    pub fn observe_initial_time(&mut self, now_us: u64) -> Result<TimeWindow> {
+        let result = self
+            .initial_time_measurement
+            .as_mut()
+            .ok_or("initial-time measurement absent")
+            .and_then(|measurement| measurement.interval(now_us));
+        let window = result.inspect_err(|_| {
+            self.clock_failed = true;
+        })?;
+        self.observe_bound_window(window, now_us)?;
+        Ok(window)
+    }
+    fn observe_bound_window(&mut self, window: TimeWindow, now_us: u64) -> Result<()> {
+        if self.last_monotonic_us.is_some_and(|last| now_us < last) {
+            self.clock_failed = true;
+            return Err("rolled-back monotonic clock");
+        }
+        self.observe(window)?;
+        self.last_monotonic_us = Some(now_us);
+        Ok(())
+    }
+    fn require_supplied_clock_mode(&mut self) -> Result<()> {
+        if self.initial_time_trust.is_some() {
+            self.clock_failed = true;
+            return Err("signed initial-time entrypoint required");
+        }
+        Ok(())
+    }
     /// Development-only supplied observation, not authenticated clock confidence.
     pub fn observe_interval(
         &mut self,
@@ -376,6 +628,7 @@ impl LocalAuthorityProvider {
         now_us: u64,
         max_drift_ppb: u64,
     ) -> Result<TimeWindow> {
+        self.require_supplied_clock_mode()?;
         // A rollback within one UTC second is invisible to the rounded floor.
         if self.last_monotonic_us.is_some_and(|last| now_us < last) {
             self.clock_failed = true;
@@ -418,12 +671,52 @@ impl LocalAuthorityProvider {
         owner: &Owner,
         t: TimeWindow,
     ) -> Result<VerifiedOwnerEvent> {
+        self.require_supplied_clock_mode()?;
+        check(self.selection.profile == PROFILE)?;
+        self.verify_normal_event_inner(raw, owner, t)
+    }
+    pub fn verify_normal_event_with_initial_time(
+        &mut self,
+        raw: &[u8],
+        owner: &Owner,
+        now_us: u64,
+    ) -> Result<VerifiedOwnerEvent> {
+        let t = self.observe_initial_time(now_us)?;
+        check(self.selection.profile == PROFILE)?;
+        self.verify_normal_event_inner(raw, owner, t)
+    }
+    pub fn verify_r2_event(
+        &mut self,
+        raw: &[u8],
+        owner: &Owner,
+        time: TimeWindow,
+    ) -> Result<VerifiedOwnerEvent> {
+        check(self.selection.profile != PROFILE)?;
+        self.require_supplied_clock_mode()?;
+        self.verify_normal_event_inner(raw, owner, time)
+    }
+    pub fn verify_r2_event_with_initial_time(
+        &mut self,
+        raw: &[u8],
+        owner: &Owner,
+        now_us: u64,
+    ) -> Result<VerifiedOwnerEvent> {
+        check(self.selection.profile != PROFILE)?;
+        let time = self.observe_initial_time(now_us)?;
+        self.verify_normal_event_inner(raw, owner, time)
+    }
+    fn verify_normal_event_inner(
+        &mut self,
+        raw: &[u8],
+        owner: &Owner,
+        t: TimeWindow,
+    ) -> Result<VerifiedOwnerEvent> {
         self.observe(t)?;
         self.fresh(t)?;
         check(raw.len() <= 65536 && owner.binding == self.binding)?;
         let package = codec::decode_value(raw)?;
         exact(&package, &[1, 2, 3, 4, 5, 6, 7, 8, 9])?;
-        check(n(&package, 1)? == 1 && f(&package, 2)? == &text(PROFILE))?;
+        check(n(&package, 1)? == 1 && f(&package, 2)? == &text(self.selection.profile))?;
         let record = b(f(&package, 3)?)?.to_vec();
         let r = codec::decode_value(&record)?;
         let keys = if map(&r)?.contains_key(&8) {
@@ -445,7 +738,7 @@ impl LocalAuthorityProvider {
         check(
             n(&r, 1)? == 13
                 && n(&r, 2)? == 2
-                && n(&r, 37)? == 2
+                && n(&r, 37)? == self.selection.mode
                 && matches!(effect, 1 | 4)
                 && f(&r, 3)? == &jv(&self.trust, "issuer")?
                 && f(&r, 32)? == &jv(&self.trust, "target")?
@@ -455,12 +748,15 @@ impl LocalAuthorityProvider {
                 && n(&r, 6)? <= t.earliest
                 && t.latest <= n(&r, 7)?,
         )?;
+        if self.selection.mode == 3 {
+            check(effect == 1 && f(&r, 35)? == &V::Bool(false) && n(&r, 7)? - n(&r, 6)? <= 300)?;
+        }
         let digest = hash(&record);
         let env = codec::decode_value(b(f(&package, 4)?)?)?;
         exact(&env, &[1, 2, 3, 4, 5, 6, 7, 8, 9])?;
         check(
             n(&env, 1)? == 1
-                && f(&env, 2)? == &text(PROFILE)
+                && f(&env, 2)? == &text(self.selection.profile)
                 && n(&env, 3)? == 13
                 && b(f(&env, 4)?)? == digest
                 && f(&env, 5)? == &self.policy
@@ -494,17 +790,20 @@ impl LocalAuthorityProvider {
         let groups = a(f(&env, 9)?)?;
         check(groups.len() == 1)?;
         exact(&groups[0], &[1, 2])?;
-        check(f(&groups[0], 1)? == &text(GROUP))?;
+        check(f(&groups[0], 1)? == &text(self.selection.group))?;
         let entries = a(f(&groups[0], 2)?)?;
-        check((3..=5).contains(&entries.len()))?;
+        check(
+            (self.selection.quorum as usize..=self.selection.eligible as usize)
+                .contains(&entries.len()),
+        )?;
         let context = obj(vec![
             (1, text("NBSR-FEDERATION-THRESHOLD-SIGNATURE-v1")),
             (2, V::Uint(1)),
-            (3, text(PROFILE)),
+            (3, text(self.selection.profile)),
             (4, V::Uint(13)),
             (5, V::Bytes(digest.clone())),
             (6, f(&self.policy, 2)?.clone()),
-            (7, text(GROUP)),
+            (7, text(self.selection.group)),
             (8, f(&env, 6)?.clone()),
             (9, f(&env, 7)?.clone()),
             (10, auth.clone()),
@@ -531,7 +830,7 @@ impl LocalAuthorityProvider {
                 })
                 .ok_or("unknown signer")?;
             check(
-                n(entry, 1)? == 4
+                n(entry, 1)? == self.selection.class
                     && n(entry, 3)? == 12
                     && b(f(entry, 5)?)? == jb(signer, "organization")?
                     && f(entry, 6)? == f(&env, 4)?
@@ -627,6 +926,7 @@ impl LocalAuthorityProvider {
             }
         }
         Ok(VerifiedOwnerEvent {
+            evidence: raw.to_vec(),
             provider: self.identity.clone(),
             revision: self.revision,
             owner: owner.clone(),
@@ -716,6 +1016,24 @@ impl LocalAuthorityProvider {
         check(b(f(c, 35)?)? == root)
     }
     pub fn apply_verified_event(
+        &mut self,
+        gateway: &mut Gateway,
+        event: VerifiedOwnerEvent,
+        t: TimeWindow,
+    ) -> Result<Applied> {
+        self.require_supplied_clock_mode()?;
+        self.apply_verified_event_inner(gateway, event, t)
+    }
+    pub fn apply_verified_event_with_initial_time(
+        &mut self,
+        gateway: &mut Gateway,
+        event: VerifiedOwnerEvent,
+        now_us: u64,
+    ) -> Result<Applied> {
+        let t = self.observe_initial_time(now_us)?;
+        self.apply_verified_event_inner(gateway, event, t)
+    }
+    fn apply_verified_event_inner(
         &mut self,
         gateway: &mut Gateway,
         event: VerifiedOwnerEvent,

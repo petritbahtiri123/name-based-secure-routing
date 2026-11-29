@@ -371,3 +371,35 @@ Authority remains synthetic; no production protocol or READY claim is added.
 The `go` CI profile runs the eight stdlib supervisor unit checks via unittest
 discovery, plus the existing tagged Go package tests/vet. Rust CI compiles the
 ignored Docker target but does not execute it; live Docker trials remain explicit.
+
+### Native Stage 3 composed control (explicit development fixture)
+
+The existing Go coordinator and Rust sealed native provider share a real QUIC/TLS
+connection for registration and renewal. The named cases are `allow`,
+`proof-clock-loss`, `renew-clock-loss`, `bad_exporter`, `r2-controller`,
+`r2-normal`, and `r2-emergency`. Authority sources, time, bootstrap and anchor
+custody are explicitly supplied fixtures; this is not a production authority or
+private-origin relay. Local trace/owner observations are joined by the test.
+
+From the repository root, with provisioned caches and the existing supervisor:
+
+```powershell
+python -B -m unittest discover -s interop/nbsr-go-peer/connector -p test_vm_pair.py
+python -B interop/nbsr-go-peer/connector/vm_pair.py --repo . --artifacts <verified-artifacts> --composed-case allow
+```
+
+The second command checks the complete source/binary/test manifest locally. Only
+after explicit VM authorization append `--run-vm --evidence <new-directory>`.
+Use `--stage3-tests` instead for the separate unfiltered native conformance
+profile on each VM. Do not report its component tests as inter-host exchanges.
+Prepare manifests with `--record-artifacts` only after supervised builds and
+exact binary test-inventory extraction; record dirty/untracked source hashes.
+
+The live target is `connector_stage3_live` with feature
+`connector-storage-fixture`; its opt-in test is
+`native_go_rust_commissioned_control`. The Go worker is built with
+`connector_development` and selects `TestStage3ComposedProcess`. The VM profile
+pins the existing test-pair addresses, checks both worker exits and socket/owner
+receipts, and confirms the exact retained cleanup ticket. Keep the 95-second work
+and 120-second total limits; retain failed trials and independently verify task
+staging absence and no owned process afterward. No benchmark resources are used.

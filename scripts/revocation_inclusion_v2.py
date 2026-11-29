@@ -66,6 +66,36 @@ def parse_record(raw):
 
 
 def verify_package(raw, context, state):
+    return _verify_package(raw, context, state, profile_id=PROFILE,
+                           record_parser=parse_record, governance=_normal_governance, state_type=FixtureState)
+
+
+def _normal_governance(wire, record, context):
+    digest = hashlib.sha256(encode_deterministic(record)).digest()
+    value = decode_deterministic(wire)
+    if value[5][3] != normal.NAME or len(value[5][5]) != 1 or len(value[9]) != 1:
+        raise ValueError("single approved normal group")
+    if value[4] != digest or value[6] != render.digest(record[33]) or value[7] != {1: record[4], 2: record[5], 3: record.get(8)}:
+        raise ValueError("record binding")
+    now = context["validation"]["now"]
+    if type(now) is not int or not record[6] <= now <= record[7]:
+        raise ValueError("record freshness")
+    decision, reason, _ = oracle.verify_literal(wire, context["validation"], load_profile(), expected_profile_id=PROFILE)
+    if decision != "ACCEPT":
+        return decision, reason
+    controls = context["control_domains"]
+    if (
+        set(controls) != {v.hex() for v in value[5][5][0][6]}
+        or any(type(v) is not str or not v for v in controls.values())
+        or len(set(controls.values())) != 5
+    ):
+        raise ValueError("independent eligible roster")
+    if not context["obligations"] or any(v != "satisfied-fixture" for v in context["obligations"].values()):
+        return "PENDING", "ERR_EVIDENCE_MISSING"
+    return "ACCEPT", "NONE"
+
+
+def _verify_package(raw, context, state, *, profile_id, record_parser, governance, state_type):
     """Every rejection returns the exact input state; commit is the final step."""
 
     def result(decision, reason, enforcement=None, changed=False):
@@ -78,41 +108,28 @@ def verify_package(raw, context, state):
         }
 
     try:
-        if type(raw) is not bytes or len(raw) > 65536 or type(state) is not FixtureState:
+        if type(raw) is not bytes or len(raw) > 65536 or type(state) is not state_type:
             raise ValueError("package bound/state")
-        if context["profile"] != PROFILE:
+        if context["profile"] != profile_id:
             raise ValueError("explicit profile required")
         package = decode_deterministic(raw)
         if type(package) is not dict or set(package) != set(range(1, 10)) or any(type(k) is not int for k in package):
             raise ValueError("closed package")
-        if type(package[1]) is not int or package[1] != 1 or package[2] != PROFILE:
+        if type(package[1]) is not int or package[1] != 1 or package[2] != profile_id:
             raise ValueError("package version/profile")
         if any(type(package[k]) is not bytes for k in (3, 4, 5, 6, 7, 9)):
             raise ValueError("artifact bytes")
         if type(package[8]) is not list or not 2 <= len(package[8]) <= 5 or any(type(x) is not bytes for x in package[8]):
             raise ValueError("witness bounds")
-        record = parse_record(package[3])
+        record = record_parser(package[3])
         digest = hashlib.sha256(package[3]).digest()
-        value = decode_deterministic(package[4])
-        if value[5][3] != normal.NAME or len(value[5][5]) != 1 or len(value[9]) != 1:
-            raise ValueError("single approved normal group")
-        if value[4] != digest or value[6] != render.digest(record[33]) or value[7] != {1: record[4], 2: record[5], 3: record.get(8)}:
-            raise ValueError("record binding")
         now = context["validation"]["now"]
         if type(now) is not int or not record[6] <= now <= record[7]:
             raise ValueError("record freshness")
-        decision, reason, _ = oracle.verify_literal(package[4], context["validation"], load_profile(), expected_profile_id=PROFILE)
+        decision, reason = governance(package[4], record, context)
         if decision != "ACCEPT":
             return result(decision, reason), state
-        controls = context["control_domains"]
-        if (
-            set(controls) != {v.hex() for v in value[5][5][0][6]}
-            or any(type(v) is not str or not v for v in controls.values())
-            or len(set(controls.values())) != 5
-        ):
-            raise ValueError("independent eligible roster")
-        if not context["obligations"] or any(v != "satisfied-fixture" for v in context["obligations"].values()):
-            return result("PENDING", "ERR_EVIDENCE_MISSING"), state
+        value = decode_deterministic(package[4])
 
         def signed(message, kind):
             if len(message) > 65536:
@@ -171,7 +188,7 @@ def verify_package(raw, context, state):
         if any(previous == event and bound != digest for previous, bound in state.requests):
             raise ValueError("event replay")
         if state.record is not None:
-            previous = parse_record(state.record)
+            previous = record_parser(state.record)
             previous_digest = hashlib.sha256(state.record).digest()
             if digest == previous_digest:
                 if state.floor != checkpoint.digest:
@@ -188,7 +205,7 @@ def verify_package(raw, context, state):
                 raise ValueError("record lineage")
         elif (record[4], record[5]) != (1, 1):
             raise ValueError("missing record floor")
-        next_state = FixtureState(checkpoint.digest, package[3], state.retained_revocations | {digest}, state.requests + ((event, digest),))
+        next_state = state_type(checkpoint.digest, package[3], state.retained_revocations | {digest}, state.requests + ((event, digest),))
         return result("ACCEPT", "NONE", record[36], True), next_state
     except (FederationValidationError, ValueError, TypeError, KeyError, IndexError):
         return result("REJECT", "ERR_AUTHORITY"), state
@@ -205,10 +222,16 @@ def make_fixture(
     previous_package=None,
     event_id=None,
     anchor_timestamp=None,
+    fixture_scope=None,
+    fixture_target=None,
 ):
     """Existing public deterministic material only; generates no new keys."""
     case = normal.signed_case(count=count, enforcement=enforcement, terminal=terminal)
     record = decode_deterministic(bytes.fromhex(case["record_hex"]))
+    if fixture_scope is not None:
+        record[33] = fixture_scope
+    if fixture_target is not None:
+        record[32] = fixture_target
     now = case["validation_context"]["now"]
     log = b"L" * 32
     key = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))

@@ -26,7 +26,7 @@ use tokio::time::timeout;
 const LIMIT: Duration = Duration::from_secs(5);
 #[path = "connector_docker.rs"]
 pub mod docker;
-struct ChildGuard(Child);
+pub(crate) struct ChildGuard(pub(crate) Child);
 impl Drop for ChildGuard {
     fn drop(&mut self) {
         if self.0.try_wait().ok().flatten().is_none() {
@@ -35,16 +35,16 @@ impl Drop for ChildGuard {
         }
     }
 }
-struct Pki {
-    ca: CertificateDer<'static>,
-    cert: CertificateDer<'static>,
-    key: Vec<u8>,
-    client: CertificateDer<'static>,
-    client_key: Vec<u8>,
-    other: CertificateDer<'static>,
-    other_key: Vec<u8>,
-    server_public: Vec<u8>,
-    client_public: Vec<u8>,
+pub(crate) struct Pki {
+    pub(crate) ca: CertificateDer<'static>,
+    pub(crate) cert: CertificateDer<'static>,
+    pub(crate) key: Vec<u8>,
+    pub(crate) client: CertificateDer<'static>,
+    pub(crate) client_key: Vec<u8>,
+    pub(crate) other: CertificateDer<'static>,
+    pub(crate) other_key: Vec<u8>,
+    pub(crate) server_public: Vec<u8>,
+    pub(crate) client_public: Vec<u8>,
 }
 fn params(name: &str) -> CertificateParams {
     let mut p = CertificateParams::new(vec![name.into()]).unwrap();
@@ -55,6 +55,9 @@ fn params(name: &str) -> CertificateParams {
     p
 }
 fn pki() -> Pki {
+    pki_with_client_key(None)
+}
+pub(crate) fn pki_with_client_key(client_seed: Option<[u8; 32]>) -> Pki {
     let mut cp = params("isolated-connector-test-ca");
     cp.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     cp.key_usages = vec![
@@ -78,8 +81,27 @@ fn pki() -> Pki {
         "connector-gateway.test",
         ExtendedKeyUsagePurpose::ServerAuth,
     );
-    let (client, client_key, client_public) =
-        leaf("connector-origin.test", ExtendedKeyUsagePurpose::ClientAuth);
+    let (client, client_key, client_public) = if let Some(seed) = client_seed {
+        // Public deterministic test seed matches the existing signed KAR fixture.
+        let mut der = vec![
+            0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22,
+            0x04, 0x20,
+        ];
+        der.extend(seed);
+        let key =
+            KeyPair::from_pkcs8_der_and_sign_algo(&PrivatePkcs8KeyDer::from(der), &PKCS_ED25519)
+                .unwrap();
+        let mut cp = params("connector-origin.test");
+        cp.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
+        let cert = cp.signed_by(&key, &ca).unwrap();
+        (
+            cert.der().clone(),
+            key.serialize_der(),
+            key.public_key_raw().to_vec(),
+        )
+    } else {
+        leaf("connector-origin.test", ExtendedKeyUsagePurpose::ClientAuth)
+    };
     let (other, other_key, _) = leaf("connector-origin.test", ExtendedKeyUsagePurpose::ClientAuth);
     Pki {
         ca: ca.der().clone(),
@@ -96,7 +118,7 @@ fn pki() -> Pki {
 fn endpoint(p: &Pki) -> Endpoint {
     endpoint_at(p, "127.0.0.1:0".parse().unwrap())
 }
-fn endpoint_at(p: &Pki, address: std::net::SocketAddr) -> Endpoint {
+pub(crate) fn endpoint_at(p: &Pki, address: std::net::SocketAddr) -> Endpoint {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut roots = RootCertStore::empty();
     roots.add(p.ca.clone()).unwrap();
@@ -132,7 +154,7 @@ fn endpoint_at(p: &Pki, address: std::net::SocketAddr) -> Endpoint {
     )
     .unwrap()
 }
-struct LiveTransport(quinn::Connection);
+pub(crate) struct LiveTransport(pub(crate) quinn::Connection);
 impl Transport for LiveTransport {
     fn protocol(&self) -> &str {
         codec::ALPN
@@ -193,7 +215,7 @@ impl Authority for SyntheticAuthority {
         self.revision
     }
 }
-async fn read_frame(r: &mut quinn::RecvStream) -> Result<Vec<u8>, &'static str> {
+pub(crate) async fn read_frame(r: &mut quinn::RecvStream) -> Result<Vec<u8>, &'static str> {
     let mut first = [0];
     r.read_exact(&mut first).await.map_err(|_| "read prefix")?;
     let width = 1usize << (first[0] >> 6);
@@ -216,7 +238,7 @@ async fn read_frame(r: &mut quinn::RecvStream) -> Result<Vec<u8>, &'static str> 
     r.read_exact(&mut raw).await.map_err(|_| "read body")?;
     Ok(raw)
 }
-async fn send_frame(s: &mut quinn::SendStream, raw: &[u8]) {
+pub(crate) async fn send_frame(s: &mut quinn::SendStream, raw: &[u8]) {
     let mut out = vec![
         0;
         if raw.len() < 64 {
