@@ -40,6 +40,7 @@ pub struct VerifiedInitialTime {
 }
 
 impl VerifiedInitialTime {
+    #[allow(dead_code)] // Used by the composed authority target, not the standalone clock target.
     pub fn interval_for(
         &mut self,
         expected: &SuppliedInitialTimeTrust,

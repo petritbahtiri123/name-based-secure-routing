@@ -277,6 +277,7 @@ impl LocalAuthorityProvider {
             None,
         )
     }
+    #[allow(dead_code)] // Used by the separate Stage 3 storage/live targets.
     pub fn from_registered_r2_supplied_test_trust(
         raw: &[u8],
         expected: [u8; 32],

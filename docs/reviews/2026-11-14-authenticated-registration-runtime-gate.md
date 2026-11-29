@@ -4994,3 +4994,20 @@ neighbors passed **83/83**, with scoped Ruff and diff checks passing. Logs are
 `ci-wiring-red.log`, `ci-wiring-green.log` and `ci-wiring-package.log` under the same
 `ci-fix` evidence root. This follow-up changes no compiled Rust/Go source, dependency
 bytes or VM artifact, so the preceding final VM evidence remains applicable.
+
+The subsequent run at `cbb0d97a` found the same missing-file setup in the separate
+ISP-adapter inventory fixture. Its fixture now copies the two registered Stage 3
+files; no assertion or adapter policy changes. The unchanged tests reproduced
+**9 FAIL / 3 PASS** before this one-line setup fix and **12 PASS** afterward.
+All inventory consumers and CI neighbors then passed **95/95** locally; retained
+logs are `inventory-fixture-red.log`, `inventory-fixture-green.log` and
+`ci-wiring-all-consumers.log`. Compiled inputs and VM results remain unchanged.
+
+That run also reached Clippy and identified two additional cross-target-only
+methods, `from_registered_r2_supplied_test_trust` and `VerifiedInitialTime::interval_for`.
+Their bodies and callers are unchanged; function-scoped dead-code annotations now
+identify the storage/live and composed-authority consumers, matching the earlier
+annotations. Host format checks pass. This lint-only
+source delta is covered by the next hosted build/tests; the retained VM binaries
+and their exact historical source hashes are not relabelled as a rebuild of this
+revision. No runtime branch, verifier rule, manifest or dependency byte changed.
