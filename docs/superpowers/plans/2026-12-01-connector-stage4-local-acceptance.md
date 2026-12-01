@@ -1054,8 +1054,12 @@ One focused review removed redundant standalone candidate admission from the liv
 path and added explicit stream-release assertions. No contract or historical
 registry was weakened. The draft successor is
 `docs/reviews/2026-12-01-connector-p2d-authority-successor.json`. It records the exact
-new adapter bytes, inherited parent and missing immutable source commit; it is not
-active authority. The historical current-source pin intentionally does not cover
+new adapter bytes and inherited parent, now bound to immutable source commit
+`469ee1153abeb4f8b55a288ce2c4d6a223cfd48d`; it is not active authority.
+The candidate blob at that commit matches the retained 97,214-byte length and
+SHA-256, and the parent overlay matches its retained hash and base-commit bytes.
+Status is `PROPOSED_REQUIRES_FINAL_REVIEW`; `runtime_authority` remains `false`.
+This source binding does not approve or install a new authority selector. The historical current-source pin intentionally does not cover
 these new bytes. Activation needs its reviewed source commit/versioned authority
 and selector change. No commit/push, VM, Lab 8765 or benchmark execution occurred.
 Stage 4 closure and production readiness remain unclaimed.

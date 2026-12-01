@@ -1,10 +1,10 @@
 {
   "format_version": 1,
   "authority_id": "NBSR-CONNECTOR-P2D-GUARD-LOCAL-REVIEW-2026-12-01",
-  "status": "PROPOSED_REQUIRES_SOURCE_COMMIT_AND_FINAL_REVIEW",
+  "status": "PROPOSED_REQUIRES_FINAL_REVIEW",
   "design_approval": "User approved final P2D guard and successor preparation; local implementation only",
   "runtime_authority": false,
-  "source_commit": null,
+  "source_commit": "469ee1153abeb4f8b55a288ce2c4d6a223cfd48d",
   "base_commit": "ae778a2608bbbd50a38723e608908880b16f432c",
   "parent_overlay": {
     "path": "docs/protocol/registries/core-v0.2-receive-ack-drop-overlay.json",
