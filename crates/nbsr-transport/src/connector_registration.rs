@@ -111,6 +111,7 @@ pub enum Invalidation {
     Terminate,
 }
 impl Gateway {
+    #[allow(dead_code)] // Used by the isolated native provider, not every standalone test target.
     pub(crate) fn has_instance(&self, instance: &std::sync::Arc<()>) -> bool {
         std::sync::Arc::ptr_eq(&self.instance, instance)
     }

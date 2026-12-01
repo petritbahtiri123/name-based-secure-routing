@@ -41,6 +41,7 @@ pub struct VerifiedInitialTime {
 
 impl VerifiedInitialTime {
     /// Preserve subsecond confidence when replacing a signed measurement.
+    #[allow(dead_code)] // Used by the isolated native provider, not every standalone test target.
     pub(crate) fn lower_bound_us(
         &mut self,
         expected: &SuppliedInitialTimeTrust,

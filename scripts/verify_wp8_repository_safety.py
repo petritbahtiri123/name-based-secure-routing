@@ -21,10 +21,10 @@ ORIGINAL_DEPENDENCY_FILES = {
 TASK10B_DEPENDENCY_FILES = {"interop/nbsr-go-peer/go.mod", "interop/nbsr-go-peer/go.sum"}
 TRANCHE2B_DEPENDENCY_FILES = {"client/nbsr-go-client/go.mod", "client/nbsr-go-client/go.sum"}
 DEMO_DEPENDENCY_FILES = {"client/nbsr-go-client/demo/go.mod", "client/nbsr-go-client/demo/go.sum"}
-# Reviewed isolated test package; preserve the original transport build authority.
+# Reviewed isolated test package at 469ee115; preserve original transport authority.
 STAGE3_DEPENDENCY_HASHES = {
-    "crates/nbsr-connector-stage3/Cargo.toml": "1963dac1233e4f279412faba757b3e44054f6b9abd7ea0e7be47b138e52ee4da",
-    "crates/nbsr-connector-stage3/Cargo.lock": "fdb41913ec28a5d61f410c21eafad4d0df16a815a3c86531e857ebf5da303450",
+    "crates/nbsr-connector-stage3/Cargo.toml": "ac54eefdb9ba32ca4e6cc7eacd179da16520e2ab90bdde21de762f0b4cd256af",
+    "crates/nbsr-connector-stage3/Cargo.lock": "d9481972525de37830ae0de9485d45f4a19c9fb9d42f7bdd0fb37f1b52b38780",
 }
 DEMO_LAB_MANIFEST = "tools/demo-lab/fixturegen/go.mod"
 ISP_ADAPTER_MANIFEST = "deploy/isp-federation-poc/adapter/go.mod"
