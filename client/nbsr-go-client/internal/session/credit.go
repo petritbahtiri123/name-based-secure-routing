@@ -91,6 +91,9 @@ func (manager *Manager) ReserveStreamCredit(generation corestate.TSGeneration, h
 	if entry == nil || entry.snapshot.State != TransportCurrent || entry.snapshot.AuthorityGeneration != authorityGeneration || entry.channels[handle] != channel {
 		return CreditReservation{}, ErrCreditClosed
 	}
+	if err := channel.admitRegistration(manager.clock.NowUnix()); err != nil {
+		return CreditReservation{}, err
+	}
 	available := ^channel.credits.current.used
 	if available == 0 {
 		return CreditReservation{}, ErrCreditExhausted
@@ -121,6 +124,9 @@ func (manager *Manager) ReserveSpecificStreamCredit(reservation CreditReservatio
 	if channel == nil || !creditBindingMatches(entry, channel, reservation) {
 		return CreditReservation{}, ErrCreditBinding
 	}
+	if err := channel.admitRegistration(manager.clock.NowUnix()); err != nil {
+		return CreditReservation{}, err
+	}
 	epoch := channel.credits.epoch(reservation.Epoch)
 	if epoch == nil {
 		return CreditReservation{}, ErrCreditStaleEpoch
@@ -139,6 +145,9 @@ func (manager *Manager) BeginCreditRefill(generation corestate.TSGeneration, han
 	defer manager.mu.Unlock()
 	window, err := manager.creditWindowLocked(generation, handle)
 	if err != nil {
+		return 0, err
+	}
+	if err := manager.sessions[generation].channels[handle].admitRegistration(manager.clock.NowUnix()); err != nil {
 		return 0, err
 	}
 	if window.draining != nil {
@@ -162,6 +171,9 @@ func (manager *Manager) CompleteCreditRefill(generation corestate.TSGeneration, 
 	defer manager.mu.Unlock()
 	window, err := manager.creditWindowLocked(generation, handle)
 	if err != nil {
+		return err
+	}
+	if err := manager.sessions[generation].channels[handle].admitRegistration(manager.clock.NowUnix()); err != nil {
 		return err
 	}
 	if window.draining != nil {

@@ -66,6 +66,7 @@ type transportEntry struct {
 	accountedBytes uint64
 }
 type channelEntry struct {
+	registration   registrationAdmission
 	snapshot       ServiceChannelSnapshot
 	wire           WireChannel
 	credits        creditWindow
@@ -88,6 +89,7 @@ type channelKey struct {
 }
 
 type Manager struct {
+	registrationOwner          registrationAdmission // one retained local fixture generation, never a production authority
 	mu                         sync.Mutex
 	limits                     Limits
 	clock                      Clock
@@ -253,14 +255,20 @@ func (manager *Manager) MarkDraining(generation corestate.TSGeneration) error {
 
 func (manager *Manager) CloseTransportSession(generation corestate.TSGeneration) error {
 	manager.mu.Lock()
-	if timer := manager.drainTimers[generation]; timer != nil {
-		timer.Stop()
-		delete(manager.drainTimers, generation)
-	}
 	entry := manager.sessions[generation]
 	if entry == nil {
 		manager.mu.Unlock()
 		return nil
+	}
+	for _, channel := range entry.channels {
+		if channel.registration != nil {
+			manager.mu.Unlock()
+			return ErrStreamClosed
+		}
+	}
+	if timer := manager.drainTimers[generation]; timer != nil {
+		timer.Stop()
+		delete(manager.drainTimers, generation)
 	}
 	if pending := manager.pendingRotations[entry.snapshot.ReuseKey]; pending != nil {
 		pending.cancel()
@@ -492,6 +500,11 @@ func (manager *Manager) CloseServiceChannel(generation corestate.TSGeneration, h
 	if channel == nil {
 		manager.mu.Unlock()
 		return nil
+	}
+	if channel.registration != nil {
+		gate := channel.registration
+		manager.mu.Unlock()
+		return gate.closeChannel()
 	}
 	delete(entry.channels, handle)
 	delete(entry.byWire, channel.snapshot.ChannelID)

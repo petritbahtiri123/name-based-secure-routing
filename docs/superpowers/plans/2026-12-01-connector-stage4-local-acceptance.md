@@ -1063,3 +1063,112 @@ This source binding does not approve or install a new authority selector. The hi
 these new bytes. Activation needs its reviewed source commit/versioned authority
 and selector change. No commit/push, VM, Lab 8765 or benchmark execution occurred.
 Stage 4 closure and production readiness remain unclaimed.
+
+
+### Local Go/Rust registration composed with guarded HELLO/P2D — 2026-12-01
+
+This increment reuses `stage4::run` as `run_composed` and the existing P2D wire
+helper. The new opt-in `native_go_rust_registered_p2d_reconnect` passes the exact
+native provider and gateway populated by two actual Go/Rust registration TLS
+sessions into the HELLO/RouteGrant/PoP/P2D receiver. It does not create a second
+registered fixture and does not authorize application use through a boolean IPC
+receipt. Test commissioning, issuer keys and the injected clock remain named
+fixtures. Application TLS is Rust/Quinn on separate application connections;
+this is not a Go application-wire or private-origin relay claim.
+
+The test receives and rejects ROUTE_OPEN before registration on both control
+sessions. After each verified ACCEPT it delivers one payload. In session 1 the
+application receiver waits before P2D open; the control connection is closed,
+then the logical lease clock advances. The final native guard refuses P2D with
+zero delivered payload and unchanged destination credit. Cleanup has not yet
+invalidated the owner, so that refusal is not supplied by a cleanup-only latch.
+The existing cleanup ticket must reject unconfirmed completion, retain ownership,
+and release only after confirmed Go exit/socket cleanup. Reconnection alone stays
+unregistered; the second verified registration restores delivery. Listener rebind,
+stream release and child exit checks remain mandatory.
+
+CI wiring: the normal Rust profile now selects `connector_gateway_admission` and
+`connector_p2d_transport`; the manual `connector-loopback` profile owns the Go
+worker and runs the exact composed live regression. Its workflow fetches the
+isolated crate's locked dependencies and verifies lock immutability. New hosted
+execution is pending publication; local command selection is not hosted evidence.
+
+The source authority is already active at `519586ade390b29cb6cb0bc23750e5ccd52f8fbf`.
+That supersedes the earlier inactive-source-selector note, not the fixture/runtime
+limitations. This increment changes no transport source authority or historical pin.
+
+Evidence is retained under
+`C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local`:
+`stage4-composition.diff` is relative to the preserved pre-task local files;
+`stage4-composition-manifest.json` binds final sources, binaries and run receipts.
+The earlier dirty Stage 4 helpers are prerequisites and must be preserved when
+reviewing/publicizing this increment. No commit/push or VM action is part of it.
+
+Remaining: active-work revocation/grace, outage and saturation evidence is still
+separate from this new application-wire lifecycle trial. The VM runner still needs
+reviewed support and separate authorization. Stage 4 closure and production
+readiness remain open; do not infer them from this local composition.
+
+
+Final local checks for this increment: exact composed regression **1 PASS**;
+whole composed target with `--include-ignored` **107 PASS, 0 ignored**; original
+reconnect entry point **1 PASS**; selected CI contracts **7 PASS**. All three final
+run receipts have exit 0, no abort and cleanup confirmed. Ruff, targeted Rust
+formatting and workflow contracts pass. Retained CI RED shows the missing composed
+command before wiring. No new dependency download or source-authority update ran.
+Build logs retain pre-existing shared-module dead-code warnings; the unused import
+in the touched P2D helper was removed. No hosted CI success is claimed for this diff.
+
+Replay the final composed trial with the existing verified local image/binaries:
+`python C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/replay-stage4-composition.py`.
+The script validates both binary hashes, chooses a fresh owned container/evidence
+name and invokes the existing bounded supervisor (network disabled). Its paths are
+local evidence paths, not a portable deployment configuration.
+
+
+### Local acceptance and publication gate — 2026-12-01
+
+The composed control harness now applies controller, normal and emergency R2
+records after actual Go/Rust registration while a real P2D receiver is pending.
+Each case verifies the forged record fails first, the original registered owner
+remains unchanged on that failure, the verified event denies new P2D use and no
+denied payload is delivered. The same composed path checks loss of the trusted
+time observation at renewal. Each of four cases first delivers one authorized
+payload, then rejects P2D and completes exact native/worker/socket cleanup.
+
+Final local verification: whole native composed target **108 PASS, 0 ignored**;
+existing **15 R2/work states + 8 control cases PASS**; tagged Go session,
+streamclient and proxy tests with `-race` PASS; neighboring `go vet` PASS;
+**63 CI contracts PASS**. Exact commands and cleanup receipts are in
+`stage4-completion-*.json/.log` under the existing evidence root. The source snapshot
+and binary hashes are recorded in `stage4-completion-manifest.json`.
+
+Preserved failures: the first tagged Go run in the sparse worktree could not find
+committed `streamclient/mapped_test.go` helpers; the same test selection passed in
+the complete input copy. The first historical work matrix used `work-r2-final`,
+which did not accept the current observation; rebuilding the worker from the
+current source as `work-completion` made the unchanged matrix pass. Earlier binary
+receipts are not relabelled. The final worker build used cached dependencies,
+GOOS=linux, GOARCH=amd64 and CGO_ENABLED=0, with GOPROXY disabled.
+
+The existing extended workflow now also runs `connector-loopback` on scoped pushes
+to the development branch, retaining manual selection for other extended suites.
+It executes both exact composed regressions, uses a task-owned Go worker and has
+no VM/SSH entrypoint. The ordinary Go profile also tests/vets tagged streamclient.
+Hosted results must be recorded separately after publication.
+
+Local S4-01/02/03/07 lifecycle checks are covered by the composed wire trial and
+retained counter/owner/budget regressions. S4-04/05/06 retain the explicit layered
+coverage: native verified-event/clock P2D admission plus Go work-state, outage,
+credit/queue and failed-close tests. The active-work permission/grace bridge is
+still development fixture policy, not a production runtime constructor or proof
+that a Rust application stream has a native active-work termination binding.
+This boundary is unchanged; do not turn a local conformance PASS into that claim.
+
+Stop before VM work. The current remote runner's seven Stage 3 cases do not include
+the Stage 4 two-session exchange, and the Stage 4 worker still rejects remote mode.
+A reviewed remote-runner adaptation and separately authorized two-host trial are
+required before any VM closure claim. Do not run the local IPC fixture remotely or
+remove its remote rejection as a shortcut. Reuse the existing runner and retain
+source/binary manifests, zero denied deliveries and exact cleanup criteria from
+this plan. No VM readiness, whole Stage 4 closure or production readiness is claimed.

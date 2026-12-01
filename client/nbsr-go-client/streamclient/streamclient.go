@@ -137,11 +137,15 @@ func (c *ownedWireChannel) RefillStreamCredits(ctx context.Context, epoch uint64
 }
 
 func NewOwnedChannel(ctx context.Context, c OwnedChannelConfig) (*OwnedChannel, error) {
+	return newOwnedChannel(ctx, c, fixedClock{c.Now}, c.Now-1, c.ExpiresAt)
+}
+
+func newOwnedChannel(ctx context.Context, c OwnedChannelConfig, clock session.Clock, credentialStart, credentialEnd uint64) (*OwnedChannel, error) {
 	if ctx == nil || c.Open == nil || c.TSGeneration == 0 || c.ChannelGeneration == 0 || c.AuthorityGeneration == 0 || c.Now >= c.ExpiresAt || c.ChannelID == ([16]byte{}) {
 		return nil, session.ErrInvalidSession
 	}
 	deviceKey := identity.KeyRef{ID: filled(1), Purpose: identity.PurposeDeviceACPRequest, Generation: 1, Thumbprint: filled(2)}
-	device := identity.DeviceIdentity{ID: c.DeviceID, SourceOperatorID: c.SourceOperator, CredentialGeneration: 1, CredentialNotBefore: c.Now - 1, CredentialExpiresAt: c.ExpiresAt, SigningKey: deviceKey}
+	device := identity.DeviceIdentity{ID: c.DeviceID, SourceOperatorID: c.SourceOperator, CredentialGeneration: 1, CredentialNotBefore: credentialStart, CredentialExpiresAt: credentialEnd, SigningKey: deviceKey}
 	proof := identity.TSProofKey{TSGeneration: c.TSGeneration, Key: identity.KeyRef{ID: filled(3), Purpose: identity.PurposeTSProof, Generation: c.TSGeneration, Thumbprint: c.ProofThumbprint}}
 	registry, err := identity.NewMemoryRegistry(device, nil, []identity.TSProofKey{proof}, identity.LocalStateIntegrityKey{Key: identity.KeyRef{ID: filled(4), Purpose: identity.PurposeLocalStateIntegrity, Generation: 1, Thumbprint: filled(5)}})
 	if err != nil {
@@ -150,7 +154,7 @@ func NewOwnedChannel(ctx context.Context, c OwnedChannelConfig) (*OwnedChannel, 
 	gate := &fixedGate{generation: authority.AuthorityGeneration(c.AuthorityGeneration), expires: c.ExpiresAt, grant: corestate.RouteGrantDigest(c.RouteGrantDigest), valid: true}
 	wireChannel := &ownedWireChannel{id: corestate.ChannelID(c.ChannelID), generation: c.ChannelGeneration, profile: c.Profile, open: c.Open, refill: c.Refill}
 	limits := session.Limits{MaxReuseKeys: 1, MaxSessions: 2, MaxChannels: 2, MaxPendingSessions: 1, MaxPendingChannels: 1, MaxWaitersPerChannel: 1, MaxStreams: 64, MaxPendingAdmissions: 16, MaxReuseKeyBytes: 512, MaxServiceIdentityBytes: 256, MaxStateBytes: 64 * 1024, MaxRotationWaiters: 1, MaxRecoveryAttempts: 2, DrainTimeout: 30 * time.Second, RecoveryBackoff: 100 * time.Millisecond}
-	manager, err := session.NewManagerWithBarrier(limits, fixedClock{c.Now}, gate, registry, ownedConnector{}, ownedOpener{wireChannel})
+	manager, err := session.NewManagerWithBarrier(limits, clock, gate, registry, ownedConnector{}, ownedOpener{wireChannel})
 	if err != nil {
 		return nil, err
 	}

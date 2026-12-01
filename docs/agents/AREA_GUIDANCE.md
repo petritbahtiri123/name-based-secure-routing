@@ -569,3 +569,21 @@ Run `tests/federation/test_connector_p2d_overlay.py` with the baseline and histo
 overlay neighbors. This is selected-source CI authority only, not commissioning,
 runtime authority, VM evidence or production readiness. Historical validators and
 pins remain unchanged; future adapter changes require another reviewed authority.
+
+
+## Local Stage 4 composed registration and P2D
+
+Reuse `connector_stage3_live::native_go_rust_registered_p2d_reconnect` for the
+local Go/Rust control-to-HELLO/P2D trial. It passes the same native provider and
+gateway into the existing guarded Quinn admission helper; do not substitute a
+second registration fixture or a boolean IPC authorization result. The test is
+local-only, rejects optional work-worker overrides, and requires the existing
+prebuilt Go connector worker. `connector-loopback` CI owns that worker; the normal
+Rust profile runs the non-live admission/transport neighbors. Keep fixture source
+identity, exact binary/source hashes, child exit and socket/owner cleanup receipts.
+This does not enable the two-VM runner, production commissioning or Stage 4 closure.
+
+The bounded Connector push selection in `extended.yml` runs both exact composed
+reconnect and R2/time-loss P2D regressions. Keep scoped paths, read-only workflow
+permissions and the temporary worker lifetime. This is hosted loopback testing;
+it is not authorization to enable the Stage 4 worker's remote mode.

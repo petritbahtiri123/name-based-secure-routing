@@ -404,3 +404,83 @@ pins the existing test-pair addresses, checks both worker exits and socket/owner
 receipts, and confirms the exact retained cleanup ticket. Keep the 95-second work
 and 120-second total limits; retain failed trials and independently verify task
 staging absence and no owned process afterward. No benchmark resources are used.
+
+
+### Stage 4 local expiry/reconnect regression
+
+The opt-in `reconnect-after-expiry` case reuses the native composed control test
+and the same Go worker. It runs two real QUIC/TLS sessions on IPv4 loopback, in
+one Connector process and one Gateway instance. It rejects VM/remote selection.
+The named `short-lease` fixture sets a one-second requested lease before bootstrap
+verification; original signed artifacts and frozen vectors remain unchanged.
+Logical time advances without sleeping for the lease. The separately available
+fixture time source supplies continuously verified samples; loss of clock
+confidence remains terminal, and stale publication still denies registration.
+
+From the repository root in a complete test checkout, using the provisioned
+platform cache and existing 95-second work / 120-second cleanup supervisor:
+
+```powershell
+# Existing Go worker; choose a task-owned output path.
+Push-Location interop/nbsr-go-peer
+$env:GOTOOLCHAIN='local'; $env:GOPROXY='off'; $env:GOSUMDB='off'
+go test -tags connector_development ./connector -run '^TestReconnectAfterRegistrationExpiry$' -count=1
+go test -tags connector_development -c -o $env:NBSR_CONNECTOR_GO_TEST ./connector
+Pop-Location
+# Set CARGO_TARGET_DIR to the existing verified platform cache first.
+$env:NBSR_STAGE3_CASE='reconnect-after-expiry'
+$env:NBSR_STAGE4_OUTPUT='text' # or json for one JSON object per phase
+cargo test --release --locked --offline --manifest-path crates/nbsr-connector-stage3/Cargo.toml --features connector-storage-fixture --jobs 1 --test connector_stage3_live -- --ignored --exact native_go_rust_commissioned_control --nocapture --test-threads=1
+```
+
+Set `NBSR_CONNECTOR_GO_TEST` to the absolute worker path before building/running;
+the binary must match the local platform. `text` prints English PASS phases;
+`json` emits structured phases with profile `connector-stage4-local-fixture-v1`.
+The surrounding test runner and final control receipt remain text. No credential,
+exporter bytes or private destination is emitted. This is control registration,
+not application-service delivery or a production automatic reconnect loop.
+
+The deterministic Go regression is collected by the existing tagged connector
+suite. Native regressions are collected by the existing `rust-connector-storage`
+CI command, including expiry, retained clock failure, stale publication and
+retained R2 denial after cleanup. Live sockets stay opt-in. See the
+[local acceptance record](../../../docs/superpowers/plans/2026-12-01-connector-stage4-local-acceptance.md)
+for final local conformance evidence and the remaining authenticated runtime boundary.
+
+
+To compose the native owner observation with the local Go stream/credit bridge,
+set `NBSR_STAGE4_WORK_TEST` to an additional same-platform worker built with
+`go -C client/nbsr-go-client test -tags connector_development -c -o <absolute-worker> ./internal/session`
+from the repository root. The existing reconnect test waits for both workers and
+work cleanup before retiring the native owner. Application wire/authority remain
+labelled fixtures; the private IPC handoff is not an authenticated wire permit.
+See the local acceptance record above for exact commands and evidence boundaries.
+
+
+The same optional work worker supports local `r2-controller`, `r2-normal` and
+`r2-emergency` cases. Set `NBSR_STAGE4_WORK_STATE` to `idle`, `connecting`,
+`credit-blocked`, `active` or `active-close-failure` before the existing native
+command. Connecting here means application admission pending. The harness rejects
+a tampered signed event, applies the original native verified event, then passes
+its semantic effect through private test IPC. It waits for work cleanup before
+confirming the native cleanup ticket. The worker remains fixture application
+transport, not authenticated application-event delivery; VM mode rejects this
+optional worker. The acceptance record contains the complete 15-case receipt.
+
+
+The composed worker now receives canonical name/Service ID from native verified
+ownership evidence and checks ServiceDigest using the existing Go resolution
+helper. It rejects mismatched name/service/digest/channel/work permission before
+binding ownership. The native identity observation is immutable provenance, not
+current eligibility or an application grant. The same local commands above cover
+this binding; application wire/authority and private fixture IPC remain labelled.
+
+
+For the separate real application-wire reconnect fixture, build the demo module's
+`./internal/client` test worker with `connector_development` and set
+`NBSR_STAGE4_QUIC_WORK_TEST` instead of `NBSR_STAGE4_WORK_TEST`. Select only local
+`reconnect-after-expiry`; remote mode remains forbidden. It reuses wirepeer QUIC,
+the real session ownership/credit code and the original Rust P2D decoder. The
+application authority and Core channel context remain supplied fixtures; full
+RouteGrant/PoP destination admission and private-origin delivery are not established.
+See the Stage 4 acceptance record for commands, negative attempts and cleanup.

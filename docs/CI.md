@@ -13,7 +13,7 @@ without installing a YAML parser.
 | Python | Ubuntu 24.04, Windows 2025 | Explicit runtime, gateway, security, admission, connector model/authority/timer, offline config and CI tests; `pip check` |
 | Python protocol | Ubuntu 24.04 | Protocol, vectors and federation tests except independent wire-peer builds; deterministic vector regeneration; privacy check; correctness lint |
 | Rust | Ubuntu 24.04, Windows 2025 | Format, default library check, benchmark-feature library, handshake/credit/drain/config, frame codec, connector integration targets (live ignored), doc-tests, all-target Clippy |
-| Go | Ubuntu 24.04, Windows 2025 | Test and vet all six modules, plus explicit `connector_development` test/vet in the interop module |
+| Go | Ubuntu 24.04, Windows 2025 | Test and vet all six modules, plus explicit `connector_development` test/vet in the interop module and local registration/work bridge in the client session package |
 | Node and policy | Ubuntu 24.04 | Core/federation independent verifier tests and vectors, exporter and connector registration vectors, OPA policy tests |
 | Manual extended | Ubuntu 24.04 | All nonignored Rust integration tests, existing ignored replay-history soak, or explicitly selected isolated connector loopback |
 
@@ -59,7 +59,7 @@ minutes before cancellation/overheads, not an observed duration or price.
 Actual billing depends on GitHub's repository/account plan and runner rates.
 Cold dependency setup may be slower; caches avoid repeated downloads but do not
 cache compiled results. Rust/Go use two build workers, Rust two test threads.
-Commands have explicit timeouts (90–600 seconds quick, 1200 manual), with
+Commands have explicit timeouts (90â€“600 seconds quick, 1200 manual), with
 process-tree termination on timeout; manual jobs have a 30-minute ceiling.
 No hosted duration or cost has yet been measured for this implementation.
 
@@ -657,3 +657,26 @@ authority target continues its non-storage tests. No benchmark feature is added.
 The Stage 3 test command must not inherit `benchmark-harness`. Its manifest and
 lock are also explicitly registered with normalized hashes in the repository
 dependency inventory; missing, additional or changed manifests still reject.
+
+### Stage 4 local registration / HELLO-P2D composition
+
+The standard Rust profile runs the isolated `connector_gateway_admission` and
+`connector_p2d_transport` targets with `connector-storage-fixture`. Socket tests
+remain explicitly ignored there. The existing manual `connector-loopback` profile
+builds its temporary Go worker and then runs
+`native_go_rust_registered_p2d_reconnect` in `connector_stage3_live`, using that
+same worker. The extended workflow fetches the isolated crate's locked dependencies
+and checks that both Rust lockfiles remain unchanged. No VM runner is selected.
+
+Run `python scripts/ci/check.py connector-loopback --list` to inspect commands;
+execution requires the provisioned caches, socket/test-PKI authorization and the
+existing resource limits. This development test uses Go/Rust registration TLS and
+Rust/Quinn application TLS on separate connections, one retained native provider
+and gateway, and named supplied authority fixtures. It is not production wiring
+or a private-origin relay. Hosted execution of this new selection is not yet proven.
+
+Stage 4 follow-up: `extended.yml` also selects the bounded `connector-loopback`
+profile on scoped Connector pushes to `codex/nbsr-v3-wp0-wp1`. It runs the exact
+reconnect and R2/time-loss P2D tests with the same temporary Go worker. Manual
+extended-suite selection remains available; this does not select soak or VM work
+on push. The ordinary tagged Go work checks include `streamclient` and session.

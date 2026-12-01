@@ -44,8 +44,13 @@ func TestStage3ComposedProcess(t *testing.T) {
 		loopConfig
 		Now uint64
 	}
-	if json.NewDecoder(io.LimitReader(os.Stdin, 128*1024)).Decode(&cfg) != nil {
+	decoder := json.NewDecoder(io.LimitReader(os.Stdin, 128*1024))
+	if decoder.Decode(&cfg) != nil {
 		t.Fatal("private fixture input")
+	}
+	if cfg.Case == "reconnect-after-expiry" {
+		runStage4Reconnect(t, decoder, cfg.loopConfig, cfg.Now)
+		return
 	}
 	allowed := map[string]bool{"allow": true, "proof-clock-loss": true, "renew-clock-loss": true, "bad_exporter": true, "r2-controller": true, "r2-normal": true, "r2-emergency": true}
 	if !allowed[cfg.Case] || cfg.Now != 1750000100 {

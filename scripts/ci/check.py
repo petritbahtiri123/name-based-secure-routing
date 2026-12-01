@@ -161,6 +161,7 @@ def command_groups(profile: str) -> list[Command]:
                                                    "--test", "connector_genesis")),
                 Command("rust-connector-initial-time", cargo + ("--test", "connector_initial_time")),
                 Command("rust-connector-storage", stage3_cargo + ("--features", "connector-storage-fixture", "--test", "connector_storage", "--test", "connector_authority")),
+                Command("rust-connector-admission", stage3_cargo + ("--features", "connector-storage-fixture", "--test", "connector_gateway_admission", "--test", "connector_p2d_transport")),
                 Command("rust-dispatch-boundary", cargo + ("--bin", "wp8_interop_server", "connector_refusal_tests::connector_unavailable_refuses_actual_dispatch_before_supervisor", "--", "--exact", "--test-threads=1")),
                 Command("rust-direct-boundary", cargo + ("--bin", "wp8_interop_server", "connector_refusal_tests::direct_demo_keeps_request_validation_before_supervisor", "--", "--exact", "--test-threads=1")),
                 Command("rust-wrapper-refusal", cargo + ("--test", "demo_backend", "connector_mode_refuses_through_private_route_wrapper_before_supervisor", "--", "--exact", "--test-threads=1")),
@@ -176,7 +177,15 @@ def command_groups(profile: str) -> list[Command]:
                                                     "-c", "-o", os.environ.get("NBSR_CONNECTOR_GO_TEST", "<task-owned-worker>"),
                                                     "./connector"), "interop/nbsr-go-peer"),
                 Command("connector-loopback", cargo + ("--test", "connector_loopback", "isolated_go_rust_control_registration",
-                                                       "--", "--ignored", "--exact", "--nocapture"))]
+                                                       "--", "--ignored", "--exact", "--nocapture")),
+                Command("connector-registered-p2d", ("cargo", "test", "--locked", "--offline", "--manifest-path",
+                        "crates/nbsr-connector-stage3/Cargo.toml", "--features", "connector-storage-fixture", "--jobs", "2",
+                        "--test", "connector_stage3_live", "native_go_rust_registered_p2d_reconnect",
+                        "--", "--ignored", "--exact", "--nocapture")),
+                Command("connector-registered-p2d-negatives", ("cargo", "test", "--locked", "--offline", "--manifest-path",
+                        "crates/nbsr-connector-stage3/Cargo.toml", "--features", "connector-storage-fixture", "--jobs", "2",
+                        "--test", "connector_stage3_live", "native_go_rust_registered_p2d_negatives",
+                        "--", "--ignored", "--exact", "--nocapture"))]
     if profile == "soak":
         return [Command("rust-soak", cargo + ("--lib", "channel_streams::tests::adversarial_soak_holds_replay_history_at_ten_thousand",
                                              "--", "--ignored", "--exact", "--test-threads=1"))]
@@ -187,6 +196,8 @@ def command_groups(profile: str) -> list[Command]:
                     Command(f"go-connector-{kind}", ("go", kind, "-mod=readonly", "-p=2", "-tags", "connector_development",
                                                     *(("-timeout=90s", "-parallel=2", "-count=1") if kind == "test" else ()),
                                                     "./connector"), "interop/nbsr-go-peer") for kind in ("test", "vet")] + [
+                    Command("go-registration-work-test", ("go", "test", "-mod=readonly", "-p=2", "-tags", "connector_development", "-timeout=90s", "-parallel=2", "-count=1", "./internal/session", "./streamclient"), "client/nbsr-go-client"),
+                    Command("go-registration-work-vet", ("go", "vet", "-mod=readonly", "-p=2", "-tags", "connector_development", "./internal/session", "./streamclient"), "client/nbsr-go-client"),
                     Command("connector-docker-supervisor", (py, "-B", "-m", "unittest", "discover",
                         "-s", "interop/nbsr-go-peer/connector", "-p", "test_docker_trial.py")),
                     Command("connector-vm-runner-local", (py, "-B", "-m", "unittest", "discover",

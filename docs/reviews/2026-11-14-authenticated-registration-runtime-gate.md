@@ -5011,3 +5011,16 @@ annotations. Host format checks pass. This lint-only
 source delta is covered by the next hosted build/tests; the retained VM binaries
 and their exact historical source hashes are not relabelled as a rebuild of this
 revision. No runtime branch, verifier rule, manifest or dependency byte changed.
+
+
+### 2026-12-01 local Stage 4 reconnect follow-up
+
+The local expiry/reconnect increment reuses the Stage 3 native provider and
+Go/Rust loopback control harness. The same Connector process and Gateway run two
+TLS sessions with distinct exporter contexts; the expired registration cannot
+restore eligibility, and a new verified registration is required after exact
+cleanup. Authority/time/anchor sources remain explicitly labelled fixtures.
+See the [approved plan and execution receipt](../superpowers/plans/2026-12-01-connector-stage4-local-acceptance.md)
+for 86+56 native passes, eight live cases, negative attempts, source/binary hashes
+and cleanup evidence. This adds no VM evidence, production authority or Stage 4
+active-work/credit closure and does not revise historical Stage 3 results.

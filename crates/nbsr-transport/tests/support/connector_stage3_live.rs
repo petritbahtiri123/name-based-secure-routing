@@ -4,7 +4,13 @@ use crate::commissioned_fixture::with_fixture;
 use codec::Value as V;
 use sha2::{Digest, Sha256};
 pub fn run() {
-    let case = std::env::var("NBSR_STAGE3_CASE").expect("explicit case");
+    run_case(
+        &std::env::var("NBSR_STAGE3_CASE").expect("explicit case"),
+        false,
+    );
+}
+pub(crate) fn run_case(case: &str, p2d: bool) {
+    let case = case.to_owned();
     assert!(
         [
             "allow",
@@ -18,6 +24,21 @@ pub fn run() {
         .contains(&case.as_str())
     );
     let remote = std::env::var("NBSR_STAGE3_TWO_VM").as_deref() == Ok("1");
+    if std::env::var_os("NBSR_STAGE4_WORK_TEST").is_some() {
+        assert!(!remote, "work fixture is local only");
+    }
+    assert!(!p2d || !remote, "P2D composition is local only");
+    let work_state = std::env::var("NBSR_STAGE4_WORK_STATE").unwrap_or("active".into());
+    assert!(
+        [
+            "idle",
+            "connecting",
+            "credit-blocked",
+            "active",
+            "active-close-failure"
+        ]
+        .contains(&work_state.as_str())
+    );
     with_fixture(|provider, body, now, monotonic| {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -67,23 +88,61 @@ pub fn run() {
             assert_eq!(u64::from(send.id()),0);
             let count = if case=="allow" {4} else if case=="proof-clock-loss" || case=="bad_exporter" {2} else {3};
             let mut cleanup = None;
+            let mut work:Option<crate::stage4::WorkFixture>=None;
+            let mut work_owner=None;
             for index in 0..count {
                 let raw = timeout(limit,wire::read_frame(&mut recv)).await.unwrap().unwrap();
+                if p2d && case=="renew-clock-loss" && index==2 {
+                    crate::connector_p2d::run_wire(provider, &mut gateway, |_, _| monotonic.set(1_000_011), false).await;
+                }
                 if (case=="proof-clock-loss" && index==1) || (case=="renew-clock-loss" && index==2) {monotonic.set(1_000_011);}
                 if case.starts_with("r2-") && index==2 {
+                    let mut effect = "";
+                    let mut apply = |provider: &mut genesis_provider::GenesisAuthority<'_>, gateway: &mut owner::Gateway| {
                     let fixture:serde_json::Value=serde_json::from_str(include_str!("../fixtures/connector_registered_r2_native.json")).unwrap();
                     let (idx,mode)=match case.as_str(){"r2-controller"=>(0,authority::R2Mode::Controller),"r2-normal"=>(1,authority::R2Mode::Normal),_=>(2,authority::R2Mode::Emergency)};
                     let row=&fixture["rows"][idx];let trust=serde_json::to_vec(&row["trust"]).unwrap();
                     let window=clock::TimeWindow{earliest:now,latest:now};
                     let mut negative=authority::LocalAuthorityProvider::from_registered_r2_supplied_test_trust(&trust,Sha256::digest(&trust).into(),gateway.owner.as_ref().unwrap().binding.clone(),window,mode,&codec::encode(body)).unwrap();
+                    let mut tampered=unhex(&row["wire"]);*tampered.last_mut().unwrap()^=1;
+                    let unchanged=gateway.owner.clone();
+                    assert!(negative.verify_r2_event(&tampered,gateway.owner.as_ref().unwrap(),window).is_err());
+                    assert_eq!(gateway.owner,unchanged,"forged event changed owner");
                     let event=negative.verify_r2_event(&unhex(&row["wire"]),gateway.owner.as_ref().unwrap(),window).unwrap();
                     provider.retain_verified_revocation(&event,gateway.owner.as_ref().unwrap()).unwrap();
-                    if let authority::Applied::Cleanup(ticket)=negative.apply_verified_event(&mut gateway,event,window).unwrap(){cleanup=Some(*ticket);}
+                    effect=match negative.apply_verified_event(gateway,event,window).unwrap() {
+                        authority::Applied::Denied=>"deny-new-use",
+                        authority::Applied::Cleanup(ticket)=>{cleanup=Some(*ticket);"terminate-active-use"},
+                        authority::Applied::Idempotent=>panic!("first native event was already applied"),
+                    };
+                    };
+                    if p2d {
+                        crate::connector_p2d::run_wire(provider, &mut gateway, apply, false).await;
+                    } else { apply(provider, &mut gateway); }
+                    if let Some(work)=work.as_mut() {
+                        work.send(serde_json::json!({"At":now,"Registration":work_owner.as_ref().unwrap(),"Effect":effect}));
+                        work.expect(&format!("STAGE4_R2_WORK_PASS effect={effect} state={work_state} owned=0 application_wire=fixture"));
+                        work.finish().await;
+                        println!("STAGE4_R2_NATIVE_WORK_PASS mode={case} state={work_state} effect={effect} native_verified_event=true fixture_ipc=true application_wire=fixture owned=0");
+                    }
                     assert!(!gateway.owner.as_ref().unwrap().eligible);
                 }
                 let result=gateway.handle(1,&raw,now,Some(provider),&mut transport);
                 if case!="allow" && index+1==count {assert!(result.is_err(),"negative accepted");break;}
                 wire::send_frame(&mut send,&result.unwrap().unwrap()).await;
+                if p2d && index==1 {
+                    crate::connector_p2d::run_wire(provider, &mut gateway, |_, _| {}, true).await;
+                }
+                if index==1 && case.starts_with("r2-") {
+                    if let Ok(path)=std::env::var("NBSR_STAGE4_WORK_TEST") {
+                        let owner=gateway.owner.as_ref().unwrap();
+                        let observation=serde_json::json!({"Session":owner.binding.session,"Generation":owner.generation,"Service":owner.binding.service,"Expires":owner.expires,"Eligible":owner.eligible});
+                        let mut worker=crate::stage4::WorkFixture::start_revocation(path);
+                        worker.send(serde_json::json!({"Now":now,"Mapping":{"Name":provider.verified_service_name().name(),"Service":provider.verified_service_name().service(),"Digest":provider.verified_service_name().digest()},"Registration":observation,"State":work_state}));
+                        worker.expect(&format!("STAGE4_R2_WORK_READY state={work_state}"));
+                        work_owner=Some(observation);work=Some(worker);
+                    }
+                }
             }
             if case=="allow" {
                 assert!(gateway.owner.as_ref().unwrap().eligible);
@@ -114,6 +173,7 @@ pub fn run() {
                 }
             }).await.expect("gateway UDP socket release");
             ticket.complete(Ok(()));gateway.finish_cleanup(&ticket).unwrap();assert!(gateway.owner.is_none());
+            if p2d { println!("STAGE4_NEGATIVE_P2D_PASS case={case} delivered=1 denied_payloads=0 owned=0 socket_released=true"); }
             println!("STAGE3_CONTROL_PASS case={case} native_authority=true fixture_sources=true real_tls_exporter=true owner_count=0 socket_released=true");
         })
     });

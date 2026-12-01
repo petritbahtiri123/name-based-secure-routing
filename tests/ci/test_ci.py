@@ -60,6 +60,7 @@ def test_quick_profiles_are_bounded_and_do_not_run_ignored_soak():
         ("deploy/isp-federation-poc/adapter", False),
         ("tools/demo-lab/fixturegen", False),
         ("interop/nbsr-go-peer", True),
+        ("client/nbsr-go-client", True),
     }
     assert len(go_tests) == len(expected)
     assert {(cmd.cwd, "connector_development" in cmd.argv) for cmd in go_tests} == expected
@@ -325,7 +326,7 @@ def test_connector_loopback_is_manual_and_prebuilt():
     assert "connector-loopback" in workflow["on"]["workflow_dispatch"]["inputs"]["suite"]["options"]
     steps = workflow["jobs"]["extended"]["steps"]
     setup = next(s for s in steps if s.get("uses", "").startswith("actions/setup-go@"))
-    assert setup["if"] == "inputs.suite == 'connector-loopback'"
+    assert setup["if"] == "github.event_name == 'push' || inputs.suite == 'connector-loopback'"
     assert setup["with"]["go-version"] == "1.26.5"
 
 
@@ -353,7 +354,7 @@ def test_loopback_worker_is_owned_and_environment_restored(monkeypatch, tmp_path
 
     monkeypatch.setattr(check, "run_command", run)
     assert check.main() == int(bool(build_code or live_code))
-    assert len(calls) == (2 if build_code else 3)
+    assert len(calls) == (2 if build_code else 3 if live_code else 5)
     assert os.environ["NBSR_CONNECTOR_GO_TEST"] == "prior-worker"
     worker = Path(calls[1][1][calls[1][1].index("-o") + 1])
     assert not worker.parent.exists()
@@ -455,3 +456,53 @@ def test_acp_provider_contract_vectors_selected_offline():
     assert result.returncode == 0, result.stdout + result.stderr
     assert "6 positive, 22 negative; OFFLINE PROVIDER CONTRACT ONLY" in result.stdout
     assert "tests/protocol" in next(c for c in command_groups("python-protocol") if c.name == "python-protocol").argv
+
+
+def test_local_registration_work_bridge_is_explicitly_selected():
+    for kind in ("test", "vet"):
+        command = next(c for c in command_groups("go") if c.name == f"go-registration-work-{kind}")
+        assert command.cwd == "client/nbsr-go-client"
+        assert command.argv[command.argv.index("-tags") + 1] == "connector_development"
+        assert command.argv[-2:] == ("./internal/session", "./streamclient")
+        assert "-mod=readonly" in command.argv
+        assert not any("vm" in arg or "benchmark" in arg for arg in command.argv)
+
+
+def test_stage4_composition_reuses_manual_loopback_worker():
+    commands = command_groups("connector-loopback")
+    by_name = {c.name: c for c in commands}
+    live = by_name["connector-registered-p2d"]
+    assert live.argv[-5:] == ("native_go_rust_registered_p2d_reconnect", "--", "--ignored", "--exact", "--nocapture")
+    assert "crates/nbsr-connector-stage3/Cargo.toml" in live.argv
+    assert "benchmark-harness" not in live.argv
+    assert commands.index(by_name["connector-worker-build"]) < commands.index(live)
+    rust = {c.name: c for c in command_groups("rust")}
+    assert "connector_gateway_admission" in rust["rust-connector-admission"].argv
+    assert "connector_p2d_transport" in rust["rust-connector-admission"].argv
+    assert "--include-ignored" not in rust["rust-connector-admission"].argv
+
+
+def test_manual_composition_fetches_and_preserves_isolated_lock():
+    workflow = json.loads(Path(".github/workflows/extended.yml").read_text())
+    steps = workflow["jobs"]["extended"]["steps"]
+    fetch = next(s for s in steps if s.get("name") == "Fetch locked dependencies")["run"]
+    assert "connector-loopback" in fetch
+    assert "cargo fetch --locked --manifest-path crates/nbsr-connector-stage3/Cargo.toml" in fetch
+    check = next(s for s in steps if s.get("name") == "Verify lockfile is unchanged")["run"]
+    assert "crates/nbsr-connector-stage3/Cargo.lock" in check
+
+
+def test_stage4_negative_wire_cases_selected():
+    commands = {c.name: c for c in command_groups("connector-loopback")}
+    assert commands["connector-registered-p2d-negatives"].argv[-5:] == (
+        "native_go_rust_registered_p2d_negatives", "--", "--ignored", "--exact", "--nocapture")
+
+
+def test_connector_push_uses_only_bounded_loopback_profile():
+    workflow = json.loads(Path(".github/workflows/extended.yml").read_text())
+    assert workflow["on"]["push"]["branches"] == ["codex/nbsr-v3-wp0-wp1"]
+    job = workflow["jobs"]["extended"]
+    assert job["env"]["PROFILE"] == "${{ inputs.suite || 'connector-loopback' }}"
+    run = next(s for s in job["steps"] if s.get("name") == "Run bounded Rust profile")["run"]
+    assert "--timeout 90" in run
+    validate_workflow(workflow)

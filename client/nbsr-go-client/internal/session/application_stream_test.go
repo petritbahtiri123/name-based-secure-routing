@@ -317,6 +317,7 @@ func TestApplicationStreamDuplicateIDCloseAndSiblingIsolation(t *testing.T) {
 }
 
 type testApplicationWire struct {
+	closeError  error
 	mu          sync.Mutex
 	id          corestate.StreamID
 	read        []byte
@@ -360,6 +361,11 @@ func (wire *testApplicationWire) Read(value []byte) (int, error) {
 }
 func (wire *testApplicationWire) Close() error {
 	wire.mu.Lock()
+	if wire.closeError != nil {
+		err := wire.closeError
+		wire.mu.Unlock()
+		return err
+	}
 	wire.closed = true
 	wire.mu.Unlock()
 	if wire.closeSignal != nil {

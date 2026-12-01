@@ -1,6 +1,5 @@
 //! Opt-in local TLS + HELLO/RouteGrant/PoP + guarded P2D composition.
 use super::*;
-use codec::Value as V;
 use nbsr_transport::*;
 use sha2::{Digest, Sha256};
 use std::future::Future;
@@ -61,11 +60,29 @@ async fn pair() -> (
     );
     (listener, s.unwrap(), d.unwrap(), addr)
 }
-async fn run_wire(
+pub(crate) async fn run_wire(
     provider: &mut genesis_provider::GenesisAuthority<'_>,
     gateway: &mut owner::Gateway,
     change: impl FnOnce(&mut genesis_provider::GenesisAuthority<'_>, &mut owner::Gateway),
     allow: bool,
+) {
+    run_wire_inner(provider, gateway, change, allow, true).await;
+}
+// Used by the separate Go/Rust composition target.
+#[allow(dead_code)]
+pub(crate) async fn run_unregistered_wire(
+    provider: &mut genesis_provider::GenesisAuthority<'_>,
+    gateway: &mut owner::Gateway,
+) {
+    assert!(gateway.owner.is_none());
+    run_wire_inner(provider, gateway, |_, _| {}, false, false).await;
+}
+async fn run_wire_inner(
+    provider: &mut genesis_provider::GenesisAuthority<'_>,
+    gateway: &mut owner::Gateway,
+    change: impl FnOnce(&mut genesis_provider::GenesisAuthority<'_>, &mut owner::Gateway),
+    allow: bool,
+    registered: bool,
 ) {
     let (listener, source, destination, addr) = pair().await;
     let mut s = session(&source);
@@ -84,6 +101,27 @@ async fn run_wire(
     let route = dc.receive_envelope(CoreV02Limits::default()).await.unwrap();
     // Exact native service mapping is checked by the same adapter as the component suite.
     let (policy, issuers) = gateway_admission::policy();
+    if !registered {
+        assert!(
+            gateway_route::GatewayRouteAdmission::new(
+                provider,
+                gateway,
+                policy,
+                issuers,
+                "unregistered-fixture"
+            )
+            .is_err()
+        );
+        assert!(gateway.owner.is_none());
+        // No ROUTE_ACCEPT or stream credit is issued after the received ROUTE_OPEN.
+        drop(sc);
+        drop(dc);
+        drop(s);
+        drop(d);
+        close_pair(listener, source, destination, addr).await;
+        println!("STAGE4_NATIVE_P2D unregistered=true delivered=0 socket_released=true");
+        return;
+    }
     let mut mapping = gateway_route::GatewayRouteAdmission::new(
         provider,
         gateway,
@@ -193,6 +231,15 @@ async fn run_wire(
     drop(dc);
     drop(s);
     drop(d);
+    close_pair(listener, source, destination, addr).await;
+    println!("STAGE4_NATIVE_P2D allow={allow} delivered={delivered} socket_released=true");
+}
+async fn close_pair(
+    listener: TransportListener,
+    source: AuthenticatedConnection,
+    destination: AuthenticatedConnection,
+    addr: std::net::SocketAddr,
+) {
     let (a, b) = tokio::join!(source.close(), destination.close());
     a.unwrap();
     b.unwrap();
@@ -208,7 +255,6 @@ async fn run_wire(
     })
     .await
     .unwrap();
-    println!("STAGE4_NATIVE_P2D allow={allow} delivered={delivered} socket_released=true");
 }
 fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"math/bits"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -36,6 +37,7 @@ type ApplicationStreamOpener interface {
 }
 
 type ApplicationStream struct {
+	closeMu    sync.Mutex
 	manager    *Manager
 	generation corestate.TSGeneration
 	handle     corestate.ServiceHandle
@@ -46,9 +48,11 @@ type ApplicationStream struct {
 }
 
 type pendingAdmission struct {
-	cancel context.CancelFunc
-	wire   WireApplicationStream
-	stop   func() bool
+	finished bool
+	credit   CreditReservation
+	cancel   context.CancelFunc
+	wire     WireApplicationStream
+	stop     func() bool
 }
 
 func newApplicationStream(manager *Manager, credit CreditReservation, wire WireApplicationStream) *ApplicationStream {
@@ -143,6 +147,9 @@ func (manager *Manager) OpenApplicationStream(ctx context.Context, generation co
 		if entry == nil || entry.snapshot.State != TransportCurrent || entry.channels[handle] != channel || channel.authority != token || !creditBindingMatches(entry, channel, credit) || channel.credits.epoch(credit.Epoch) == nil || channel.pending[pendingID] == nil {
 			return ErrCreditBinding
 		}
+		if err := channel.admitRegistration(manager.clock.NowUnix()); err != nil {
+			return err
+		}
 		if _, exists := channel.streams[stream.id]; exists {
 			return ErrDuplicateStream
 		}
@@ -192,6 +199,9 @@ func (manager *Manager) reserveApplicationAdmission(ctx context.Context, generat
 	if entry == nil || entry.snapshot.State != TransportCurrent || entry.snapshot.AuthorityGeneration != authorityGeneration || entry.channels[handle] != channel {
 		return CreditReservation{}, nil, nil, 0, nil, ErrStreamClosed
 	}
+	if err := channel.admitRegistration(manager.clock.NowUnix()); err != nil {
+		return CreditReservation{}, nil, nil, 0, nil, err
+	}
 	if manager.pendingAdmissions >= manager.limits.MaxPendingAdmissions || manager.streamCountLocked()+manager.pendingAdmissions >= manager.limits.MaxStreams || manager.nextPendingAdmission == ^uint64(0) {
 		return CreditReservation{}, nil, nil, 0, nil, ErrStreamCapacity
 	}
@@ -206,7 +216,7 @@ func (manager *Manager) reserveApplicationAdmission(ctx context.Context, generat
 	manager.nextPendingAdmission++
 	pendingID := manager.nextPendingAdmission
 	admissionCtx, cancel := context.WithCancel(ctx)
-	channel.pending[pendingID] = &pendingAdmission{cancel: cancel}
+	channel.pending[pendingID] = &pendingAdmission{cancel: cancel, credit: credit}
 	manager.pendingAdmissions++
 	return credit, channel, opener, pendingID, admissionCtx, nil
 }
@@ -217,11 +227,25 @@ func (manager *Manager) abortApplicationAdmission(generation corestate.TSGenerat
 	entry := manager.sessions[generation]
 	if entry != nil && entry.channels[handle] == channel {
 		if record := channel.pending[pendingID]; record != nil {
+			record.finished = true
 			if record.stop != nil {
 				record.stop()
 			}
 			record.cancel()
 			wire = record.wire
+			if channel.registration != nil && wire != nil {
+				manager.mu.Unlock()
+				if wire.Close() != nil {
+					return
+				}
+				manager.mu.Lock()
+				entry = manager.sessions[generation]
+				if entry == nil || entry.channels[handle] != channel || channel.pending[pendingID] != record {
+					manager.mu.Unlock()
+					return
+				}
+				wire = nil // closure was confirmed above
+			}
 			delete(channel.pending, pendingID)
 			manager.pendingAdmissions--
 			_ = releaseCreditAssignment(&channel.credits, credit.Epoch)
@@ -242,6 +266,11 @@ func OpenAdmittedWireApplication(ctx context.Context, opener ApplicationStreamOp
 	wire, err := opener.OpenApplicationStream(ctx)
 	if err != nil || wire == nil {
 		if wire != nil {
+			// An allocated wire is still owned even when its opener reports
+			// failure. Let the owner retain a failed-close cleanup obligation.
+			if onOpen != nil {
+				_ = onOpen(wire)
+			}
 			_ = wire.Close()
 		}
 		return nil, ErrTransport
@@ -284,6 +313,8 @@ func writeAll(writer io.Writer, value []byte) error {
 }
 
 func (manager *Manager) closeApplicationStream(stream *ApplicationStream) error {
+	stream.closeMu.Lock()
+	defer stream.closeMu.Unlock()
 	manager.mu.Lock()
 	entry := manager.sessions[stream.generation]
 	if entry == nil || entry.channels[stream.handle] == nil || entry.channels[stream.handle].streams[stream.id] != stream {
@@ -292,13 +323,31 @@ func (manager *Manager) closeApplicationStream(stream *ApplicationStream) error 
 		return nil
 	}
 	channel := entry.channels[stream.handle]
+	confirmed := false
+	if channel.registration != nil {
+		stream.state.Store(uint32(ApplicationStreamFailed))
+		manager.mu.Unlock()
+		if err := stream.wire.Close(); err != nil {
+			return err
+		}
+		confirmed = true
+		manager.mu.Lock()
+		entry = manager.sessions[stream.generation]
+		if entry == nil || entry.channels[stream.handle] != channel || channel.streams[stream.id] != stream {
+			manager.mu.Unlock()
+			return ErrStreamClosed
+		}
+	}
 	opener, _ := channel.wire.(ApplicationStreamOpener)
 	delete(channel.streams, stream.id)
 	manager.streamBytes -= applicationStreamCost
 	_ = releaseCreditAssignment(&channel.credits, stream.credit.Epoch)
 	stream.state.Store(uint32(ApplicationStreamClosed))
 	manager.mu.Unlock()
-	closeErr := stream.wire.Close()
+	var closeErr error
+	if !confirmed {
+		closeErr = stream.wire.Close()
+	}
 	if opener != nil {
 		if refillEpoch, refillErr := manager.BeginCreditRefill(stream.generation, stream.handle); refillErr == nil {
 			refillContext, cancelRefill := context.WithTimeout(context.Background(), 5*time.Second)
