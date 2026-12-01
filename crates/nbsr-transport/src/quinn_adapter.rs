@@ -1821,6 +1821,20 @@ impl AuthenticatedConnection {
         session: &SharedControlSession,
         channel_id: [u8; 16],
     ) -> Result<ApplicationStream, TransportError> {
+        self.accept_credited_session_stream_guarded(session, channel_id, || Ok(()))
+            .await
+    }
+
+    /// Additional destination authority checked after receiving the complete preface.
+    /// The guard is acquired under the session lock and retained through credit and
+    /// stream commit. It must not await or reenter this session; drop precedes I/O.
+    /// Existing Core authorization is mandatory and cannot be replaced by the guard.
+    pub async fn accept_credited_session_stream_guarded<G>(
+        &self,
+        session: &SharedControlSession,
+        channel_id: [u8; 16],
+        acquire: impl FnOnce() -> Result<G, SessionReject>,
+    ) -> Result<ApplicationStream, TransportError> {
         let (mut send, mut receive) = self
             .connection
             .accept_bi()
@@ -1850,6 +1864,7 @@ impl AuthenticatedConnection {
         let stream = application_stream(send, receive);
         if session
             .update(|session| {
+                let _authority_guard = acquire()?;
                 session.authorize_credited_stream(preface, stream_id)?;
                 self.tracked_streams.track(channel_id, &stream);
                 Ok::<_, SessionReject>(())

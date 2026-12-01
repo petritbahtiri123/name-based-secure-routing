@@ -1,0 +1,33 @@
+{
+  "format_version": 1,
+  "authority_id": "NBSR-CONNECTOR-P2D-GUARD-LOCAL-REVIEW-2026-12-01",
+  "status": "PROPOSED_REQUIRES_SOURCE_COMMIT_AND_FINAL_REVIEW",
+  "design_approval": "User approved final P2D guard and successor preparation; local implementation only",
+  "runtime_authority": false,
+  "source_commit": null,
+  "base_commit": "ae778a2608bbbd50a38723e608908880b16f432c",
+  "parent_overlay": {
+    "path": "docs/protocol/registries/core-v0.2-receive-ack-drop-overlay.json",
+    "sha256": "91ca59395dac68eca826a39d1ae5ff36f32c60cfba5c5ccb6eaa9c0bb3c9df4f"
+  },
+  "candidate_replacements": [
+    {
+      "path": "crates/nbsr-transport/src/quinn_adapter.rs",
+      "sha256": "67705d73cc57a133ef5417a1ab04c1ba78150ec93cebb470398f7b92ed0b6a5c",
+      "length": 97214
+    }
+  ],
+  "inherited_bindings": "All other parent bindings unchanged; historical overlay not refreshed",
+  "boundary": "Acquire native guard after complete P2D preface under shared session lock; retain guard through mandatory Core authorization and tracking; drop before ACCEPT I/O",
+  "activation_requirements": [
+    "Reviewed immutable source commit matching replacement bytes",
+    "Separately reviewed versioned authority and selector update",
+    "Relevant local tests and retained cleanup evidence"
+  ],
+  "scope_limits": [
+    "Supplied development commissioning authority",
+    "Core v1 only; no federated-v2 claim",
+    "No VM or production readiness claim",
+    "Existing unguarded API remains for legacy callers"
+  ]
+}

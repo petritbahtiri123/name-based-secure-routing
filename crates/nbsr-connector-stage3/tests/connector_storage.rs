@@ -376,7 +376,9 @@ fn registration_proof(
     let context = codec::encode(&V::Array(vec![
         V::Text("NBSR-CONNECTOR-REGISTRATION-CONTEXT-v1".into()),
         V::Uint(1),
-        V::Bytes(vec![b's'; 16]),
+        codec::get(codec::map(&challenge).unwrap(), 3)
+            .unwrap()
+            .clone(),
         rid,
         cm[&1].clone(),
         cm[&2].clone(),

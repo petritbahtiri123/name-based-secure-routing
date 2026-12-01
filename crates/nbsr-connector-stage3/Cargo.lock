@@ -468,11 +468,26 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "ed25519-dalek",
+ "nbsr-transport",
  "quinn",
  "rcgen",
  "rusqlite",
  "rustls",
  "serde_json",
+ "sha2 0.11.0",
+ "socket2",
+ "tokio",
+ "x509-parser",
+]
+
+[[package]]
+name = "nbsr-transport"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "ed25519-dalek",
+ "quinn",
+ "rustls",
  "sha2 0.11.0",
  "socket2",
  "tokio",

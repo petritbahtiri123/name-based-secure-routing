@@ -40,6 +40,18 @@ pub struct VerifiedInitialTime {
 }
 
 impl VerifiedInitialTime {
+    /// Preserve subsecond confidence when replacing a signed measurement.
+    pub(crate) fn lower_bound_us(
+        &mut self,
+        expected: &SuppliedInitialTimeTrust,
+        now_us: u64,
+    ) -> Result<u64> {
+        self.interval_for(expected, now_us)?;
+        self.observation
+            .bounds(now_us, self.trust.max_drift_ppb)
+            .map(|(lo, _)| lo)
+    }
+
     #[allow(dead_code)] // Used by the composed authority target, not the standalone clock target.
     pub fn interval_for(
         &mut self,

@@ -595,3 +595,108 @@ only the explicitly reviewed R2 helper/provenance-checker sources may differ fro
 that snapshot. An unreviewed source change still rejects. Do not regenerate the
 historical fixture to update its provenance. CI fetches/checks both separate Cargo
 lockfiles; the frozen transport manifest and lockfile must match their original pins.
+
+
+## Local Connector expiry/reconnect fixture
+
+The opt-in `reconnect-after-expiry` case in the existing `connector_stage3_live`
+target is loopback-only and uses the existing Go worker. Follow the connector
+README for bounded execution and `NBSR_STAGE4_OUTPUT=text|json`; no VM runner
+extension is implied. Default tagged Go and native storage CI suites collect the
+deterministic regressions automatically. The one-second lease is an explicitly
+named in-memory fixture, not a regenerated vector or changed contract. Retain
+exact gateway-instance cleanup binding and unrounded signed-time lower bounds;
+reconnect cannot clear revocation or failed-clock latches. Control-plane passes
+do not establish native active-work/credit handling or whole Stage 4 closure.
+
+
+The local registration/work bridge lives in the Go client session package under
+`connector_development`. Run `go test -race -tags connector_development ./internal/session`
+and `go vet -tags connector_development ./internal/session` from
+`client/nbsr-go-client`, plus default session/proxy neighbors. CI selects tagged
+client-session test/vet explicitly. Its supplied registration/work inputs and
+wire helpers are fixtures, not native signed admission or a production permit.
+Preserve the independent application-authority barrier, pre-reservation and
+final-commit gates, retained registration generation/time/denial floors, and
+failed-close ownership. Timed effects require explicit fixture polling. Revoke
+all affected stream I/O before potentially blocking cleanup; do not release an
+in-flight opener's pending ownership before it returns. No runtime constructor
+installs this local gate, and no transport registry pins change.
+
+The opt-in native reconnect harness accepts `NBSR_STAGE4_WORK_TEST`, a separate
+same-platform client-session test worker. It correlates verified native owner
+observations through private fixture IPC and waits for work cleanup before native
+retirement. This proves local composition, not cryptographic stream authorization
+or application QUIC delivery. Keep the default component tests separate from the
+opt-in worker and retain both worker exit/socket/owner cleanup evidence.
+
+
+Stage 4 local R2/work composition reuses the native signed-event verifier and the
+optional client-session test worker. Pass only semantic verified effects through
+private fixture IPC; reject unknown/numeric labels. Keep application admission
+connecting distinct from pre-registration connection phases. Temporary source
+outage withdraws eligibility without inventing revocation, but must preserve any
+prior revocation latch, time floor and original work bounds. Test configured
+pending/stream caps as well as credit exhaustion. Local fixture composition does
+not install a runtime gate or establish authenticated application-event delivery.
+
+
+The Stage 4 composed fixture obtains Service ID and canonical name only after
+native NOR/request verification, then derives the Core ServiceDigest from the
+canonical name. Keep the verified immutable identity separate from current owner
+eligibility and application authority. Go checks it with the existing resolution
+canonicalizer/digest helper before the development binding. Never hash Service ID
+as a substitute or equate the two 32-byte identities. This private fixture IPC is
+still not a runtime permit. Regressions: native_verified_service_name_binding_is_not_a_registration_permit
+and TestDevelopmentNamedRegistrationRejectsMappingDrift, plus tagged session race
+and the existing opt-in native R2/reconnect matrix.
+
+
+The opt-in Stage 4 QUIC work worker is built from the existing Go demo module's
+`internal/client` package with `connector_development`. Use only the local reconnect
+case and `NBSR_STAGE4_QUIC_WORK_TEST`, never together with NBSR_STAGE4_WORK_TEST.
+Run tagged streamclient/session race and default streamclient neighbors when
+changing this composition. Preserve production constructor defaults. Its injected
+clock and synthetic credential window are fixture-only; application/registration
+expiry must remain independent. Real QUIC payload and P2D decoding do not prove
+full Core destination admission or authenticated registration-to-work delivery.
+Keep actual socket-rebind, child-exit, temporary-PKI absence and owner counters
+as cleanup requirements; asynchronous driver release needs a bounded probe.
+
+
+## Stage 4 local gateway admission composition
+
+The isolated `connector_gateway_admission` target in `crates/nbsr-connector-stage3`
+uses the unchanged transport crate as a path dev-dependency. Its test-only adapter
+joins the exact native registration owner/currentness/time with existing Core-v1
+RouteGrant signature and PoP verification before candidate channel reservation.
+Run the target with `--features connector-storage-fixture --locked --offline`,
+first filtered by `gateway_admission::`, then the complete target under the existing
+resource supervisor. Check the named fixture with
+`python -B -m scripts.check_connector_gateway_route_fixture --check`.
+The fixture uses existing public Core test keys and does not replace frozen vectors.
+Supplied issuer/session/destination mapping is development authority. These checks
+are synchronous component composition, not authenticated HELLO, federated-v2,
+credited P2D delivery, deployed authority, or Stage 4 closure. Keep those gates open.
+
+
+## Guarded Connector P2D local successor
+
+`accept_credited_session_stream_guarded` reuses the existing destination P2D path.
+Its synchronous guard is acquired after the full preface under the session lock;
+retain native ownership through credit/stream commit, release before network I/O.
+Lock order is session then native authority. Guard callbacks must not reenter the
+session or await. The original entry point still has its original Core-only scope.
+The Connector composition must explicitly select the guarded entry point.
+
+Opt-in loopback tests are in the isolated `connector_gateway_admission` target:
+`-- connector_p2d:: --ignored --nocapture --test-threads=1`. They require task
+authorization for local sockets and temporary test PKI, plus the existing resource
+supervisor. `connector_p2d_transport` includes the original credited transport
+integration suite without copying its implementation. Run it with one test thread.
+The proposed authority successor is
+`docs/reviews/2026-12-01-connector-p2d-authority-successor.json`; it is not active.
+Historical registries remain immutable. Until a reviewed source commit and new
+selector are authorized, current-source authority checks must not be advertised as
+passing for the changed adapter. Local Core-v1 development evidence is distinct
+from federated-v2, real commissioned authority, VM evidence and Stage 4 closure.

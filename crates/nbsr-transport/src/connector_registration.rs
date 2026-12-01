@@ -40,6 +40,15 @@ pub struct Decision {
     pub expires: u64,
 }
 pub trait Authority {
+    fn verify_for_gateway(
+        &mut self,
+        _instance: &std::sync::Arc<()>,
+        binding: &Binding,
+        request: &V,
+        now: u64,
+    ) -> Result<Decision> {
+        self.verify(binding, request, now)
+    }
     fn verify(&mut self, binding: &Binding, request: &V, now: u64) -> Result<Decision>;
     fn revision(&self) -> u64;
 }
@@ -82,6 +91,7 @@ pub struct Owner {
     pub eligible: bool,
 }
 pub struct Gateway {
+    instance: std::sync::Arc<()>,
     service: [u8; 32],
     gateway: String,
     operator: [u8; 32],
@@ -101,6 +111,9 @@ pub enum Invalidation {
     Terminate,
 }
 impl Gateway {
+    pub(crate) fn has_instance(&self, instance: &std::sync::Arc<()>) -> bool {
+        std::sync::Arc::ptr_eq(&self.instance, instance)
+    }
     // Test-only connected effect seam. No numeric fallback and no synchronous
     // close for verified termination: quota remains behind the exact ticket.
     #[allow(dead_code)] // Used by the separate connector_authority integration target.
@@ -133,6 +146,7 @@ impl Gateway {
         }
         let pin = map(&policy)?.clone();
         Ok(Self {
+            instance: std::sync::Arc::new(()),
             service: bytes(get(&pin, 3)?, 32, false)?.try_into().unwrap(),
             gateway: if let V::Text(s) = get(&pin, 6)? {
                 s.clone()
@@ -319,7 +333,7 @@ impl Gateway {
                 }
                 self.check_owner(id, &body, now)?;
                 let a = authority.ok_or("missing verified authority")?;
-                let decision = a.verify(&binding, &body, now)?;
+                let decision = a.verify_for_gateway(&self.instance, &binding, &body, now)?;
                 if decision.binding != binding
                     || decision.revision == 0
                     || decision.expires <= now
@@ -402,7 +416,7 @@ impl Gateway {
                     return Err("proof binding");
                 }
                 let a = authority.ok_or("missing authority")?;
-                let decision = a.verify(&p.binding, &p.request, now)?;
+                let decision = a.verify_for_gateway(&self.instance, &p.binding, &p.request, now)?;
                 if decision.binding != p.binding
                     || decision.revision != p.decision.revision
                     || decision.revision != a.revision()

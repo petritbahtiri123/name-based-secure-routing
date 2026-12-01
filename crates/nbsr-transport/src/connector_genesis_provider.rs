@@ -172,7 +172,25 @@ fn governance_digest(c: &request_evidence::Context<'_>) -> [u8; 32] {
         V::Array(records),
     ])))
 }
+/// Verified immutable identity provenance, not current eligibility or work authority.
+pub struct VerifiedServiceName {
+    name: String,
+    service: [u8; 32],
+    digest: [u8; 32],
+}
+impl VerifiedServiceName {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn service(&self) -> [u8; 32] {
+        self.service
+    }
+    pub fn digest(&self) -> [u8; 32] {
+        self.digest
+    }
+}
 pub struct VerifiedBootstrap {
+    service_name: VerifiedServiceName,
     commissioned: bootstrap::VerifiedCommissioning,
     trust_digest: [u8; 32],
     governance_digest: [u8; 32],
@@ -276,7 +294,24 @@ pub fn verify_bootstrap(
             reason
         }
     })?;
+    // The existing verifier has authenticated the exact NOR payload and its
+    // delegation/request binding. Extract only after that verification succeeds.
+    let ownership = codec::decode_value(ctx.chain[0].payload)?;
+    let name = match f(&ownership, 32)? {
+        V::Text(name) => name.clone(),
+        _ => return Err("verified ownership name"),
+    };
+    let service: [u8; 32] = codec::bytes(f(&ownership, 34)?, 32, false)?
+        .try_into()
+        .map_err(|_| "service length")?;
+    need(codec::bytes(f(&codec::decode_value(raw)?, 3)?, 32, false)? == service)?;
+    let service_name = VerifiedServiceName {
+        digest: h(name.as_bytes()),
+        name,
+        service,
+    };
     Ok(VerifiedBootstrap {
+        service_name,
         trust_digest: trust_digest(trust),
         governance_digest: governance_digest(ctx),
         commissioned,
@@ -435,6 +470,8 @@ pub struct GenesisAuthority<'a> {
     confirmed_at: Option<u64>,
     retry_confirmed: bool,
     bound: Option<crate::owner::Binding>,
+    gateway_instance: Option<std::sync::Arc<()>>,
+    retired: Option<crate::owner::Binding>,
     failed: bool,
     denied: bool,
     negatives: BTreeMap<Vec<u8>, Vec<u8>>,
@@ -443,6 +480,12 @@ pub struct GenesisAuthority<'a> {
     retained_state: Option<Vec<u8>>,
 }
 impl<'a> GenesisAuthority<'a> {
+    /// Immutable signed identity only. Callers still need current owner checks
+    /// and independent application authority; this reference never means READY.
+    pub fn verified_service_name(&self) -> &VerifiedServiceName {
+        &self.bootstrap.service_name
+    }
+
     pub fn new(
         bootstrap: &'a VerifiedBootstrap,
         context: &'a request_evidence::Context<'a>,
@@ -492,6 +535,8 @@ impl<'a> GenesisAuthority<'a> {
             confirmed_at: None,
             retry_confirmed: false,
             bound: None,
+            gateway_instance: None,
+            retired: None,
             failed: false,
             denied: false,
             negatives: BTreeMap::new(),
@@ -510,6 +555,48 @@ impl<'a> GenesisAuthority<'a> {
                 Err(e)
             }
         }
+    }
+    /// Preserve continuous confidence and commissioned role across a new signed
+    /// sample. Like LocalAuthorityProvider, a missed interval cannot be healed.
+    pub fn install_initial_time(
+        &mut self,
+        mut measurement: crate::initial::VerifiedInitialTime,
+    ) -> Result<()> {
+        let (now, _) = self.observe()?;
+        let previous = self.time.lower_bound_us(&self.time_trust, now)?;
+        let checked = measurement
+            .lower_bound_us(&self.time_trust, now)
+            .and_then(|lower| {
+                need(lower >= previous)?;
+                Ok(())
+            });
+        if let Err(error) = checked {
+            self.failed = true;
+            return Err(error);
+        }
+        self.time = measurement;
+        Ok(())
+    }
+    /// Only the existing gateway's exact successful ticket releases this binding.
+    /// Durable floors, denial and failed-clock latches survive session retirement.
+    pub fn finish_cleanup_for_reconnect(
+        &mut self,
+        gateway: &mut crate::owner::Gateway,
+        ticket: &crate::cleanup::CleanupTicket,
+    ) -> Result<()> {
+        need(
+            self.gateway_instance
+                .as_ref()
+                .is_some_and(|id| gateway.has_instance(id)),
+        )?;
+        let old = self.bound.as_ref().ok_or("no bound registration attempt")?;
+        need(ticket.connection == old.connection && ticket.session == old.session)?;
+        if let Some(owner) = &ticket.owner {
+            need(self.same_owner_scope(&owner.binding))?;
+        }
+        gateway.finish_cleanup(ticket)?;
+        self.retired = self.bound.take();
+        Ok(())
     }
     fn candidate(&mut self, t: crate::clock::TimeWindow) -> Result<VerifiedCandidate> {
         let status = self
@@ -973,17 +1060,73 @@ impl<'a> GenesisAuthority<'a> {
             // Gateway checks the current ACCEPT digest and counter before calling
             // Authority, and repeats owner validation at PROOF. Reuse that owner
             // boundary; the authority view only permits the unchanged statement.
-            need(self.bound.is_some() && f(request, 1)? == &V::Text("renew".into()))?;
-            codec::bytes(f(request, 15)?, 32, false)?;
+            let reconnect = self.bound.is_none() && self.retired.is_some();
+            let rebound = self
+                .bound
+                .as_ref()
+                .is_some_and(|old| old.digest == binding.digest)
+                && self.retired.is_some();
+            if reconnect || (rebound && f(request, 1)? == &V::Text("register".into())) {
+                need(f(request, 1)? == &V::Text("register".into()))?;
+            } else {
+                need(self.bound.is_some() && f(request, 1)? == &V::Text("renew".into()))?;
+                codec::bytes(f(request, 15)?, 32, false)?;
+            }
             let initial = codec::decode_value(&self.registration)?;
             let mut projected = codec::map(request)?.clone();
             projected.insert(1, f(&initial, 1)?.clone());
             projected.insert(15, f(&initial, 15)?.clone());
+            // Gateway validates the fresh request timestamp before REQUEST and
+            // binds its exact digest/counter through PROOF. Scope stays pinned.
+            if self.retired.is_some() {
+                projected.insert(14, f(&initial, 14)?.clone());
+            }
             need(V::Map(projected) == initial)?;
         }
         need(self.bound.is_none() || self.same_owner_scope(binding))?;
+        if self.bound.is_none() {
+            if let Some(old) = &self.retired {
+                need(binding.connection > old.connection && binding.session != old.session)?;
+                let mut scope = binding.clone();
+                scope.connection = old.connection;
+                scope.session = old.session;
+                scope.digest = old.digest;
+                need(&scope == old)?;
+            }
+        }
         Ok(())
     }
+    /// Final synchronous admission seam for the isolated gateway composition.
+    /// No await/caller-supplied time can separate these checks from the commit.
+    pub(crate) fn application_admission<T>(
+        &mut self,
+        gateway: &mut crate::owner::Gateway,
+        expected: Option<&crate::owner::Owner>,
+        commit: impl FnOnce(crate::clock::TimeWindow) -> Result<T>,
+    ) -> Result<T> {
+        let expected = expected.ok_or("missing registered application owner")?;
+        need(
+            self.gateway_instance
+                .as_ref()
+                .is_some_and(|instance| gateway.has_instance(instance)),
+        )?;
+        need(gateway.owner.as_ref() == Some(expected) && expected.eligible)?;
+        need(self.same_owner_scope(&expected.binding))?;
+        let checked = self.observe().and_then(|(monotonic, time)| {
+            need(expected.expires > time.latest)?;
+            self.current_view(monotonic, time)?;
+            Ok(time)
+        });
+        let time = match checked {
+            Ok(time) => time,
+            Err(error) => {
+                gateway.apply_local_verified_effect(expected, 1)?;
+                return Err(error);
+            }
+        };
+        commit(time)
+    }
+
     /// Serialized polling restricts an existing owner but never releases quota
     /// or invents successful cleanup when authority/time becomes unavailable.
     pub fn poll_owner(&mut self, gateway: &mut crate::owner::Gateway) -> Result<()> {
@@ -1000,6 +1143,24 @@ impl<'a> GenesisAuthority<'a> {
     }
 }
 impl crate::owner::Authority for GenesisAuthority<'_> {
+    fn verify_for_gateway(
+        &mut self,
+        instance: &std::sync::Arc<()>,
+        binding: &crate::owner::Binding,
+        request: &V,
+        now: u64,
+    ) -> Result<crate::owner::Decision> {
+        match &self.gateway_instance {
+            Some(retained) => need(std::sync::Arc::ptr_eq(retained, instance))?,
+            None => need(self.bound.is_none())?,
+        }
+        let decision = self.verify(binding, request, now)?;
+        if self.gateway_instance.is_none() {
+            self.gateway_instance = Some(instance.clone());
+        }
+        Ok(decision)
+    }
+
     fn revision(&self) -> u64 {
         if self.failed || self.denied { 0 } else { 1 }
     }

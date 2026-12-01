@@ -21,6 +21,7 @@ tokio = { version = "=1.53.1", features = ["io-util", "macros", "rt", "sync", "t
 x509-parser = { version = "=0.18.1", default-features = false }
 
 [dev-dependencies]
+nbsr-transport = { path = "../nbsr-transport" }
 rcgen = { version = "=0.14.8", default-features = false, features = ["crypto", "ring"] }
 serde_json = "=1.0.151"
 tokio = { version = "=1.53.1", features = ["macros", "rt-multi-thread", "time"] }
@@ -36,3 +37,10 @@ required-features = ["connector-storage-fixture"]
 [[test]]
 name = "connector_authority"
 required-features = ["connector-storage-fixture"]
+
+[[test]]
+name = "connector_gateway_admission"
+required-features = ["connector-storage-fixture"]
+
+[[test]]
+name = "connector_p2d_transport"

@@ -22,7 +22,11 @@ pub struct Observation {
 }
 
 impl Observation {
-    fn bounds(self, now_us: u64, max_drift_ppb: u64) -> Result<(u64, u64), &'static str> {
+    pub(crate) fn bounds(
+        self,
+        now_us: u64,
+        max_drift_ppb: u64,
+    ) -> Result<(u64, u64), &'static str> {
         let invalid = "invalid R1 clock interval";
         let age = now_us.checked_sub(self.monotonic_us).ok_or(invalid)?;
         if age > 1_000_000

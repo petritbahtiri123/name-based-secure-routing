@@ -14,7 +14,7 @@ fn with_fixture_at(
     reopen: bool,
     run: impl FnOnce(&mut genesis_provider::GenesisAuthority<'_>, &V, u64, &std::cell::Cell<u64>),
 ) {
-    with_fixture_extended(root, phase, reopen, false, |p, b, n, m, _, _, _| {
+    with_fixture_extended(root, phase, reopen, false, |p, b, n, m, _, _, _, _| {
         run(p, b, n, m)
     })
 }
@@ -31,6 +31,7 @@ fn with_fixture_extended(
         &mut anchor::Ledger,
         &anchor::SuppliedReceiptTrust,
         &genesis_provider::VerifiedBootstrap,
+        &initial::SuppliedInitialTimeTrust,
     ),
 ) {
     let open = |name: &str| {
@@ -52,7 +53,14 @@ fn with_fixture_extended(
     let required: Vec<_> = trust.sources.keys().copied().collect();
     let required = required.try_into().unwrap();
     with_governing(&j, now, |ctx| {
-        let raw = unhex(&j["registration"]);
+        let mut raw = unhex(&j["registration"]);
+        if phase == "short-lease" {
+            let mut fields = codec::map(&codec::decode_value(&raw).unwrap())
+                .unwrap()
+                .clone();
+            fields.insert(13, V::Uint(1));
+            raw = codec::encode(&V::Map(fields));
+        }
         let body = codec::decode_value(&raw).unwrap();
         if r2 {
             assert!(
@@ -332,8 +340,428 @@ fn with_fixture_extended(
             &mut anchor,
             &anchor_trust,
             &verified,
+            &time_trust,
         )
     })
+}
+
+#[test]
+fn native_expiry_reconnect_cannot_reuse_session_or_reset_time() {
+    use owner::Authority;
+    with_fixture(|provider, body, now, monotonic| {
+        let mut gateway = owner::Gateway::new(body.clone(), [8; 16], 0).unwrap();
+        let peer = codec::bytes(codec::get(codec::map(body).unwrap(), 8).unwrap(), 32, false)
+            .unwrap()
+            .try_into()
+            .unwrap();
+        gateway.attach(1, [b's'; 16], peer, now).unwrap();
+        let mut transport = LocalRegistrationTransport::default();
+        let challenge = gateway
+            .handle(
+                1,
+                &registration_envelope(body.clone(), 24576, 1),
+                now,
+                Some(provider),
+                &mut transport,
+            )
+            .unwrap()
+            .unwrap();
+        let proof = registration_proof(body, &challenge, &mut transport);
+        gateway
+            .handle(
+                1,
+                &registration_envelope(proof, 24578, 2),
+                now,
+                Some(provider),
+                &mut transport,
+            )
+            .unwrap()
+            .unwrap();
+        let old = gateway.owner.clone().unwrap();
+        let ticket = gateway.begin_cleanup(1).unwrap();
+        assert!(gateway.finish_cleanup(&ticket).is_err());
+        assert!(gateway.owner.is_some());
+        ticket.complete(Err("named fixture cleanup failure"));
+        assert!(gateway.finish_cleanup(&ticket).is_err());
+        let retry = gateway.retry_cleanup(&ticket).unwrap();
+        retry.complete(Ok(()));
+        gateway.finish_cleanup(&retry).unwrap();
+        assert!(gateway.owner.is_none());
+        assert!(gateway.finish_cleanup(&ticket).is_err());
+
+        let mut next = old.binding.clone();
+        next.connection = 2;
+        next.session = [b'n'; 16];
+        assert!(
+            provider.verify(&next, body, now).is_err(),
+            "cleanup is not fresh authority for a different session"
+        );
+        // The transport can be absent while logical time passes. The retained
+        // signed measurement must age; no sleep or reset may disguise this gap.
+        let elapsed = old.expires.checked_sub(now).unwrap();
+        assert!(elapsed > 1);
+        monotonic.set(10 + elapsed * 1_000_000);
+        assert!(provider.verify(&next, body, old.expires).is_err());
+        assert_eq!(provider.revision(), 0);
+        monotonic.set(10);
+        assert!(provider.verify(&next, body, now).is_err());
+        assert_eq!(
+            provider.revision(),
+            0,
+            "clock rewind must not recover authority"
+        );
+        assert!(gateway.owner.is_none());
+    });
+}
+
+pub(crate) fn with_reconnect_fixture(
+    run: impl FnOnce(
+        &mut genesis_provider::GenesisAuthority<'_>,
+        &V,
+        u64,
+        &std::cell::Cell<u64>,
+        &initial::SuppliedInitialTimeTrust,
+    ),
+) {
+    let root = Root::new();
+    with_fixture_extended(
+        &root,
+        "short-lease",
+        false,
+        false,
+        |p, b, n, m, _, _, _, t| run(p, b, n, m, t),
+    );
+}
+
+pub(crate) fn reconnect_time(
+    trust: &initial::SuppliedInitialTimeTrust,
+    utc: u64,
+    monotonic: u64,
+    nonce: u8,
+) -> initial::VerifiedInitialTime {
+    let payload = codec::encode(&fixture_object(vec![
+        V::Text("NBSR-Connector-Initial-Time-review1".into()),
+        V::Uint(1),
+        V::Bytes(trust.cid.to_vec()),
+        V::Bytes(vec![b'B'; 32]),
+        V::Bytes(vec![nonce; 32]),
+        V::Uint(utc),
+        V::Uint(utc),
+    ]));
+    initial::InitialTimeAttempt::new(
+        trust.clone(),
+        trust.cid,
+        trust.scope_digest,
+        [b'B'; 32],
+        [nonce; 32],
+        monotonic,
+    )
+    .unwrap()
+    .accept_measurement(
+        &sign_fixture(&payload, b"initial-time", 29),
+        &payload,
+        monotonic,
+        0,
+    )
+    .unwrap()
+}
+
+#[test]
+fn native_reconnect_after_registration_expiry_requires_fresh_authority() {
+    use owner::Authority;
+    with_reconnect_fixture(|provider, body, now, monotonic, time_trust| {
+        let mut gateway = owner::Gateway::new(body.clone(), [8; 16], 0).unwrap();
+        let peer = codec::bytes(codec::get(codec::map(body).unwrap(), 8).unwrap(), 32, false)
+            .unwrap()
+            .try_into()
+            .unwrap();
+        gateway.attach(1, [b's'; 16], peer, now).unwrap();
+        let mut transport = LocalRegistrationTransport::default();
+        let challenge = gateway
+            .handle(
+                1,
+                &registration_envelope(body.clone(), 24576, 1),
+                now,
+                Some(provider),
+                &mut transport,
+            )
+            .unwrap()
+            .unwrap();
+        let proof = registration_proof(body, &challenge, &mut transport);
+        gateway
+            .handle(
+                1,
+                &registration_envelope(proof.clone(), 24578, 2),
+                now,
+                Some(provider),
+                &mut transport,
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(gateway.owner.as_ref().unwrap().expires, now + 1);
+        let old_binding = gateway.owner.as_ref().unwrap().binding.clone();
+        let mut impostor = owner::Gateway::new(body.clone(), [8; 16], 0).unwrap();
+        impostor.attach(1, [b's'; 16], peer, now).unwrap();
+        let impostor_ticket = impostor.begin_cleanup(1).unwrap();
+        impostor_ticket.complete(Ok(()));
+        assert!(
+            provider
+                .finish_cleanup_for_reconnect(&mut impostor, &impostor_ticket)
+                .is_err(),
+            "another gateway cannot retire the original owner"
+        );
+        assert!(gateway.owner.as_ref().unwrap().eligible);
+        impostor.finish_cleanup(&impostor_ticket).unwrap();
+        provider.poll_owner(&mut gateway).unwrap();
+        assert!(gateway.owner.as_ref().unwrap().eligible);
+        // Time service remains available during the Connector transport outage.
+        // Refresh before confidence expires, with the same commissioned signer.
+        monotonic.set(500_010);
+        provider
+            .install_initial_time(reconnect_time(
+                time_trust,
+                now * 1_000_000 + 500_000,
+                500_010,
+                1,
+            ))
+            .unwrap();
+        monotonic.set(1_000_010);
+        provider
+            .install_initial_time(reconnect_time(
+                time_trust,
+                (now + 1) * 1_000_000,
+                1_000_010,
+                2,
+            ))
+            .unwrap();
+        assert!(provider.poll_owner(&mut gateway).is_err());
+        assert!(!gateway.owner.as_ref().unwrap().eligible);
+        let ticket = gateway.begin_cleanup(1).unwrap();
+        assert!(
+            provider
+                .finish_cleanup_for_reconnect(&mut gateway, &ticket)
+                .is_err()
+        );
+        ticket.complete(Ok(()));
+        provider
+            .finish_cleanup_for_reconnect(&mut gateway, &ticket)
+            .unwrap();
+        assert!(gateway.owner.is_none());
+        assert!(
+            provider
+                .finish_cleanup_for_reconnect(&mut gateway, &ticket)
+                .is_err()
+        );
+        gateway.attach(2, [b'n'; 16], peer, now + 1).unwrap();
+        assert!(
+            gateway
+                .handle(
+                    2,
+                    &registration_envelope(proof, 24578, 3),
+                    now + 1,
+                    Some(provider),
+                    &mut transport
+                )
+                .is_err()
+        );
+        assert!(gateway.owner.is_none());
+        let mut fields = codec::map(body).unwrap().clone();
+        fields.insert(14, V::Uint(now + 1));
+        let next = V::Map(fields);
+        for field in [6, 8, 12, 13] {
+            let mut altered = codec::map(&next).unwrap().clone();
+            altered.insert(
+                field,
+                match field {
+                    6 => V::Text("other-gateway".into()),
+                    13 => V::Uint(2),
+                    _ => V::Bytes(vec![9; 32]),
+                },
+            );
+            let altered = V::Map(altered);
+            let mut binding = old_binding.clone();
+            binding.connection = 2;
+            binding.session = [b'n'; 16];
+            binding.digest = Sha256::digest(codec::encode(&altered)).into();
+            assert!(
+                provider.verify(&binding, &altered, now + 1).is_err(),
+                "reconnect changed commissioned scope/lease"
+            );
+        }
+        let mut reused = old_binding.clone();
+        reused.digest = Sha256::digest(codec::encode(&next)).into();
+        assert!(provider.verify(&reused, &next, now + 1).is_err());
+        let envelope = |body: V, kind, seq| {
+            let mut rid = b"nnnnnnnn".to_vec();
+            rid.extend(1u64.to_be_bytes());
+            codec::encode(&fixture_object(vec![
+                V::Uint(1),
+                V::Uint(kind),
+                V::Bytes(rid),
+                V::Bytes(vec![b'n'; 16]),
+                V::Uint(seq),
+                body,
+            ]))
+        };
+        let challenge = gateway
+            .handle(
+                2,
+                &envelope(next.clone(), 24576, 1),
+                now + 1,
+                Some(provider),
+                &mut transport,
+            )
+            .unwrap()
+            .unwrap();
+        assert!(gateway.owner.is_none());
+        let challenge = codec::decode(codec::ALPN, &challenge).unwrap();
+        let cm = codec::map(codec::get(codec::map(&challenge).unwrap(), 5).unwrap()).unwrap();
+        let req = codec::map(&next).unwrap();
+        let rid = codec::get(codec::map(&challenge).unwrap(), 2)
+            .unwrap()
+            .clone();
+        let context = codec::encode(&V::Array(vec![
+            V::Text("NBSR-CONNECTOR-REGISTRATION-CONTEXT-v1".into()),
+            V::Uint(1),
+            V::Bytes(vec![b'n'; 16]),
+            rid,
+            cm[&1].clone(),
+            cm[&2].clone(),
+            req[&4].clone(),
+            req[&5].clone(),
+            req[&6].clone(),
+            req[&8].clone(),
+            req[&12].clone(),
+        ]));
+        let proof = fixture_object(vec![
+            V::Uint(1),
+            cm[&1].clone(),
+            cm[&2].clone(),
+            V::Bytes(
+                owner::Transport::export(
+                    &mut transport,
+                    "EXPORTER-NBSR-Connector-Registration-v1",
+                    &context,
+                )
+                .unwrap()
+                .to_vec(),
+            ),
+        ]);
+        gateway
+            .handle(
+                2,
+                &envelope(proof, 24578, 2),
+                now + 1,
+                Some(provider),
+                &mut transport,
+            )
+            .unwrap()
+            .unwrap();
+        assert!(gateway.owner.as_ref().unwrap().eligible);
+        assert_eq!(gateway.owner.as_ref().unwrap().generation, 2);
+        let ticket = gateway.begin_cleanup(2).unwrap();
+        ticket.complete(Ok(()));
+        provider
+            .finish_cleanup_for_reconnect(&mut gateway, &ticket)
+            .unwrap();
+        assert!(gateway.owner.is_none());
+    });
+}
+
+#[test]
+fn native_reconnect_clock_refresh_preserves_failure_latch() {
+    use owner::Authority;
+    for case in ["gap", "wrong-role", "rollback", "subsecond-rollback"] {
+        with_reconnect_fixture(|provider, _, now, monotonic, trust| {
+            let at = if case == "gap" { 1_000_011 } else { 500_010 };
+            monotonic.set(at);
+            let mut role = trust.clone();
+            if case == "wrong-role" {
+                role.scope_digest[0] ^= 1;
+            }
+            let utc = if case == "rollback" {
+                (now - 1) * 1_000_000
+            } else if case == "subsecond-rollback" {
+                now * 1_000_000
+            } else {
+                now * 1_000_000 + 500_000
+            };
+            assert!(
+                provider
+                    .install_initial_time(reconnect_time(&role, utc, at, 3))
+                    .is_err()
+            );
+            assert_eq!(provider.revision(), 0);
+            assert!(
+                provider
+                    .install_initial_time(reconnect_time(trust, now * 1_000_000 + 500_000, at, 4))
+                    .is_err()
+            );
+            assert_eq!(provider.revision(), 0);
+        });
+    }
+}
+
+#[test]
+fn native_reconnect_stale_publication_blocks_new_use() {
+    with_reconnect_fixture(|provider, body, now, monotonic, trust| {
+        let mut gateway = owner::Gateway::new(body.clone(), [8; 16], 0).unwrap();
+        let peer = codec::bytes(codec::get(codec::map(body).unwrap(), 8).unwrap(), 32, false)
+            .unwrap()
+            .try_into()
+            .unwrap();
+        gateway.attach(1, [b's'; 16], peer, now).unwrap();
+        let mut transport = LocalRegistrationTransport::default();
+        gateway
+            .handle(
+                1,
+                &registration_envelope(body.clone(), 24576, 1),
+                now,
+                Some(provider),
+                &mut transport,
+            )
+            .unwrap();
+        let ticket = gateway.begin_cleanup(1).unwrap();
+        ticket.complete(Ok(()));
+        provider
+            .finish_cleanup_for_reconnect(&mut gateway, &ticket)
+            .unwrap();
+        // Qualified time continues, but no new publication/anchor evidence arrives.
+        for step in 1..=8u64 {
+            let at = 10 + step * 500_000;
+            monotonic.set(at);
+            provider
+                .install_initial_time(reconnect_time(
+                    trust,
+                    now * 1_000_000 + step * 500_000,
+                    at,
+                    step as u8,
+                ))
+                .unwrap();
+        }
+        gateway.attach(2, [b'n'; 16], peer, now + 4).unwrap();
+        let mut fields = codec::map(body).unwrap().clone();
+        fields.insert(14, V::Uint(now + 4));
+        let mut rid = vec![b'n'; 8];
+        rid.extend(1u64.to_be_bytes());
+        let wire = codec::encode(&fixture_object(vec![
+            V::Uint(1),
+            V::Uint(24576),
+            V::Bytes(rid),
+            V::Bytes(vec![b'n'; 16]),
+            V::Uint(1),
+            V::Map(fields),
+        ]));
+        assert!(
+            gateway
+                .handle(2, &wire, now + 4, Some(provider), &mut transport)
+                .is_err()
+        );
+        assert!(gateway.owner.is_none());
+        let ticket = gateway.begin_cleanup(2).unwrap();
+        ticket.complete(Ok(()));
+        gateway.finish_cleanup(&ticket).unwrap();
+    });
 }
 
 #[test]
@@ -499,7 +927,7 @@ fn pending_r2_negative_requires_anchored_safe_successor() {
             "none",
             false,
             true,
-            |provider, body, now, _, ledger, anchor_trust, bootstrap| {
+            |provider, body, now, monotonic, ledger, anchor_trust, bootstrap, time_trust| {
                 let mut gateway = owner::Gateway::new(body.clone(), [8; 16], 0).unwrap();
                 let peer =
                     codec::bytes(codec::get(codec::map(body).unwrap(), 8).unwrap(), 32, false)
@@ -688,9 +1116,175 @@ fn pending_r2_negative_requires_anchored_safe_successor() {
                 let ticket = ticket.unwrap_or_else(|| gateway.begin_cleanup(1).unwrap());
                 assert!(gateway.finish_cleanup(&ticket).is_err());
                 ticket.complete(Ok(()));
-                gateway.finish_cleanup(&ticket).unwrap();
+                provider
+                    .finish_cleanup_for_reconnect(&mut gateway, &ticket)
+                    .unwrap();
                 assert!(gateway.owner.is_none());
+                monotonic.set(500_010);
+                provider
+                    .install_initial_time(reconnect_time(
+                        time_trust,
+                        now * 1_000_000 + 500_000,
+                        500_010,
+                        7,
+                    ))
+                    .unwrap();
+                gateway.attach(2, [b'n'; 16], peer, now).unwrap();
+                let mut rid = vec![b'n'; 8];
+                rid.extend(1u64.to_be_bytes());
+                let request = codec::encode(&fixture_object(vec![
+                    V::Uint(1),
+                    V::Uint(24576),
+                    V::Bytes(rid),
+                    V::Bytes(vec![b'n'; 16]),
+                    V::Uint(1),
+                    body.clone(),
+                ]));
+                assert!(
+                    gateway
+                        .handle(2, &request, now, Some(provider), &mut transport)
+                        .is_err(),
+                    "fresh clock and session must retain revocation denial"
+                );
+                assert!(gateway.owner.is_none());
+                let ticket = gateway.begin_cleanup(2).unwrap();
+                ticket.complete(Ok(()));
+                gateway.finish_cleanup(&ticket).unwrap();
             },
         );
     }
+}
+
+#[test]
+fn native_verified_service_name_binding_is_not_a_registration_permit() {
+    with_fixture(|provider, body, _, _| {
+        let binding = provider.verified_service_name();
+        assert_eq!(
+            binding.service().as_slice(),
+            codec::bytes(codec::get(codec::map(body).unwrap(), 3).unwrap(), 32, false).unwrap()
+        );
+        assert_eq!(
+            binding.digest(),
+            <[u8; 32]>::from(Sha256::digest(binding.name().as_bytes()))
+        );
+        assert_ne!(binding.service(), binding.digest());
+        assert!(!binding.name().is_empty());
+        // Identity provenance exists before registration, so it cannot be READY.
+    });
+}
+
+pub(crate) fn with_registered_gateway_fixture(
+    r2: bool,
+    run: impl FnOnce(
+        &mut genesis_provider::GenesisAuthority<'_>,
+        &mut owner::Gateway,
+        &V,
+        u64,
+        &std::cell::Cell<u64>,
+        &initial::SuppliedInitialTimeTrust,
+    ),
+) {
+    let root = Root::new();
+    with_fixture_extended(
+        &root,
+        if r2 { "none" } else { "short-lease" },
+        false,
+        r2,
+        |provider, body, now, monotonic, _, _, _, trust| {
+            let mut gateway = owner::Gateway::new(body.clone(), [8; 16], 0).unwrap();
+            let peer = codec::bytes(codec::get(codec::map(body).unwrap(), 8).unwrap(), 32, false)
+                .unwrap()
+                .try_into()
+                .unwrap();
+            gateway.attach(1, [b's'; 16], peer, now).unwrap();
+            let mut transport = LocalRegistrationTransport::default();
+            let challenge = gateway
+                .handle(
+                    1,
+                    &registration_envelope(body.clone(), 24576, 1),
+                    now,
+                    Some(provider),
+                    &mut transport,
+                )
+                .unwrap()
+                .unwrap();
+            let proof = registration_proof(body, &challenge, &mut transport);
+            gateway
+                .handle(
+                    1,
+                    &registration_envelope(proof, 24578, 2),
+                    now,
+                    Some(provider),
+                    &mut transport,
+                )
+                .unwrap()
+                .unwrap();
+            run(provider, &mut gateway, body, now, monotonic, trust);
+            let ticket = gateway
+                .begin_cleanup(gateway.owner.as_ref().unwrap().binding.connection)
+                .unwrap();
+            assert!(
+                gateway.finish_cleanup(&ticket).is_err(),
+                "unconfirmed cleanup cannot release owner"
+            );
+            ticket.complete(Ok(()));
+            provider
+                .finish_cleanup_for_reconnect(&mut gateway, &ticket)
+                .unwrap();
+            assert!(gateway.owner.is_none());
+        },
+    );
+}
+
+pub(crate) fn reconnect_registered_gateway(
+    p: &mut genesis_provider::GenesisAuthority<'_>,
+    g: &mut owner::Gateway,
+    body: &V,
+    now: u64,
+) {
+    let old = g.owner.clone().unwrap();
+    let ticket = g.begin_cleanup(old.binding.connection).unwrap();
+    assert!(p.finish_cleanup_for_reconnect(g, &ticket).is_err());
+    ticket.complete(Ok(()));
+    p.finish_cleanup_for_reconnect(g, &ticket).unwrap();
+    let peer = codec::bytes(codec::get(codec::map(body).unwrap(), 8).unwrap(), 32, false)
+        .unwrap()
+        .try_into()
+        .unwrap();
+    g.attach(2, [b'n'; 16], peer, now).unwrap();
+    let mut fields = codec::map(body).unwrap().clone();
+    fields.insert(14, V::Uint(now));
+    let next = V::Map(fields);
+    let envelope = |body, kind, seq| {
+        let raw = registration_envelope(body, kind, seq);
+        let mut fields = codec::map(&codec::decode_value(&raw).unwrap())
+            .unwrap()
+            .clone();
+        fields.insert(3, V::Bytes(vec![b'n'; 16]));
+        fields.insert(
+            2,
+            V::Bytes([b"nnnnnnnn".as_slice(), &1u64.to_be_bytes()].concat()),
+        );
+        codec::encode(&V::Map(fields))
+    };
+    let mut transport = LocalRegistrationTransport::default();
+    let challenge = g
+        .handle(
+            2,
+            &envelope(next.clone(), 24576, 1),
+            now,
+            Some(p),
+            &mut transport,
+        )
+        .unwrap()
+        .unwrap();
+    let proof = registration_proof(&next, &challenge, &mut transport);
+    g.handle(2, &envelope(proof, 24578, 2), now, Some(p), &mut transport)
+        .unwrap()
+        .unwrap();
+    assert!(g.owner.as_ref().unwrap().eligible);
+    assert!(g.owner.as_ref().unwrap().generation > old.generation);
+    assert!(p.application_admission(g, Some(&old), |_| Ok(())).is_err());
+    assert!(p.finish_cleanup_for_reconnect(g, &ticket).is_err());
+    assert!(g.owner.as_ref().unwrap().eligible);
 }
