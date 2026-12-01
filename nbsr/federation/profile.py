@@ -479,6 +479,12 @@ _RECEIVE_ACK_DROP_REPLACEMENTS = frozenset({"crates/nbsr-transport/src/quinn_ada
 
 def assert_receive_ack_drop_core_overlay(root: Path) -> None:
     """Validate the approved one-file successor, preserving the lifecycle inventory."""
+    _assert_receive_ack_drop_core_overlay(root, {})
+
+
+def _assert_receive_ack_drop_core_overlay(
+    root: Path, replacement_overrides: dict[str, dict[str, object]],
+) -> None:
     root = root.resolve()
     raw, overlay = _read_json_authority(root / _RECEIVE_ACK_DROP_PATH, "receive ACK drop authority")
     if hashlib.sha256(raw).hexdigest() != _RECEIVE_ACK_DROP_SHA256:
@@ -500,7 +506,40 @@ def assert_receive_ack_drop_core_overlay(root: Path) -> None:
     replacements = _closed_replacements(
         root, overlay["replacements"], _RECEIVE_ACK_DROP_REPLACEMENTS, "receive ACK drop",
     )
+    replacements.update(replacement_overrides)
     _assert_transport_lifecycle_core_overlay(root, replacements)
+
+
+_CONNECTOR_P2D_PATH = "docs/protocol/registries/core-v0.2-connector-p2d-overlay.json"
+_CONNECTOR_P2D_SHA256 = "9bd559f1c9d1d13e9b16a68a281e10c087105c6612712c0c9b0e6cd7c3bc723d"
+_CONNECTOR_P2D_SOURCE = "469ee1153abeb4f8b55a288ce2c4d6a223cfd48d"
+_CONNECTOR_P2D_REPLACEMENTS = frozenset({"crates/nbsr-transport/src/quinn_adapter.rs"})
+
+
+def assert_connector_p2d_core_overlay(root: Path) -> None:
+    """Validate the approved one-file successor, preserving the lifecycle inventory."""
+    root = root.resolve()
+    raw, overlay = _read_json_authority(root / _CONNECTOR_P2D_PATH, "connector P2D authority")
+    if hashlib.sha256(raw).hexdigest() != _CONNECTOR_P2D_SHA256:
+        raise CoreBaselineError("modified connector P2D authority digest")
+    if set(overlay) != {
+        "format_version", "authority_id", "status", "source_commit", "parent_overlay", "replacements",
+    }:
+        raise CoreBaselineError("invalid connector P2D authority schema")
+    if (
+        type(overlay["format_version"]) is not int or overlay["format_version"] != 1
+        or overlay["authority_id"] != "NBSR-CONNECTOR-P2D-2026-12-01"
+        or overlay["status"] != "ACTIVE_AUTHORITY"
+        or overlay["source_commit"] != _CONNECTOR_P2D_SOURCE
+        or overlay["parent_overlay"] != {
+            "path": _RECEIVE_ACK_DROP_PATH, "sha256": _RECEIVE_ACK_DROP_SHA256,
+        }
+    ):
+        raise CoreBaselineError("invalid connector P2D authority chain")
+    replacements = _closed_replacements(
+        root, overlay["replacements"], _CONNECTOR_P2D_REPLACEMENTS, "connector P2D",
+    )
+    _assert_receive_ack_drop_core_overlay(root, replacements)
 
 
 def assert_transport_lifecycle_core_overlay(root: Path) -> None:

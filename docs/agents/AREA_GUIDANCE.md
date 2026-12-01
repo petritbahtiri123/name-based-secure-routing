@@ -80,7 +80,7 @@ are evidence, not extra runtime gates. Later changes to pinned source require
 their own reviewed versioned authority; never refresh an older overlay in place.
 The receive/ACK-drop successor adds exactly one adapter override bound to its
 reviewed source commit. Keep the lifecycle validator historical; the current-source
-gate explicitly selects `assert_receive_ack_drop_core_overlay`. Its registry is
+gate for the historical snapshot selects `assert_receive_ack_drop_core_overlay`. Its registry is
 `docs/protocol/registries/core-v0.2-receive-ack-drop-overlay.json`; the other six
 transport bindings and original inventory remain inherited unchanged.
 Focused regressions include `tests/federation/test_receive_ack_drop_overlay.py`,
@@ -558,3 +558,14 @@ choose a new IDNA profile based on predicate parity. The bounded native `connect
 its explicit ordinary-LDH genesis subset; see the native-genesis review. Full
 semantic coverage, all-mode governance, currentness and runtime READY remain
 separate gates. Run it with the existing bounded offline Cargo supervisor/cache.
+
+## Connector P2D selected-source successor
+
+The current-source baseline gate selects `assert_connector_p2d_core_overlay` with
+`docs/protocol/registries/core-v0.2-connector-p2d-overlay.json`, bound to source
+`469ee1153abeb4f8b55a288ce2c4d6a223cfd48d`. It overrides only the adapter and
+validates the unchanged receive/ACK parent, historical inventory and dependencies.
+Run `tests/federation/test_connector_p2d_overlay.py` with the baseline and historical
+overlay neighbors. This is selected-source CI authority only, not commissioning,
+runtime authority, VM evidence or production readiness. Historical validators and
+pins remain unchanged; future adapter changes require another reviewed authority.

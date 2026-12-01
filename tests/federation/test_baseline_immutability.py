@@ -7,7 +7,7 @@ import pytest
 from nbsr.federation.profile import (
     CoreBaselineError,
     assert_core_baseline_lock_authority,
-    assert_receive_ack_drop_core_overlay,
+    assert_connector_p2d_core_overlay,
 )
 
 
@@ -19,6 +19,7 @@ DEMO_ACK_OVERLAY_PATH = ROOT / "docs/protocol/registries/core-v0.2-demo-ack-over
 TRANSPORT_OVERLAY_PATH = ROOT / "docs/protocol/registries/core-v0.2-transport-lifecycle-overlay.json"
 RECEIVE_ACK_OVERLAY_PATH = ROOT / "docs/protocol/registries/core-v0.2-receive-ack-drop-overlay.json"
 
+P2D_OVERLAY_PATH = ROOT / "docs/protocol/registries/core-v0.2-connector-p2d-overlay.json"
 
 def _git_blob(relative: str) -> bytes:
     return subprocess.run(
@@ -65,6 +66,7 @@ def _copy_locked_baseline(destination: Path) -> None:
     transport = json.loads(TRANSPORT_OVERLAY_PATH.read_bytes())
     _write(destination, TRANSPORT_OVERLAY_PATH.relative_to(ROOT).as_posix(), TRANSPORT_OVERLAY_PATH.read_bytes())
     _write(destination, RECEIVE_ACK_OVERLAY_PATH.relative_to(ROOT).as_posix(), RECEIVE_ACK_OVERLAY_PATH.read_bytes())
+    _write(destination, P2D_OVERLAY_PATH.relative_to(ROOT).as_posix(), P2D_OVERLAY_PATH.read_bytes())
     for relative in lock["artifacts"]:
         _write(destination, relative, _candidate_blob(relative))
     for entry in transport["supplemental_dependencies"]:
@@ -74,7 +76,7 @@ def _copy_locked_baseline(destination: Path) -> None:
 def test_core_v02_baseline_accepts_exact_110_artifact_inventory(tmp_path: Path) -> None:
     _copy_locked_baseline(tmp_path)
     assert assert_core_baseline_lock_authority(tmp_path) is None
-    assert assert_receive_ack_drop_core_overlay(tmp_path) is None
+    assert assert_connector_p2d_core_overlay(tmp_path) is None
 
 
 def test_core_v02_baseline_rejects_modified_artifact(tmp_path: Path) -> None:
@@ -82,14 +84,14 @@ def test_core_v02_baseline_rejects_modified_artifact(tmp_path: Path) -> None:
     target = tmp_path / "docs/protocol/core-v0.1-wire.md"
     target.write_bytes(target.read_bytes() + b"mutation")
     with pytest.raises(CoreBaselineError, match="modified"):
-        assert_receive_ack_drop_core_overlay(tmp_path)
+        assert_connector_p2d_core_overlay(tmp_path)
 
 
 def test_core_v02_baseline_rejects_removed_artifact(tmp_path: Path) -> None:
     _copy_locked_baseline(tmp_path)
     (tmp_path / "docs/protocol/core-v0.1-wire.md").unlink()
     with pytest.raises(CoreBaselineError, match="missing"):
-        assert_receive_ack_drop_core_overlay(tmp_path)
+        assert_connector_p2d_core_overlay(tmp_path)
 
 
 def test_core_v02_baseline_rejects_added_artifact_in_locked_scope(tmp_path: Path) -> None:
@@ -97,4 +99,4 @@ def test_core_v02_baseline_rejects_added_artifact_in_locked_scope(tmp_path: Path
     extra = tmp_path / "nbsr/protocol/unlisted.py"
     extra.write_text("unlisted = True\n", encoding="utf-8")
     with pytest.raises(CoreBaselineError, match="unlisted"):
-        assert_receive_ack_drop_core_overlay(tmp_path)
+        assert_connector_p2d_core_overlay(tmp_path)
