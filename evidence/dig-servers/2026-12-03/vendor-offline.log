@@ -1,0 +1,10 @@
+error: failed to sync
+
+Caused by:
+  failed to download packages for <LOCAL_USER>\Documents\Codex\2026-12-03\dig4k-functional-preflight-9c859ac6\dig-source\crates\nbsr-connector-stage3
+
+Caused by:
+  failed to download `bumpalo v3.20.3`
+
+Caused by:
+  attempting to make an HTTP request, but --offline was specified

@@ -1,0 +1,67 @@
+{
+  "date": "2026-12-03",
+  "pass": true,
+  "functional_cases_passed": 5,
+  "functional_cases_failed": 0,
+  "cleanup_confirmed": true,
+  "temporary_ssh_key_retired": true,
+  "cases": {
+    "registration-allow-01": {
+      "case": "allow",
+      "pass": true,
+      "cleanup_confirmed": true,
+      "seconds": 25.75620450009592,
+      "receipt": "registration-allow-01/result.json",
+      "redacted_log": "registration-allow-01/redacted.log"
+    },
+    "registration-proof-clock-loss-01": {
+      "case": "proof-clock-loss",
+      "pass": true,
+      "cleanup_confirmed": true,
+      "seconds": 23.98877659998834,
+      "receipt": "registration-proof-clock-loss-01/result.json",
+      "redacted_log": "registration-proof-clock-loss-01/redacted.log"
+    },
+    "application-allowed-01": {
+      "case": "allowed",
+      "pass": true,
+      "cleanup_confirmed": true,
+      "seconds": 18.351879900088534,
+      "receipt": "application-allowed-01/result.json",
+      "redacted_log": "application-allowed-01/redacted.log"
+    },
+    "application-policy_denied-01": {
+      "case": "policy_denied",
+      "pass": true,
+      "cleanup_confirmed": true,
+      "seconds": 20.693689699983224,
+      "receipt": "application-policy_denied-01/result.json",
+      "redacted_log": "application-policy_denied-01/redacted.log"
+    },
+    "application-invalid_proof-01": {
+      "case": "invalid_proof",
+      "pass": true,
+      "cleanup_confirmed": true,
+      "seconds": 19.541356100002304,
+      "receipt": "application-invalid_proof-01/result.json",
+      "redacted_log": "application-invalid_proof-01/redacted.log"
+    }
+  },
+  "separate_results": {
+    "go_rust_registration": "allow and proof-clock-loss passed across DIG under fixture authority",
+    "python_application": "allow, disabled-policy denial and invalid-proof denial passed across DIG"
+  },
+  "not_proven": [
+    "integrated Go/Rust registration-to-application path",
+    "production authority/readiness",
+    "capacity or endurance",
+    "independent Quantix attestation"
+  ],
+  "retained_failed_attempts": [
+    "offline-dependency-check.json",
+    "vendor-offline.log",
+    "rust-build-01.json"
+  ],
+  "draft": "DRAFT-QUANTIX-REVIEW.md",
+  "sent_to_quantix": false
+}

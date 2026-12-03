@@ -1,0 +1,23 @@
+{
+  "review": "one focused parent correctness/security review",
+  "scope": [
+    "network-only Go/Rust source diff",
+    "controller address/hash/host/cleanup checks",
+    "Python application workers and exact-root cleanup",
+    "receipt and evidence consistency"
+  ],
+  "confirmed_important_findings": [],
+  "checks": [
+    "original authorization modules and historical manifests unchanged",
+    "private-only listener/client binds",
+    "TLS certificate and peer checks retained",
+    "negative cases prove arrival at gateway and zero origin attempts/connections/requests",
+    "all worker results, process exits and cleanup receipts verified",
+    "temporary key retirement verified"
+  ],
+  "limitations": [
+    "fixture authorities and issuer/resolver inputs",
+    "Python application path is separate from Go/Rust",
+    "no full-repository security audit or performance claim"
+  ]
+}

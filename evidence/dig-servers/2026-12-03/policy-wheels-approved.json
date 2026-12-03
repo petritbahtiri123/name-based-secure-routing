@@ -1,0 +1,31 @@
+{
+  "command": [
+    "<LOCAL_USER>\\AppData\\Local\\Programs\\Python\\Python314\\python.exe",
+    "-m",
+    "pip",
+    "download",
+    "--disable-pip-version-check",
+    "--only-binary=:all:",
+    "--platform",
+    "manylinux2014_x86_64",
+    "--platform",
+    "manylinux_2_28_x86_64",
+    "--python-version",
+    "312",
+    "--implementation",
+    "cp",
+    "--abi",
+    "cp312",
+    "--dest",
+    "<LOCAL_USER>\\Documents\\Codex\\2026-12-03\\dig4k-functional-preflight-9c859ac6\\policy-wheels",
+    "-r",
+    "<LOCAL_USER>\\Documents\\Codex\\2026-12-03\\dig4k-functional-preflight-9c859ac6\\kit-copy\\nbsr-dig4k-functional-kit-v2\\requirements-policy-demo.txt"
+  ],
+  "cwd": "<LOCAL_USER>\\Documents\\Codex\\2026-12-03\\dig4k-functional-preflight-9c859ac6",
+  "exit_code": 0,
+  "aborted": false,
+  "cleanup_confirmed": true,
+  "seconds": 9.02941340021789,
+  "start_free": 14850891776,
+  "end_free": 14835539968
+}

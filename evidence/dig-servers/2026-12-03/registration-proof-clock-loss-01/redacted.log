@@ -1,0 +1,6 @@
+client staged_sha256_verified
+server staged_sha256_verified
+client composed_control_pass owner_count=0 socket_released=true
+server composed_control_pass case=proof-clock-loss native_authority=true real_tls_exporter=true owner_count=0 socket_released=true
+client staging_removed
+server staging_removed

@@ -1,0 +1,81 @@
+{
+  "case": "allowed",
+  "pass": true,
+  "cleanup_confirmed": true,
+  "cleanup": {
+    "client": {
+      "cleanup_confirmed": true,
+      "root": "/tmp/nbsr-dig-app-58e9e3055a55",
+      "files_removed": 367,
+      "owned_processes_remaining": 0
+    },
+    "server": {
+      "cleanup_confirmed": true,
+      "root": "/tmp/nbsr-dig-app-58e9e3055a55",
+      "files_removed": 367,
+      "owned_processes_remaining": 0
+    }
+  },
+  "scope": "DIG cross-VM Python NameRelay application fixture; separate from Go/Rust registration; fixture issuer and resolver",
+  "elapsed_seconds": 18.351879900088534,
+  "staging_root": "/tmp/nbsr-dig-app-58e9e3055a55",
+  "bundle_sha256": "420cd5d43b8841b30a4ceaf36146e626c8b937392269ae51382f8c6447cb72ac",
+  "worker_sha256": "531c190214d1dae34902828d86133b30643dc2e73db6dea6ce14c9b802b73631",
+  "receipts": {
+    "client": {
+      "kind": "client_result",
+      "case": "allowed",
+      "passed": true,
+      "local_address": [
+        "10.74.20.2",
+        41095
+      ],
+      "peer_address": [
+        "10.74.20.3",
+        44737
+      ],
+      "tls": "TLSv1.3",
+      "admission": "allowed",
+      "response_verified": true,
+      "socket_released": true
+    },
+    "server": {
+      "kind": "server_result",
+      "case": "allowed",
+      "passed": true,
+      "counts": {
+        "service_connections": 1,
+        "service_requests": 1,
+        "gateway_connections": 1,
+        "admission_allowed": 1,
+        "origin_connect_started": 1
+      },
+      "peers": [
+        "10.74.20.2"
+      ],
+      "gateway_address": [
+        "10.74.20.3",
+        44737
+      ],
+      "service_address": [
+        "127.0.0.1",
+        43881
+      ],
+      "errors": [],
+      "cleanup": {
+        "tasks": 0,
+        "relay_connections": 0,
+        "gateway_socket_released": true,
+        "service_socket_released": true
+      }
+    }
+  },
+  "events": [
+    "client payload_sha256_verified",
+    "server payload_sha256_verified",
+    "allowed cross_vm_application_verified",
+    "client staging_removed",
+    "server staging_removed"
+  ],
+  "errors": []
+}

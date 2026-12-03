@@ -1,0 +1,36 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling libc v0.2.189
+   Compiling syn v3.0.3
+   Compiling syn v2.0.119
+   Compiling ring v0.17.14
+   Compiling thiserror-impl v2.0.19
+   Compiling thiserror v2.0.19
+   Compiling getrandom v0.2.17
+   Compiling synstructure v0.13.2
+   Compiling getrandom v0.4.3
+   Compiling asn1-rs-derive v0.6.0
+   Compiling asn1-rs-impl v0.2.0
+   Compiling displaydoc v0.2.7
+   Compiling rustls v0.23.43
+   Compiling asn1-rs v0.7.2
+   Compiling rustls-webpki v0.103.13
+   Compiling socket2 v0.6.5
+   Compiling oid-registry v0.8.1
+   Compiling rand v0.10.2
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling tokio-macros v2.7.2
+   Compiling mio v1.2.2
+   Compiling serde_json v1.0.151
+   Compiling quinn-proto v0.11.16
+   Compiling tokio v1.53.1
+   Compiling curve25519-dalek v4.1.3
+   Compiling quinn-udp v0.5.15
+   Compiling der-parser v10.0.0
+   Compiling x509-parser v0.18.1
+   Compiling rcgen v0.14.8
+   Compiling ed25519-dalek v2.2.0
+   Compiling quinn v0.11.11
+   Compiling nbsr-connector-stage3 v0.1.0 (/src/crates/nbsr-connector-stage3)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 04s
+dig4k-rust-build02-9c859ac6

@@ -1,0 +1,17 @@
+{
+  "command": [
+    "cargo",
+    "vendor",
+    "--locked",
+    "--manifest-path",
+    "<LOCAL_USER>\\Documents\\Codex\\2026-12-03\\dig4k-functional-preflight-9c859ac6\\dig-source\\crates\\nbsr-connector-stage3\\Cargo.toml",
+    "<LOCAL_USER>\\Documents\\Codex\\2026-12-03\\dig4k-functional-preflight-9c859ac6\\vendor"
+  ],
+  "cwd": "<LOCAL_USER>\\Documents\\Codex\\2026-12-03\\dig4k-functional-preflight-9c859ac6",
+  "exit_code": 0,
+  "aborted": false,
+  "cleanup_confirmed": true,
+  "seconds": 26.178925100015476,
+  "start_free": 15873933312,
+  "end_free": 15599378432
+}

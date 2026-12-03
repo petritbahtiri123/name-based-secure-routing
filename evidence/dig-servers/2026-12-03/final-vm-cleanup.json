@@ -1,0 +1,14 @@
+{
+  "client": {
+    "remaining_trial_roots": [],
+    "remaining_trial_pids": [],
+    "remaining_application_listener_ports": [],
+    "pass": true
+  },
+  "gateway": {
+    "remaining_trial_roots": [],
+    "remaining_trial_pids": [],
+    "remaining_application_listener_ports": [],
+    "pass": true
+  }
+}

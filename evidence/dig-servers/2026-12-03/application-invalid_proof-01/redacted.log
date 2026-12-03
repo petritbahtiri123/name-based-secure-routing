@@ -1,0 +1,5 @@
+client payload_sha256_verified
+server payload_sha256_verified
+invalid_proof cross_vm_application_verified
+client staging_removed
+server staging_removed

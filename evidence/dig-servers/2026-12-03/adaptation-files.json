@@ -1,0 +1,32 @@
+[
+  {
+    "path": "dig-source\\interop\\nbsr-go-peer\\connector\\stage3_test.go",
+    "before": "69efa79c4579537acadb3cc8199f2d2775229a9b60b975e06d39f87b37406488",
+    "after": "1aa28b5a04c6ff3e5bff01618f7e7fb4874c7b31b796244c1b214a91f89433f0"
+  },
+  {
+    "path": "dig-source\\interop\\nbsr-go-peer\\connector\\loopback_test.go",
+    "before": "dd8e1f73c19f8318825e4cebf90db6b1d1c59b10ec347dfee79657fbc30142c1",
+    "after": "b01e426e909c7647785dba640f43ce17f6972973ba418bf720b56258015be095"
+  },
+  {
+    "path": "dig-source\\crates\\nbsr-transport\\tests\\support\\connector_stage3_live.rs",
+    "before": "1b6375481978680549b29bc3b89360e2a12bc7623b942a4bc8c1678fb9c2523d",
+    "after": "fa2ae90946871f9bd7699f4befb8cf2ce22464abaced1f5680a4711f73d661f8"
+  },
+  {
+    "path": "kit-copy\\nbsr-dig4k-functional-kit-v2\\vm_pair.py",
+    "before": "f0771f2ba7883a22059caac96832a6798a52268f30bafed60bc18b9f3875bbfc",
+    "after": "daa2d00cf49a3022c5fdf75545d262f4280b1808f21b0f80eece6ac9e23fafbd"
+  },
+  {
+    "path": "kit-copy\\nbsr-dig4k-functional-kit-v2\\vm_pair_composed.py",
+    "before": "26233614bb9bfa191067d680f37285e82911082bc28a272ed2c5f198fbe5f78b",
+    "after": "9f427067063049ffb47624c2daeef2dca2205a33908dd6b640df1cf9ed0b1e44"
+  },
+  {
+    "path": "kit-copy\\nbsr-dig4k-functional-kit-v2\\run.py",
+    "before": "5e8c6e8faf41cd8c82c7fc43cde8dfa603e5ccc472d5b3bfba857d2213943fa3",
+    "after": "284668d2ad3c4351dc2583c8bba454baf528d018c6f3c584530136b6f967bbd3"
+  }
+]

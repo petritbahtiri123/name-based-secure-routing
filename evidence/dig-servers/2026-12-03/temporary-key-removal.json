@@ -1,0 +1,19 @@
+{
+  "client": {
+    "removed_task_entries": 2,
+    "unrelated_nonempty_entries_retained": 0,
+    "permissions_preserved": true,
+    "temporary_key_absent": true,
+    "sshd_configuration_changed": false,
+    "retired_key_login_rejected": true
+  },
+  "gateway": {
+    "removed_task_entries": 1,
+    "unrelated_nonempty_entries_retained": 0,
+    "permissions_preserved": true,
+    "temporary_key_absent": true,
+    "sshd_configuration_changed": false,
+    "retired_key_login_rejected": true
+  },
+  "local_key_files_removed": true
+}

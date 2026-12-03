@@ -1,0 +1,15 @@
+nbsr-gateway
+petrit
+lo               UNKNOWN        127.0.0.1/8
+eth0             UP             <GATEWAY_PUBLIC_IP>/32 metric 100
+enp7s0           UP             10.74.20.3/32 metric 100
+10.74.20.2 via 10.74.20.1 dev enp7s0 src 10.74.20.3 uid 1000
+    cache
+PING 10.74.20.2 (10.74.20.2) from 10.74.20.3 : 56(84) bytes of data.
+64 bytes from 10.74.20.2: icmp_seq=1 ttl=63 time=0.350 ms
+64 bytes from 10.74.20.2: icmp_seq=2 ttl=63 time=0.512 ms
+64 bytes from 10.74.20.2: icmp_seq=3 ttl=63 time=0.354 ms
+
+--- 10.74.20.2 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2043ms
+rtt min/avg/max/mdev = 0.350/0.405/0.512/0.075 ms

@@ -1,0 +1,22 @@
+{
+  "command": [
+    "go",
+    "test",
+    "-mod=readonly",
+    "-p",
+    "2",
+    "-tags",
+    "connector_development",
+    "-c",
+    "-o",
+    "<LOCAL_USER>\\Documents\\Codex\\2026-12-03\\dig4k-functional-preflight-9c859ac6\\build\\go-connector",
+    "./connector"
+  ],
+  "cwd": "<LOCAL_USER>\\Documents\\Codex\\2026-12-03\\dig4k-functional-preflight-9c859ac6\\dig-source\\interop\\nbsr-go-peer",
+  "exit_code": 0,
+  "aborted": false,
+  "cleanup_confirmed": true,
+  "seconds": 33.326048999791965,
+  "start_free": 14888189952,
+  "end_free": 14853496832
+}

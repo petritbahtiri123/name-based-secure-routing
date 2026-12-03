@@ -1,0 +1,30 @@
+{
+  "base_sha": "832b4d6d73af30b3f51c0b02b896980b4679f8cf",
+  "profile": "connector-stage3-composed-control-v1",
+  "synthetic_authority": true,
+  "ready": "NOT_ESTABLISHED",
+  "pass": true,
+  "errors": [],
+  "events": [
+    "client staged_sha256_verified",
+    "server staged_sha256_verified",
+    "client composed_control_pass owner_count=0 socket_released=true",
+    "server composed_control_pass case=allow native_authority=true real_tls_exporter=true owner_count=0 socket_released=true",
+    "client staging_removed",
+    "server staging_removed"
+  ],
+  "elapsed_seconds": 25.75620450009592,
+  "staging_root": "/tmp/nbsr-connector-38f485cf-c044cdff2782",
+  "local_ssh_exit_codes": [
+    0,
+    0
+  ],
+  "runner_sha256": "daa2d00cf49a3022c5fdf75545d262f4280b1808f21b0f80eece6ac9e23fafbd",
+  "cleanup_confirmed": true,
+  "case": "allow",
+  "artifact_hashes": {
+    "go-connector": "3f07642f373849ee6657ad7b5d0b20d6dbc22545b36f138aafd73cf2a99fe96d",
+    "rust-stage3-live": "6de36fde118d473f43ccd7b084c9e6716ceb3f0ce65d4c221de0ddaf12885c12"
+  },
+  "benchmark": false
+}

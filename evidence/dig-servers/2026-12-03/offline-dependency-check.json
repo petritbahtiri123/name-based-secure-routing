@@ -1,0 +1,25 @@
+{
+  "command": [
+    "docker",
+    "run",
+    "--pull=never",
+    "--name",
+    "dig4k-offline-dependency-check-9c859ac6",
+    "--network",
+    "none",
+    "--read-only",
+    "--cpus",
+    "2",
+    "--memory",
+    "2g",
+    "--mount",
+    "type=bind,source=<LOCAL_USER>\\Documents\\Codex\\2026-12-03\\dig4k-functional-preflight-9c859ac6\\dig-source,target=/src,readonly",
+    "--entrypoint",
+    "sh",
+    "nbsr-go-linux-check-cache:d88663af",
+    "-c",
+    "CARGO_TARGET_DIR=/target cargo metadata --locked --offline --manifest-path /src/crates/nbsr-connector-stage3/Cargo.toml --format-version 1 > /dev/null"
+  ],
+  "exit_code": 101,
+  "cleanup_confirmed": true
+}

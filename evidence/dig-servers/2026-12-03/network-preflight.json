@@ -1,0 +1,20 @@
+{
+  "utc": "2026-12-03T10:16:43.997857+00:00",
+  "checks": {
+    "client": {
+      "ssh_exit_code": 0,
+      "command": "hostname -s; id -un; ip -br -4 addr; ip -4 route get 10.74.20.3; ping -n -I 10.74.20.2 -c 3 -W 2 10.74.20.3",
+      "log": "client-network-preflight.log"
+    },
+    "gateway": {
+      "ssh_exit_code": 0,
+      "command": "hostname -s; id -un; ip -br -4 addr; ip -4 route get 10.74.20.2; ping -n -I 10.74.20.3 -c 3 -W 2 10.74.20.2",
+      "log": "gateway-network-preflight.log"
+    }
+  },
+  "registration": "NOT_RUN",
+  "application_allow_deny": "NOT_RUN",
+  "vm_test_processes_started": false,
+  "temporary_ssh_key_retained_for_authorized_test": true,
+  "cleanup": "No test staging or workers created; SSH public keys still installed"
+}

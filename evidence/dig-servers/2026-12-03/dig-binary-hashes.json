@@ -1,0 +1,13 @@
+{
+  "original": {
+    "go-connector": "dc566efa9a930db76233c655c945f2a054905837d4c36d7ec7b2b09eddf33dde",
+    "rust-stage3-live": "328dfe503369eab3e5c05c899df93b8ec4847e8e196c9bca995d59ba1fc8fec5"
+  },
+  "adapted": {
+    "go-connector": "3f07642f373849ee6657ad7b5d0b20d6dbc22545b36f138aafd73cf2a99fe96d",
+    "rust-stage3-live": "6de36fde118d473f43ccd7b084c9e6716ceb3f0ce65d4c221de0ddaf12885c12"
+  },
+  "profile": "debug Rust / Go test binary",
+  "source_provenance": "source-provenance.json",
+  "patch": "dig-adaptation.diff"
+}
