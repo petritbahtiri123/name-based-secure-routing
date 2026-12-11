@@ -12,6 +12,11 @@ pub struct Trial {
 }
 impl Trial {
     pub fn start(p: &wire::Pki) -> Self {
+        Self::bind(p, None)
+    }
+
+    pub fn bind(p: &wire::Pki, vm_case: Option<&str>) -> Self {
+        let vm_case = vm_case.map(str::to_owned);
         let crypto = Arc::new(rustls::crypto::ring::default_provider());
         let mut roots = rustls::RootCertStore::empty();
         roots.add(p.ca.clone()).unwrap();
@@ -42,7 +47,12 @@ impl Trial {
         transport.max_concurrent_uni_streams(0u32.into());
         transport.max_idle_timeout(Some(Duration::from_secs(5).try_into().unwrap()));
         config.transport_config(Arc::new(transport));
-        let endpoint = quinn::Endpoint::server(config, "127.0.0.1:0".parse().unwrap()).unwrap();
+        let bind = if vm_case.is_some() {
+            "10.77.0.1:0"
+        } else {
+            "127.0.0.1:0"
+        };
+        let endpoint = quinn::Endpoint::server(config, bind.parse().unwrap()).unwrap();
         let socket = endpoint.local_addr().unwrap();
         let acceptor = endpoint.clone();
         let cert = p.client.clone();
@@ -52,6 +62,9 @@ impl Trial {
             })
             .await
             .unwrap();
+            if vm_case.is_some() {
+                assert_eq!(conn.remote_address().ip().to_string(), "10.77.0.2");
+            }
             let peer = conn
                 .peer_identity()
                 .unwrap()
@@ -86,7 +99,23 @@ impl Trial {
             let payload = b"stage4-loopback-payload";
             let mut received = vec![0; payload.len()];
             recv.read_exact(&mut received).await.unwrap();
-            if received == b"stage4-stalled-response" {
+            if let Some(case) = vm_case {
+                assert_eq!(&received, payload);
+                send.write_all(&received[..1]).await.unwrap();
+                if case == "disconnect" {
+                    let mut ack = [0];
+                    recv.read_exact(&mut ack).await.unwrap();
+                    assert_eq!(ack, [1]);
+                    conn.close(0x5344u32.into(), b"stage4-link-loss");
+                } else if case == "r2-emergency" {
+                    send.write_all(&received[1..]).await.unwrap();
+                    send.finish().unwrap();
+                }
+                println!(
+                    "PAIR_STREAM case={case} peer={} stream=4 credit_slot=0",
+                    conn.remote_address()
+                );
+            } else if received == b"stage4-stalled-response" {
                 // Leave the final byte and FIN outstanding until the client closes.
                 send.write_all(&received[..received.len() - 1])
                     .await

@@ -75,6 +75,15 @@ impl TestPki {
         }
     }
 
+    #[allow(dead_code)]
+    pub fn source_fixture_bytes(&self) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+        (
+            self.ca.as_ref().to_vec(),
+            self.source_cert.as_ref().to_vec(),
+            self.source_key.clone(),
+        )
+    }
+
     pub fn source_material(&self) -> nbsr_transport::TlsMaterial {
         material(
             self.ca.clone(),

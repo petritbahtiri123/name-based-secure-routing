@@ -170,3 +170,35 @@ def test_active_authority_rejects_explicit_bind_candidate(authority_root):
     (authority_root / "crates/nbsr-transport/src/quinn_adapter.rs").write_bytes(candidate.read_bytes())
     with pytest.raises(CoreBaselineError):
         verify(authority_root)
+
+
+@pytest.fixture
+def connect_authority_root(authority_root):
+    path = "docs/protocol/registries/core-v0.2-connector-connect-overlay.json"
+    wire = (ROOT / path).read_bytes()
+    (authority_root / path).write_bytes(wire)
+    candidate = json.loads(wire)
+    for entry in candidate["replacements"] + candidate["supplemental_dependencies"]:
+        target = authority_root / entry["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(subprocess.check_output(["git", "show", candidate["source_commit"] + ":" + entry["path"]], cwd=ROOT, timeout=10))
+    return authority_root
+
+
+def test_connect_successor_accepts_signed_commit_bytes(connect_authority_root):
+    assert profile.assert_connector_connect_core_overlay(connect_authority_root) is None
+    with pytest.raises(CoreBaselineError):
+        verify(connect_authority_root)
+
+
+@pytest.mark.parametrize("relative", [
+    "docs/protocol/registries/core-v0.2-connector-connect-overlay.json",
+    SUCCESSOR, ACTIVE,
+    CRATE + "src/quinn_adapter.rs", CRATE + "src/lib.rs", CRATE + "Cargo.toml",
+    "crates/nbsr-connector-stage3/Cargo.toml",
+])
+def test_connect_successor_rejects_bound_mutation(connect_authority_root, relative):
+    path = connect_authority_root / relative
+    path.write_bytes(path.read_bytes() + b"mutation")
+    with pytest.raises(CoreBaselineError):
+        profile.assert_connector_connect_core_overlay(connect_authority_root)

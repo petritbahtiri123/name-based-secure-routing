@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DRAFT = ROOT / "docs/reviews/2026-12-11-connector-connect-from-authority-successor.json"
 
 
-def test_candidate_is_explicitly_inactive_and_uncommitted():
+def test_historical_review_snapshot_retains_precommit_identity():
     d = json.loads(DRAFT.read_bytes())
     assert d["status"] == "DRAFT_INACTIVE_REQUIRES_REVIEW"
     assert d["runtime_authority"] is False
@@ -81,3 +81,12 @@ def test_candidate_rejects_runtime_binding_reclassified_as_test_evidence():
     d["test_evidence_bindings"].append(d["candidate_replacements"].pop(0))
     with pytest.raises(AssertionError):
         assert_candidate_bindings(d)
+
+
+def test_activation_record_binds_the_separate_successor():
+    d = json.loads(DRAFT.read_bytes())
+    record = d["activation_record"]
+    registry = json.loads((ROOT / record["registry"]).read_bytes())
+    assert record["state"] == "ACTIVE_SELECTED_SOURCE_AUTHORITY"
+    assert registry["status"] == "ACTIVE_AUTHORITY"
+    assert record["source_commit"] == registry["source_commit"] == "77033aafe1a7fbea92d97bc10f3878f6c8570209"

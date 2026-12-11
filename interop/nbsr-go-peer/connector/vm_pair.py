@@ -15,6 +15,7 @@ import time
 import sys
 import vm_pair_stage3 as stage3
 import vm_pair_composed as composed
+import vm_pair_stage4 as stage4
 
 from vm_pair_overlay import BASE, GO, RUST, digest, overlay, pinned_sources
 
@@ -108,11 +109,21 @@ def stage(role, expected_hashes):
     check = f"""test "$(hostname -s)" = {role} && ip -o -4 addr show dev eth1 | grep -Fq " {ip}/24 " """
     checked(run(ssh(role, check + f" && umask 077 && mkdir -m 700 -- {ROOT}")), role + " identity or exclusive staging check failed")
     created.add(role)
-    checked(run(["scp", "-C", *OPTS, *["./" + f for f in files], host(role) + ":" + ROOT + "/"], 65), role + " transfer failed")
+    packed = "go-work" in FILES["client"]
+    if packed:
+        import lzma
+        for name in files:
+            item = HERE / (name + ".xz")
+            if hashlib.sha256(lzma.decompress(item.read_bytes())).hexdigest() != expected_hashes[name]:
+                raise ValueError("packed executable mismatch")
+    suffix = ".xz" if packed else ""
+    checked(run(["scp", *([] if packed else ["-C"]), *OPTS, *["./" + f + suffix for f in files], host(role) + ":" + ROOT + "/"], 65), role + " transfer failed")
     # Pin the remote bytes to the validated manifest, even if local files change during SCP.
     hashes = [expected_hashes[f] + "  " + f for f in files]
     script = f"cd {ROOT} && printf '%s\\n' " + " ".join("'" + h + "'" for h in hashes) + " | sha256sum -c -"
-    script += " && chmod 700 " + files[0]
+    if packed:
+        script = "cd " + ROOT + " && " + " && ".join("xz -d -- " + name + ".xz" for name in files) + " && " + script
+    script += " && chmod 700 " + " ".join(f for f in files if f != "request.cbor")
     if "rust-stage3" in files or composed.BINARY in files:
         script += " && mkdir -m 700 fixture-tmp"
         if "rust-authority" in files:
@@ -140,6 +151,10 @@ def start(role, command, *, worker="worker"):
         f"cd {ROOT} && rm -f -- {worker}.exit && : > {worker}.started && " + command + "; code=$?; printf '%s\\n' \"$code\" > " + ROOT + f'/{worker}.exit; exit "$code"'
     )
     p = subprocess.Popen(ssh(role, command), cwd=HERE, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return observe(p)
+
+
+def observe(p):
     processes.append(p)
     q = queue.Queue(maxsize=100)
     overflow = threading.Event()
@@ -274,7 +289,7 @@ def cleanup(role):
     role_workers = {name for owner, name in worker_receipts if owner == role}
     legacy_started = "worker" in role_workers or (role in started and not role_workers)
     require_exit = "test -f worker.exit && " if legacy_started else ""
-    cmd = f'cd {ROOT} && {require_exit}if test -e worker.started; then test -f worker.exit || exit 5; fi && rm -f -- worker.started worker.exit go-connector rust-gateway rust-authority rust-stage3 rust-stage3-live request.cbor vectors/connector-registration-development-v1/request.cbor && for d in fixture-tmp crates/nbsr-transport crates vectors/connector-registration-development-v1 vectors; do if test -d "$d"; then rmdir -- "$d" || exit 4; fi; done && cd /tmp && rmdir -- {ROOT} && test ! -e {ROOT}'
+    cmd = f'cd {ROOT} && {require_exit}if test -e worker.started; then test -f worker.exit || exit 5; fi && rm -f -- worker.started worker.exit go-connector go-work go-connector.xz go-work.xz rust-stage3-live.xz rust-gateway rust-authority rust-stage3 rust-stage3-live request.cbor vectors/connector-registration-development-v1/request.cbor && for d in fixture-tmp crates/nbsr-transport crates vectors/connector-registration-development-v1 vectors; do if test -d "$d"; then rmdir -- "$d" || exit 4; fi; done && cd /tmp && rmdir -- {ROOT} && test ! -e {ROOT}'
     named = sorted(role_workers - {"worker"})
     if named:
         checks = " && ".join(f"test -f {ROOT}/{name}.started && test -f {ROOT}/{name}.exit" for name in named)
@@ -289,11 +304,16 @@ def cleanup(role):
 
 def execute(manifest):
     global WORK_END, TOTAL_END, CLEANING, FILES
+    is_split = manifest.get("profile") == stage4.PROFILE
     is_composed = manifest.get("profile") == composed.PROFILE
     is_stage3 = manifest.get("profile") == stage3.PROFILE
-    native = manifest.get("profile") in (AUTHORITY_PROFILE, stage3.PROFILE, composed.PROFILE)
+    native = manifest.get("profile") in (AUTHORITY_PROFILE, stage3.PROFILE, composed.PROFILE, stage4.PROFILE)
     previous_files = FILES
-    if is_composed:
+    if is_split:
+        FILES = {"client": ["go-connector", "rust-stage3-live"], "server": ["rust-stage3-live"]}
+        if manifest["case"] in stage4.PAIR_CASES:
+            FILES["client"].append("go-work")
+    elif is_composed:
         FILES = {"client": ["go-connector"], "server": [composed.BINARY]}
     elif is_stage3:
         FILES = {role: list(stage3.BINARIES) for role in HOSTS}
@@ -311,9 +331,17 @@ def execute(manifest):
     WORK_END, TOTAL_END = start_time + 95, start_time + 120
     errors = []
     try:
-        for role in HOSTS:
-            stage(role, manifest["artifacts"])
-        if is_composed:
+        active_pair = is_split and manifest["case"] in stage4.PAIR_CASES
+        if active_pair:
+            stage4.prepare_active_hosts(sys.modules[__name__], manifest["artifacts"])
+        elif is_split:
+            stage4.preflight(sys.modules[__name__])
+        if not active_pair:
+            for role in HOSTS:
+                stage(role, manifest["artifacts"])
+        if is_split:
+            stage4.execute_tests(sys.modules[__name__], manifest)
+        elif is_composed:
             composed.execute_tests(sys.modules[__name__], manifest)
         elif is_stage3:
             stage3.execute_tests(sys.modules[__name__], manifest)
@@ -498,13 +526,14 @@ def main():
     profiles.add_argument("--authority-tests", action="store_true", help="historical R1.5 component tests; not cross-VM interoperability")
     profiles.add_argument("--stage3-tests", action="store_true", help="Stage 3 native conformance on each VM; not cross-VM authority interoperability")
     profiles.add_argument("--composed-case", choices=composed.CASES, help="real Go/Rust native-provider control with named fixture authority")
+    profiles.add_argument("--stage4-case", choices=stage4.CASES + stage4.PAIR_CASES, help="three supervised workers; real registration and application TLS; fixture authority")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--prepare", type=Path, help="write overlay copies to a NEW local directory")
     modes.add_argument("--record-artifacts", action="store_true")
     modes.add_argument("--run-vm", action="store_true", help="explicitly contact both configured VMs")
     parser.add_argument("--evidence", type=Path)
     args = parser.parse_args()
-    if (args.authority_tests or args.stage3_tests or args.composed_case) and args.prepare:
+    if (args.authority_tests or args.stage3_tests or args.composed_case or args.stage4_case) and args.prepare:
         parser.error("authority tests do not use the historical positive overlay")
     if args.prepare:
         originals, patched = source_receipt(args.repo)
@@ -519,15 +548,18 @@ def main():
         parser.error("--artifacts is required for checks, recording or execution")
     HERE = args.artifacts.resolve()
     if args.record_artifacts:
-        if args.authority_tests or args.stage3_tests or args.composed_case:
-            record = composed.receipt(args.repo, HERE, args.composed_case) if args.composed_case else (stage3.receipt(args.repo, HERE) if args.stage3_tests else authority_receipt(args.repo, HERE))
-            with (HERE / "manifest.json").open("x", encoding="utf-8") as f:
+        if args.authority_tests or args.stage3_tests or args.composed_case or args.stage4_case:
+            record = stage4.receipt(args.repo, HERE, args.stage4_case) if args.stage4_case else (composed.receipt(args.repo, HERE, args.composed_case) if args.composed_case else (stage3.receipt(args.repo, HERE) if args.stage3_tests else authority_receipt(args.repo, HERE)))
+            manifest_name = "manifest-" + args.stage4_case + ".json" if args.stage4_case else "manifest.json"
+            with (HERE / manifest_name).open("x", encoding="utf-8") as f:
                 json.dump(record, f, indent=2)
         else:
             record_artifacts(args.repo, HERE)
         print("ARTIFACT_HASHES_RECORDED_LOCAL_ONLY")
         return
-    if args.composed_case:
+    if args.stage4_case:
+        manifest = stage4.check(args.repo, HERE, args.stage4_case)
+    elif args.composed_case:
         manifest = composed.check(args.repo, HERE, args.composed_case)
     elif args.stage3_tests:
         manifest = stage3.check(args.repo, HERE)

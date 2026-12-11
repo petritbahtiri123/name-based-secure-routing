@@ -518,6 +518,10 @@ _CONNECTOR_P2D_REPLACEMENTS = frozenset({"crates/nbsr-transport/src/quinn_adapte
 
 def assert_connector_p2d_core_overlay(root: Path) -> None:
     """Validate the approved one-file successor, preserving the lifecycle inventory."""
+    _assert_connector_p2d_core_overlay(root, {})
+
+
+def _assert_connector_p2d_core_overlay(root: Path, replacement_overrides: dict[str, dict[str, object]]) -> None:
     root = root.resolve()
     raw, overlay = _read_json_authority(root / _CONNECTOR_P2D_PATH, "connector P2D authority")
     if hashlib.sha256(raw).hexdigest() != _CONNECTOR_P2D_SHA256:
@@ -539,7 +543,46 @@ def assert_connector_p2d_core_overlay(root: Path) -> None:
     replacements = _closed_replacements(
         root, overlay["replacements"], _CONNECTOR_P2D_REPLACEMENTS, "connector P2D",
     )
+    replacements.update(replacement_overrides)
     _assert_receive_ack_drop_core_overlay(root, replacements)
+
+
+_CONNECTOR_CONNECT_PATH = "docs/protocol/registries/core-v0.2-connector-connect-overlay.json"
+_CONNECTOR_CONNECT_SHA256 = "9a40518913778e4079bc0eb30997718b4616e7c89a17da4823f8c976cc605bbe"
+_CONNECTOR_CONNECT_SOURCE = "77033aafe1a7fbea92d97bc10f3878f6c8570209"
+_CONNECTOR_CONNECT_REPLACEMENTS = frozenset({
+    "crates/nbsr-transport/src/quinn_adapter.rs", "crates/nbsr-transport/src/lib.rs",
+    "crates/nbsr-transport/Cargo.toml",
+})
+_CONNECTOR_CONNECT_DEPENDENCIES = frozenset({"crates/nbsr-connector-stage3/Cargo.toml"})
+
+
+def assert_connector_connect_core_overlay(root: Path) -> None:
+    """Approved explicit-bind source authority; historical entry points stay pinned."""
+    root = root.resolve()
+    raw, overlay = _read_json_authority(root / _CONNECTOR_CONNECT_PATH, "connector connect authority")
+    if hashlib.sha256(raw).hexdigest() != _CONNECTOR_CONNECT_SHA256:
+        raise CoreBaselineError("modified connector connect authority digest")
+    if set(overlay) != {
+        "format_version", "authority_id", "status", "source_commit", "parent_overlay",
+        "replacements", "supplemental_dependencies",
+    }:
+        raise CoreBaselineError("invalid connector connect authority schema")
+    if (
+        type(overlay["format_version"]) is not int or overlay["format_version"] != 1
+        or overlay["authority_id"] != "NBSR-CONNECTOR-CONNECT-2026-12-11"
+        or overlay["status"] != "ACTIVE_AUTHORITY"
+        or overlay["source_commit"] != _CONNECTOR_CONNECT_SOURCE
+        or overlay["parent_overlay"] != {"path": _CONNECTOR_P2D_PATH, "sha256": _CONNECTOR_P2D_SHA256}
+    ):
+        raise CoreBaselineError("invalid connector connect authority chain")
+    replacements = _closed_replacements(root, overlay["replacements"], _CONNECTOR_CONNECT_REPLACEMENTS, "connector connect")
+    dependencies = _closed_replacements(root, overlay["supplemental_dependencies"], _CONNECTOR_CONNECT_DEPENDENCIES, "connector connect build")
+    for relative, expected in dependencies.items():
+        data = _safe_overlay_path(root, relative).read_bytes()
+        if len(data) != expected["length"] or hashlib.sha256(data).hexdigest() != expected["sha256"]:
+            raise CoreBaselineError(f"modified connector connect dependency: {relative}")
+    _assert_connector_p2d_core_overlay(root, replacements)
 
 
 def assert_transport_lifecycle_core_overlay(root: Path) -> None:
@@ -584,11 +627,12 @@ def _assert_transport_lifecycle_core_overlay(
         root, overlay["supplemental_dependencies"], _TRANSPORT_LIFECYCLE_DEPENDENCIES,
         "transport lifecycle dependency",
     )
-    # Only the separate pinned successor supplies a closed one-file override.
+    # Only separately pinned successors supply closed source/dependency overrides.
     # The historical public validator always supplies an empty mapping.
     replacements.update(replacement_overrides)
     _assert_demo_ack_core_overlay(root, replacements)
     for relative, expected in dependencies.items():
+        expected = replacement_overrides.get(relative, expected)
         try:
             data = _safe_overlay_path(root, relative).read_bytes()
         except OSError as exc:

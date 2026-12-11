@@ -33,11 +33,21 @@ fn run_case_inner(case: &str, p2d: bool, active: bool) {
         ]
         .contains(&case.as_str())
     );
-    let remote = std::env::var("NBSR_STAGE3_TWO_VM").as_deref() == Ok("1");
+    let split = std::env::var_os("NBSR_STAGE4_SPLIT").is_some();
+    if split {
+        assert!(
+            p2d && matches!(
+                std::env::var("NBSR_STAGE4_SPLIT").as_deref(),
+                Ok("local") | Ok("vm")
+            )
+        );
+    }
+    let remote = std::env::var("NBSR_STAGE3_TWO_VM").as_deref() == Ok("1") || split;
+    let vm = remote && std::env::var("NBSR_STAGE4_SPLIT").as_deref() != Ok("local");
     if std::env::var_os("NBSR_STAGE4_WORK_TEST").is_some() {
         assert!(!remote, "work fixture is local only");
     }
-    assert!(!p2d || !remote, "P2D composition is local only");
+    assert!(!p2d || !remote || split, "explicit split profile required");
     let work_state = std::env::var("NBSR_STAGE4_WORK_STATE").unwrap_or("active".into());
     assert!(
         [
@@ -63,7 +73,7 @@ fn run_case_inner(case: &str, p2d: bool, active: bool) {
             let pki = wire::pki_with_client_key(Some(std::array::from_fn(|i| i as u8)));
             let peer: [u8;32] = Sha256::digest(&pki.client_public).into();
             assert_eq!(codec::get(codec::map(body).unwrap(),8).unwrap(), &V::Bytes(peer.to_vec()));
-            let address = if remote { "10.77.0.1:0" } else { "127.0.0.1:0" };
+            let address = if vm { "10.77.0.1:0" } else { "127.0.0.1:0" };
             let endpoint = wire::endpoint_at(&pki, address.parse().unwrap());
             let socket = endpoint.local_addr().unwrap();
             let mut gateway = owner::Gateway::new(body.clone(), [42;16], 0).unwrap();
@@ -84,7 +94,7 @@ fn run_case_inner(case: &str, p2d: bool, active: bool) {
                 Some(child)
             };
             let incoming = timeout(Duration::from_secs(20),endpoint.accept()).await.unwrap().unwrap();
-            if remote { assert_eq!(incoming.remote_address().ip(), "10.77.0.2".parse::<std::net::IpAddr>().unwrap()); }
+            if vm { assert_eq!(incoming.remote_address().ip(), "10.77.0.2".parse::<std::net::IpAddr>().unwrap()); }
             let connection = timeout(limit,incoming).await.unwrap().unwrap();
             let certs = connection.peer_identity().unwrap().downcast::<Vec<rustls::pki_types::CertificateDer<'static>>>().unwrap();
             assert_eq!(certs[0],pki.client);
@@ -100,7 +110,9 @@ fn run_case_inner(case: &str, p2d: bool, active: bool) {
             let mut cleanup = None;
             let mut work:Option<crate::stage4::WorkFixture>=None;
             let mut work_owner=None;
-            let quic_worker = std::env::var("NBSR_STAGE4_QUIC_WORK_TEST").ok().filter(|_| active);
+            let pair_case = std::env::var("NBSR_PAIR_CASE").ok();
+            let disconnect = pair_case.as_deref() == Some("disconnect");
+            let quic_worker = std::env::var("NBSR_STAGE4_QUIC_WORK_TEST").ok().filter(|_| active || disconnect);
             if quic_worker.is_some() {
                 assert!(!remote && std::env::var_os("NBSR_STAGE4_WORK_TEST").is_none());
             }
@@ -145,7 +157,7 @@ fn run_case_inner(case: &str, p2d: bool, active: bool) {
                     } else { apply(provider, &mut gateway); }
                     if let Some(work)=work.as_mut() {
                         work.send(serde_json::json!({"At":now,"Registration":work_owner.as_ref().unwrap(),"Effect":effect}));
-                        if let Some(trial) = application.take() {
+                        if quic_worker.is_some() {
                             let receipt = if effect == "terminate-active-use" {
                                 "STAGE4_R2_QUIC_TERMINATED retained=1 explicit_retry=1 streams=0"
                             } else {
@@ -155,8 +167,10 @@ fn run_case_inner(case: &str, p2d: bool, active: bool) {
                             work.expect("STAGE4_WORK_CLEANED session=1 streams=0 pending=0");
                             work.expect("STAGE4_WORK_PASS sessions=1 application_wire=quic authority_handoff=private_fixture_ipc owned=0");
                             work.finish().await;
-                            crate::stage4_quic::Trial::finish(trial).await;
-                            println!("{receipt} case={case} application_socket_released=true");
+                            if let Some(trial) = application.take() {
+                                crate::stage4_quic::Trial::finish(trial).await;
+                                println!("{receipt} case={case} application_socket_released=true");
+                            } else { println!("{receipt} case={case}"); }
                         } else {
                         work.expect(&format!("STAGE4_R2_WORK_PASS effect={effect} state={work_state} owned=0 application_wire=fixture"));
                         work.finish().await;
@@ -171,16 +185,27 @@ fn run_case_inner(case: &str, p2d: bool, active: bool) {
                 if p2d && index==1 {
                     crate::connector_p2d::run_wire(provider, &mut gateway, |_, _| {}, true).await;
                 }
-                if index==1 && case.starts_with("r2-") {
+                if index==1 && (case.starts_with("r2-") || disconnect) {
                     if let Some(path)=quic_worker.clone().or_else(||std::env::var("NBSR_STAGE4_WORK_TEST").ok()) {
                         let owner=gateway.owner.as_ref().unwrap();
                         let observation=serde_json::json!({"Session":owner.binding.session,"Generation":owner.generation,"Service":owner.binding.service,"Expires":owner.expires,"Eligible":owner.eligible});
                         let mut input = serde_json::json!({"Now":now,"Mapping":{"Name":provider.verified_service_name().name(),"Service":provider.verified_service_name().service(),"Digest":provider.verified_service_name().digest()},"Registration":observation});
                         let mut worker = if quic_worker.is_some() {
-                            let trial = crate::stage4_quic::Trial::start(&pki);
-                            input["Quic"] = trial.input(&pki);
-                            input["R2"] = true.into();
-                            application = Some(trial);
+                            if pair_case.is_some() {
+                                let mut line = String::new();
+                                std::io::stdin().read_line(&mut line).unwrap();
+                                let remote: serde_json::Value = serde_json::from_str(&line).expect("private pair fixture input");
+                                let addr: std::net::SocketAddr = remote["Endpoint"].as_str().unwrap().parse().unwrap();
+                                assert_eq!(addr.ip().to_string(), "10.77.0.1");
+                                assert!(addr.port() >= 1024);
+                                input["Quic"] = remote;
+                            } else {
+                                let trial = crate::stage4_quic::Trial::start(&pki);
+                                input["Quic"] = trial.input(&pki);
+                                application = Some(trial);
+                            }
+                            input["Disconnect"] = disconnect.into();
+                            input["R2"] = (!disconnect).into();
                             crate::stage4::WorkFixture::start(path)
                         } else {
                             input["State"] = work_state.clone().into();
@@ -192,7 +217,13 @@ fn run_case_inner(case: &str, p2d: bool, active: bool) {
                         } else {
                             worker.expect(&format!("STAGE4_R2_WORK_READY state={work_state}"));
                         }
-                        work_owner=Some(observation);work=Some(worker);
+                        if disconnect {
+                            worker.expect("PAIR_LOSS remote=true code=21316 stream=4 owned_before_cleanup=1");
+                            worker.expect("STAGE4_WORK_CLEANED session=1 streams=0 pending=0");
+                            worker.expect("STAGE4_WORK_PASS sessions=1 application_wire=quic authority_handoff=private_fixture_ipc owned=0");
+                            worker.finish().await;
+                            println!("PAIR_LOSS remote=true code=21316 stream=4 owned_before_cleanup=1");
+                        } else {work_owner=Some(observation);work=Some(worker);}
                     }
                 }
             }
@@ -213,6 +244,7 @@ fn run_case_inner(case: &str, p2d: bool, active: bool) {
                 assert!(status.success(),"Go worker failed; private output suppressed");
                 assert!(output.lines().any(|line|line=="STAGE3_CONNECTOR_PASS owner_count=0 socket_released=true gateway_policy=supplied_fixture"));
             } else {
+                if split {println!("S4_NEGATIVE_GO_EXIT");std::io::stdout().flush().unwrap();}
                 let mut receipt=String::new();std::io::stdin().read_line(&mut receipt).unwrap();
                 assert_eq!(receipt.trim(),"STAGE3_CONNECTOR_EXIT_0_SOCKET_RELEASED");
             }

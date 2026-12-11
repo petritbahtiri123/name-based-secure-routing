@@ -1,0 +1,413 @@
+"""Stage 4 split worker orchestration; shared runner supervision, no IPC authority."""
+
+from concurrent.futures import ThreadPoolExecutor
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+import hashlib
+import vm_pair_composed as composed
+import vm_pair_stage3 as native
+
+vm = None
+PROFILE = "connector-stage4-split-v1"
+
+CASES = ("reconnect-after-expiry", "r2-controller", "r2-normal", "r2-emergency", "renew-clock-loss")
+PAIR_CASES = ("pair-r2-controller", "pair-r2-normal", "pair-r2-emergency", "pair-disconnect")
+PAIR_TESTS = ("stage4_pair_quic_server", "stage4_pair_quic_owner")
+TESTS = ("stage4_split_gateway_worker", "stage4_split_application_worker")
+
+
+def clean(line):
+    for name in TESTS:
+        prefix = ("test " + name + " ... ").encode()
+        if line.startswith(prefix):
+            return line[len(prefix) :]
+    return line
+
+
+def next_receipt(q):
+    for line in vm.each(q, 10):
+        line = clean(line)
+        if line in (b"", b"running 1 test"):
+            continue
+        return line
+    raise ValueError("worker EOF before receipt")
+
+
+def config(raw, kind, case, seq, remote):
+    if len(raw) > 128 * 1024:
+        raise ValueError("fixture size")
+    d = json.loads(raw)
+    endpoint = d.get("endpoint" if kind == "app" else "Endpoint", "")
+    address = "10.77.0.1" if remote else "127.0.0.1"
+    if not re.fullmatch(re.escape(address) + r":(?:[0-9]{4,5})", endpoint) or not 1024 <= int(endpoint.split(":")[1]) <= 65535:
+        raise ValueError("fixture endpoint")
+    if kind == "app":
+        if (
+            set(d) != {"seq", "endpoint", "registered", "allow", "material", "profile", "fixture"}
+            or type(d["seq"]) is not int
+            or d["seq"] != seq
+            or d["profile"] != "connector-stage4-split-v1"
+            or d["fixture"] is not True
+        ):
+            raise ValueError("application phase binding")
+        expected = (
+            [(False, False), (True, True), (True, False), (False, False), (True, True)]
+            if case == CASES[0]
+            else [(True, True), (True, False)]
+        )
+        if (
+            seq > len(expected)
+            or (d["registered"], d["allow"]) != expected[seq - 1]
+            or type(d["registered"]) is not bool
+            or type(d["allow"]) is not bool
+        ):
+            raise ValueError("application scenario")
+        arrays = d["material"]
+        if type(arrays) is not list or len(arrays) != 3:
+            raise ValueError("test TLS inventory")
+    else:
+        fields = {"Endpoint", "Case", "Now", "CA", "Cert", "Key", "ServerKey", "Request"}
+        if case == CASES[0]:
+            fields.add("PreviousCleanupSession")
+        if set(d) != fields or d["Case"] != case or type(d["Now"]) is not int or d["Now"] != 1750000100 + seq - 1:
+            raise ValueError("registration fixture binding")
+        arrays = [d[k] for k in ("CA", "Cert", "Key", "ServerKey", "Request")]
+        if case == CASES[0] and d["PreviousCleanupSession"] != [115] * 16:
+            raise ValueError("previous cleanup session")
+    if any(type(a) is not list or not 1 <= len(a) <= 16384 or any(type(v) is not int or not 0 <= v <= 255 for v in a) for a in arrays):
+        raise ValueError("test TLS bytes")
+    return d
+
+
+def socket_receipt(line, remote):
+    address = b"10.77.0.2" if remote else b"127.0.0.1"
+    match = re.fullmatch(b"loopback_socket_released=" + re.escape(address) + rb":([0-9]+)", line)
+    return bool(match and 1 <= int(match[1]) <= 65535)
+
+
+def go_exit(cp, cq, reconnect, remote=False):
+    cp.stdin.close()
+    lines = list(vm.each(cq, 8))
+    if reconnect:
+        if lines != [b"PASS"]:
+            raise ValueError("registration final receipt")
+    else:
+        if (
+            len(lines) != 3
+            or not socket_receipt(lines[0], remote)
+            or lines[1:] != [b"STAGE3_CONNECTOR_PASS owner_count=0 socket_released=true gateway_policy=supplied_fixture", b"PASS"]
+        ):
+            raise ValueError("negative registration cleanup")
+    if cp.wait(timeout=vm.remaining(3)) != 0:
+        raise ValueError("registration process exit")
+
+
+def orchestrate(cp, cq, ap, aq, sp, sq, case, remote=False):
+    seq = configs = results = 0
+    state = "idle"
+    registered = False
+    go_done = summary = False
+    final = set()
+    for line in vm.each(sq, 75):
+        line = clean(line)
+        if line.startswith((b"S4_GO_CONFIG ", b"STAGE3_HANDOFF ")):
+            configs += 1
+            raw = line.split(b" ", 1)[1]
+            config(raw, "go", case, configs, remote)
+            vm.write(cp, raw + b"\n")
+        elif line == b"S4_GO_READ":
+            got = next_receipt(cq)
+            if not re.fullmatch(
+                rb"(?:STAGE4_REGISTERED session=[12]|STAGE4_EXPIRED old_registration_rejected=true|loopback_socket_released=(?:127\.0\.0\.1|10\.77\.0\.2):[0-9]+|STAGE4_CLEANED session=[12] owner_count=0 socket_released=true|STAGE4_CONNECTOR_PASS sessions=2 owner_count=0 socket_released=true)",
+                got,
+            ):
+                raise ValueError("registration observation")
+            if got.startswith(b"loopback_socket_released=") and not socket_receipt(got, remote):
+                raise ValueError("registration socket scope")
+            vm.write(sp, got + b"\n")
+        elif line in (b"S4_GO_EXIT", b"S4_NEGATIVE_GO_EXIT"):
+            if go_done:
+                raise ValueError("duplicate registration exit")
+            go_exit(cp, cq, case == CASES[0], remote)
+            go_done = True
+            vm.write(sp, b"S4_GO_EXIT_OK\n" if case == CASES[0] else b"STAGE3_CONNECTOR_EXIT_0_SOCKET_RELEASED\n")
+        elif line.startswith(b"S4_APP_CONFIG "):
+            if state != "idle":
+                raise ValueError("duplicate application configuration")
+            seq += 1
+            raw = line.split(b" ", 1)[1]
+            d = config(raw, "app", case, seq, remote)
+            registered = d["registered"]
+            state = "configured"
+            vm.write(ap, raw + b"\n")
+        elif line.startswith(b"S4_APP_GO "):
+            if line != f"S4_APP_GO {seq}".encode() or state != "configured" or not registered:
+                raise ValueError("stale or duplicate application phase")
+            state = "opened"
+            vm.write(ap, line + b"\n")
+        elif line.startswith(b"S4_APP_READ "):
+            if line != f"S4_APP_READ {seq}".encode() or state != ("opened" if registered else "configured"):
+                raise ValueError("application cleanup phase")
+            got = next_receipt(aq)
+            if got != f"S4_APP_DONE {seq}".encode():
+                raise ValueError("application cleanup sequence")
+            vm.write(sp, got + b"\n")
+            state = "cleaned"
+        elif line.startswith(b"S4_APP_RESULT "):
+            if (
+                state != "cleaned"
+                or line
+                != f"S4_APP_RESULT seq={seq} registered={str(registered).lower()} delivered={int(d['allow'])} socket_released=true".encode()
+            ):
+                raise ValueError("application result binding")
+            vm.emit(line.decode())
+            results += 1
+            state = "idle"
+        elif line.startswith(b"test result:"):
+            if summary or not re.fullmatch(
+                rb"test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in [0-9.]+s", line
+            ):
+                raise ValueError("gateway summary")
+            summary = True
+        elif line.startswith(
+            (b"STAGE4_COMPOSED_P2D_PASS ", b"STAGE4_NEGATIVE_P2D_PASS ", b"STAGE4_CONTROL_PASS ", b"STAGE3_CONTROL_PASS ")
+        ):
+            exact = {
+                b"STAGE4_COMPOSED_P2D_PASS": b"STAGE4_COMPOSED_P2D_PASS registration_wire=go-rust application_wire=rust-quinn fixture_sources=true sessions=2 delivered=2 denied_p2d=1 denied_unregistered_route=2 owned=0 socket_released=true",
+                b"STAGE4_CONTROL_PASS": b"STAGE4_CONTROL_PASS sessions=2 expired_registration_rejected=true fresh_native_authority=true fixture_sources=true real_tls_exporter=true owner_count=0 socket_released=true",
+                b"STAGE4_NEGATIVE_P2D_PASS": f"STAGE4_NEGATIVE_P2D_PASS case={case} delivered=1 denied_payloads=0 owned=0 socket_released=true".encode(),
+                b"STAGE3_CONTROL_PASS": f"STAGE3_CONTROL_PASS case={case} native_authority=true fixture_sources=true real_tls_exporter=true owner_count=0 socket_released=true".encode(),
+            }
+            if exact.get(line.split(b" ", 1)[0]) != line:
+                raise ValueError("final result mismatch")
+            tag = line.split(b" ", 1)[0]
+            if tag in final:
+                raise ValueError("duplicate final receipt")
+            final.add(tag)
+            vm.emit(line.decode())
+        elif line in (b"", b"running 1 test", b"ok") or line.startswith(b"PASS "):
+            continue
+        else:
+            raise ValueError("unexpected gateway output; private diagnostics suppressed")
+    expected = 5 if case == CASES[0] else 2
+    required = (
+        {b"STAGE4_COMPOSED_P2D_PASS", b"STAGE4_CONTROL_PASS"} if case == CASES[0] else {b"STAGE4_NEGATIVE_P2D_PASS", b"STAGE3_CONTROL_PASS"}
+    )
+    if (
+        not go_done
+        or not summary
+        or final != required
+        or seq != expected
+        or results != expected
+        or state != "idle"
+        or configs != (2 if case == CASES[0] else 1)
+        or sp.wait(timeout=vm.remaining(3))
+    ):
+        raise ValueError("incomplete split scenario")
+    ap.stdin.close()
+    tail = [clean(x) for x in vm.each(aq, 8)]
+    if not tail or tail[0] != f"S4_APP_EXIT trials={expected}".encode() or ap.wait(timeout=vm.remaining(3)):
+        raise ValueError("application process exit")
+    if any(x not in (tail[0], b"", b"ok") and not x.startswith(b"test result:") for x in tail):
+        raise ValueError("unexpected application tail")
+    summaries = [x for x in tail if x.startswith(b"test result:")]
+    if len(summaries) != 1 or not re.fullmatch(
+        rb"test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in [0-9.]+s", summaries[0]
+    ):
+        raise ValueError("application summary")
+
+
+def local(artifacts, case, evidence):
+    global vm
+    import vm_pair as driver
+
+    vm = driver
+    if case not in CASES:
+        raise ValueError("unselected case")
+    evidence.mkdir(exist_ok=False)
+    vm.EVENTS.clear()
+    vm.processes.clear()
+    vm.CLEANING = False
+    vm.WORK_END = time.monotonic() + 95
+    vm.TOTAL_END = vm.WORK_END + 25
+    env = os.environ | {"NBSR_STAGE4_SPLIT": "local", "NBSR_STAGE3_CASE": case, "NBSR_CONNECTOR_STAGE3": "1"}
+    errors = []
+    try:
+
+        def spawn(cmd):
+            return vm.observe(subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env))
+
+        cp, cq = spawn([str(artifacts / "go-connector"), "-test.run=^TestStage3ComposedProcess$", "-test.count=1", "-test.timeout=60s"])
+        ap, aq = spawn([str(artifacts / "rust-stage3-live"), "--exact", TESTS[1], "--ignored", "--nocapture", "--test-threads=1"])
+        sp, sq = spawn([str(artifacts / "rust-stage3-live"), "--exact", TESTS[0], "--ignored", "--nocapture", "--test-threads=1"])
+        orchestrate(cp, cq, ap, aq, sp, sq, case)
+    except Exception as exc:
+        errors.append(type(exc).__name__ + ":" + str(exc))
+    finally:
+        for p in vm.processes:
+            if p.poll() is None:
+                p.kill()
+                p.wait(timeout=3)
+        record = {
+            "case": case,
+            "pass": not errors,
+            "errors": errors,
+            "events": vm.EVENTS,
+            "worker_exits": [p.poll() for p in vm.processes],
+            "processes_reaped": all(p.poll() is not None for p in vm.processes),
+            "fixture_sources": True,
+        }
+        (evidence / "result.json").write_text(json.dumps(record, indent=2))
+    return not errors
+
+
+def receipt(repo, artifacts, case):
+    if case not in CASES + PAIR_CASES:
+        raise ValueError("unselected split case")
+    pair = case in PAIR_CASES
+    selected = PAIR_TESTS if pair else TESTS
+    inputs = composed.INPUTS + ("docs/protocol/registries/core-v0.2-connector-connect-overlay.json",)
+    if pair:
+        inputs += ("client/nbsr-go-client", "interop/nbsr-go-peer/wirepeer", "interop/nbsr-go-peer/internal/transport")
+    head, files = native.source_inventory(repo, inputs)
+    names = json.loads((artifacts / "test-inventory.json").read_bytes())
+    if (
+        type(names) is not list
+        or names != sorted(set(names))
+        or not all(type(n) is str and re.fullmatch(r"[A-Za-z0-9_:]+", n) for n in names)
+        or not set(selected) <= set(names)
+    ):
+        raise ValueError("split test inventory")
+    return {
+        "profile": PROFILE,
+        "case": case,
+        "source_commit": head,
+        "source_sha256": files,
+        "artifacts": {n: hashlib.sha256((artifacts / n).read_bytes()).hexdigest() for n in (("go-connector", "rust-stage3-live", "go-work") if pair else ("go-connector", "rust-stage3-live"))},
+        "test_inventory": names,
+        "selected_tests": list(selected),
+        "synthetic_authority": True,
+        "ready": "NOT_ESTABLISHED",
+        "roles": {"client": ["registration", "owner"], "server": ["application-peer"]} if pair else {"client": ["registration", "application"], "server": ["gateway"]},
+    }
+
+
+def check(repo, artifacts, case):
+    expected = receipt(repo, artifacts, case)
+    if json.loads((artifacts / ("manifest-" + case + ".json")).read_bytes()) != expected:
+        raise ValueError("split artifact provenance mismatch")
+    return expected
+
+
+def preflight(driver, roles=("client", "server")):
+    for role in roles:
+        command = "test \"$(uname -m)\" = x86_64 && test \"$(id -u)\" = 1001 && awk '/MemAvailable:/ {if ($2 < 1048576) exit 1; found=1} END {if (!found) exit 1}' /proc/meminfo && df -Pk /tmp | awk 'NR==2 {if ($4 < 1048576) exit 1; found=1} END {if (!found) exit 1}'"
+        driver.checked(driver.run(driver.ssh(role, command), 10), role + " resource preflight failed")
+        driver.emit(role + " resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024")
+
+
+def prepare_active_hosts(vm, hashes):
+    def prepare(role):
+        preflight(vm, (role,))
+        vm.stage(role, hashes)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(prepare, ("client", "server")))
+
+
+def execute_active_pair(vm, case):
+    scenario = case.removeprefix("pair-")
+    def launch(role, name, extra=""):
+        return vm.start(role, f"env TMPDIR={vm.ROOT}/fixture-tmp NBSR_PAIR_CASE={scenario} {extra} timeout --kill-after=3s 45s ./rust-stage3-live --exact {name} --ignored --nocapture --test-threads=1")
+    server, sq = launch("server", PAIR_TESTS[0])
+    def rows(q, name):
+        for row in vm.each(q, 48):
+            yield row.removeprefix(f"test {name} ... ".encode())
+    peer = rows(sq, PAIR_TESTS[0])
+    for row in peer:
+        if row.startswith(b"PAIR_PRIVATE "):
+            break
+        if row not in (b"", b"running 1 test"):
+            raise ValueError("unexpected peer startup")
+    else:
+        raise ValueError("missing peer handoff")
+    data = row.removeprefix(b"PAIR_PRIVATE ")
+    fixture = json.loads(data)
+    if set(fixture) != {"Endpoint","CA","Cert","Key"} or not re.fullmatch(r"10\.77\.0\.1:[1-9][0-9]{3,4}",fixture["Endpoint"]):
+        raise ValueError("private peer fixture shape")
+    port = int(fixture["Endpoint"].split(":")[1])
+    if not 1024 <= port <= 65535 or any(not isinstance(fixture[k],list) or not 1 <= len(fixture[k]) <= 16384 or not all(type(v) is int and 0<=v<=255 for v in fixture[k]) for k in ("CA","Cert","Key")):
+        raise ValueError("private peer fixture bounds")
+    owner, oq = launch("client", PAIR_TESTS[1], "NBSR_CONNECTOR_GO_TEST=./go-connector NBSR_STAGE4_QUIC_WORK_TEST=./go-work")
+    vm.write(owner,data+b"\n")
+    owner.stdin.close()
+    expected = (b"PAIR_LOSS remote=true code=21316 stream=4 owned_before_cleanup=1" if scenario=="disconnect" else
+                b"STAGE4_R2_QUIC_DENIED active_response_completed=true case=r2-emergency" if scenario=="r2-emergency" else
+                f"STAGE4_R2_QUIC_TERMINATED retained=1 explicit_retry=1 streams=0 case={scenario}".encode())
+    summary = rb"test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in [0-9.]+s"
+    # Keep only allowlisted receipts. Never retain the private handoff or arbitrary worker output.
+    owner_receipts = [line for line in rows(oq,PAIR_TESTS[1]) if line==expected or re.fullmatch(summary,line)]
+    if len(owner_receipts)!=2 or owner_receipts[0]!=expected or owner.wait(timeout=vm.remaining(4)):
+        raise ValueError("active owner result incomplete")
+    vm.emit(expected.decode())
+    peer_port = None
+    confirmed = summaries = 0
+    for line in peer:
+        match = re.fullmatch(rf"PAIR_STREAM case={scenario} peer=10\.77\.0\.2:([0-9]+) stream=4 credit_slot=0".encode(),line)
+        if match:
+            if peer_port is not None: raise ValueError("duplicate stream receipt")
+            peer_port=int(match[1])
+        confirmed += line==b"STAGE4_QUIC_APPLICATION_PASS requests=1 payload_match=true socket_released=true fixture_authority=true"
+        summaries += bool(re.fullmatch(summary,line))
+    if not peer_port or confirmed!=1 or summaries!=1 or server.wait(timeout=vm.remaining(4)):
+        raise ValueError("active peer result incomplete")
+    vm.emit(f"pair_verified case={scenario} client=10.77.0.2:{peer_port} server=10.77.0.1:{port} stream=4 credit_slot=0")
+    def verify_socket(role, used):
+        command = f"rows=$(ss -Huan 'sport = :{used}') && test -z \"$rows\""
+        vm.checked(vm.run(vm.ssh(role, command), 12), role + " UDP postflight failed")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(verify_socket, ("client", "server"), (peer_port, port)))
+    vm.emit("both_application_sockets_absent")
+
+
+def execute_tests(driver, manifest):
+    global vm
+    vm = driver
+    case = manifest["case"]
+    if case in PAIR_CASES:
+        return execute_active_pair(driver,case)
+    if case not in CASES:
+        raise ValueError("unselected split case")
+    seconds = max(1, int(vm.remaining(80)) - 4)
+    cp, cq = vm.start(
+        "client",
+        f"export NBSR_CONNECTOR_STAGE3=1 NBSR_STAGE3_TWO_VM=1 NBSR_STAGE4_SPLIT=vm; timeout --kill-after=3s {seconds}s ./go-connector '-test.run=^TestStage3ComposedProcess$' -test.count=1 -test.timeout=70s",
+        worker="registration",
+    )
+    seconds = max(1, int(vm.remaining(75)) - 4)
+    ap, aq = vm.start(
+        "client",
+        f"export NBSR_STAGE4_SPLIT=vm; timeout --kill-after=3s {seconds}s ./rust-stage3-live --exact {TESTS[1]} --ignored --nocapture --test-threads=1",
+        worker="application",
+    )
+    seconds = max(1, int(vm.remaining(70)) - 4)
+    sp, sq = vm.start(
+        "server",
+        f"export TMPDIR={vm.ROOT}/fixture-tmp NBSR_STAGE4_SPLIT=vm NBSR_STAGE3_CASE={case}; timeout --kill-after=3s {seconds}s ./rust-stage3-live --exact {TESTS[0]} --ignored --nocapture --test-threads=1",
+        worker="gateway",
+    )
+    orchestrate(cp, cq, ap, aq, sp, sq, case, remote=True)
+    vm.emit(f"split_case_pass case={case} workers=3 owned=0")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--artifacts", type=Path, required=True)
+    parser.add_argument("--case", choices=CASES, required=True)
+    parser.add_argument("--evidence", type=Path, required=True)
+    args = parser.parse_args()
+    raise SystemExit(0 if local(args.artifacts.resolve(), args.case, args.evidence) else 1)

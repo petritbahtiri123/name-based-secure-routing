@@ -30,23 +30,33 @@ pub(crate) fn run_composed(p2d: bool) {
         std::env::var("NBSR_STAGE4_OUTPUT").as_deref(),
         Err(_) | Ok("text") | Ok("json")
     ));
+    let split = std::env::var_os("NBSR_STAGE4_SPLIT").is_some();
+    let split_vm = std::env::var("NBSR_STAGE4_SPLIT").as_deref() == Ok("vm");
     assert!(
         std::env::var_os("NBSR_STAGE3_TWO_VM").is_none(),
-        "local only"
+        "legacy remote profile forbidden"
     );
+    if split {
+        assert!(
+            p2d && matches!(
+                std::env::var("NBSR_STAGE4_SPLIT").as_deref(),
+                Ok("local") | Ok("vm")
+            )
+        );
+    }
     commissioned_fixture::with_reconnect_fixture(|provider, body, now, monotonic, time_trust| {
         tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap().block_on(async {
             let limit=Duration::from_secs(8);
             let pki=wire::pki_with_client_key(Some(std::array::from_fn(|i|i as u8)));
-            let endpoint=wire::endpoint_at(&pki,"127.0.0.1:0".parse().unwrap());
+            let endpoint=wire::endpoint_at(&pki,if split_vm {"10.77.0.1:0"} else {"127.0.0.1:0"}.parse().unwrap());
             let socket=endpoint.local_addr().unwrap();
             let peer=sha2::Sha256::digest(&pki.client_public).into();
             let mut gateway=owner::Gateway::new(body.clone(),[42;16],0).unwrap();
-            let mut child=wire::ChildGuard(Command::new(std::env::var("NBSR_CONNECTOR_GO_TEST").unwrap())
+            let mut child=if split {None} else {Some(wire::ChildGuard(Command::new(std::env::var("NBSR_CONNECTOR_GO_TEST").unwrap())
                 .args(["-test.run=^TestStage3ComposedProcess$","-test.count=1","-test.timeout=20s"])
-                .env("NBSR_CONNECTOR_STAGE3","1").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap());
-            let mut input=child.0.stdin.take().unwrap();
-            let mut output=BufReader::new(child.0.stdout.take().unwrap());
+                .env("NBSR_CONNECTOR_STAGE3","1").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap()))};
+            let mut input:Box<dyn Write>=if let Some(child)=child.as_mut(){Box::new(child.0.stdin.take().unwrap())}else{Box::new(supervised::Input::new())};
+            let mut output:Box<dyn BufRead>=if let Some(child)=child.as_mut(){Box::new(BufReader::new(child.0.stdout.take().unwrap()))}else{Box::new(supervised::Output::new())};
             let quic_work=std::env::var("NBSR_STAGE4_QUIC_WORK_TEST").ok();
             assert!(quic_work.is_none() || std::env::var_os("NBSR_STAGE4_WORK_TEST").is_none());
             let application_wire=if quic_work.is_some(){"quic"}else{"fixture"};
@@ -62,7 +72,7 @@ pub(crate) fn run_composed(p2d: bool) {
                     "Request":codec::encode(&envelope),"PreviousCleanupSession":vec![b's';16]});
                 writeln!(input,"{}",serde_json::to_string(&cfg).unwrap()).unwrap();input.flush().unwrap();
                 let incoming=tokio::time::timeout(limit,endpoint.accept()).await.unwrap().unwrap();
-                assert!(incoming.remote_address().ip().is_loopback());
+                assert_eq!(incoming.remote_address().ip(),if split_vm {"10.77.0.2"} else {"127.0.0.1"}.parse::<std::net::IpAddr>().unwrap());
                 let connection=tokio::time::timeout(limit,incoming).await.unwrap().unwrap();
                 let certs=connection.peer_identity().unwrap().downcast::<Vec<rustls::pki_types::CertificateDer<'static>>>().unwrap();
                 assert_eq!(certs[0],pki.client);
@@ -132,7 +142,7 @@ pub(crate) fn run_composed(p2d: bool) {
                 }
                 line.clear();output.read_line(&mut line).unwrap();
                 let released: std::net::SocketAddr=line.trim().strip_prefix("loopback_socket_released=").expect("socket receipt").parse().unwrap();
-                assert!(released.ip().is_loopback() && released.port()!=0);
+                assert_eq!(released.ip(),if split_vm {"10.77.0.2"} else {"127.0.0.1"}.parse::<std::net::IpAddr>().unwrap());assert!(released.port()!=0);
                 line.clear();output.read_line(&mut line).unwrap();
                 assert_eq!(line.trim(),format!("STAGE4_CLEANED session={attempt} owner_count=0 socket_released=true"));
                 tokio::time::timeout(limit,endpoint.wait_idle()).await.unwrap();
@@ -157,7 +167,9 @@ pub(crate) fn run_composed(p2d: bool) {
             drop(input);
             let mut line=String::new();output.read_line(&mut line).unwrap();
             assert_eq!(line.trim(),"STAGE4_CONNECTOR_PASS sessions=2 owner_count=0 socket_released=true");
+            if let Some(child)=child.as_mut(){
             tokio::time::timeout(limit,async {loop {if let Some(status)=child.0.try_wait().unwrap(){assert!(status.success());break;}tokio::time::sleep(Duration::from_millis(10)).await;}}).await.unwrap();
+            } else {supervised::finish();}
             endpoint.close(quinn::VarInt::from_u32(0),b"");tokio::time::timeout(limit,endpoint.wait_idle()).await.unwrap();drop(endpoint);
             tokio::time::timeout(limit,async {loop {
                 match std::net::UdpSocket::bind(socket) {
@@ -235,3 +247,6 @@ impl WorkFixture {
         .unwrap();
     }
 }
+
+#[path = "connector_supervised.rs"]
+mod supervised;

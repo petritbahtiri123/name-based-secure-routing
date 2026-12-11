@@ -104,6 +104,20 @@ async fn run_wire_inner(
     registered: bool,
     active: bool,
 ) {
+    #[cfg(feature = "connector-conformance")]
+    if std::env::var_os("NBSR_STAGE4_SPLIT").is_some() {
+        assert!(!active, "active response fixture is local");
+        return split::destination(
+            provider,
+            gateway,
+            |p, g| {
+                change(p, g);
+            },
+            allow,
+            registered,
+        )
+        .await;
+    }
     let (listener, source, destination, addr) = pair().await;
     let mut s = session(&source);
     let mut d = session(&destination);
@@ -378,3 +392,7 @@ fn native_hello_p2d_verified_revocation() {
         );
     }
 }
+
+#[cfg(feature = "connector-conformance")]
+#[path = "connector_p2d_split.rs"]
+pub(crate) mod split;

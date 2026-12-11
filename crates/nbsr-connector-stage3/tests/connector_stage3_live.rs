@@ -47,10 +47,67 @@ fn native_go_rust_registered_p2d_negatives() {
     }
 }
 
+#[cfg(feature = "connector-conformance")]
+#[test]
+#[ignore = "explicit supervised socket fixture"]
+fn stage4_split_application_worker() {
+    connector_p2d::split::source_worker();
+}
+#[cfg(feature = "connector-conformance")]
+#[test]
+#[ignore = "explicit supervised socket fixture"]
+fn stage4_split_gateway_worker() {
+    connector_p2d::split::mode();
+    let case = std::env::var("NBSR_STAGE3_CASE").unwrap();
+    if case == "reconnect-after-expiry" {
+        stage4::run_composed(true);
+    } else {
+        assert!(
+            [
+                "r2-controller",
+                "r2-normal",
+                "r2-emergency",
+                "renew-clock-loss"
+            ]
+            .contains(&case.as_str())
+        );
+        composed::run_case(&case, true);
+    }
+}
+
 #[test]
 #[ignore = "explicit local sockets, Go worker and signed fixture R2 events"]
 fn registered_active_stream_r2_cleanup() {
     for case in ["r2-controller", "r2-normal", "r2-emergency"] {
         composed::run_active_r2(case);
+    }
+}
+
+#[test]
+#[ignore = "explicit Stage 4 pair"]
+fn stage4_pair_quic_server() {
+    use std::io::Write;
+    let case = std::env::var("NBSR_PAIR_CASE").unwrap();
+    assert!(matches!(
+        case.as_str(),
+        "disconnect" | "r2-controller" | "r2-normal" | "r2-emergency"
+    ));
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let pki = wire::pki_with_client_key(None);
+        let trial = stage4_quic::Trial::bind(&pki, Some(&case));
+        println!("PAIR_PRIVATE {}", trial.input(&pki));
+        std::io::stdout().flush().unwrap();
+        trial.finish().await;
+    });
+}
+
+#[test]
+#[ignore = "explicit Stage 4 pair"]
+fn stage4_pair_quic_owner() {
+    let case = std::env::var("NBSR_PAIR_CASE").unwrap();
+    if case == "disconnect" {
+        composed::run_case("allow", false);
+    } else {
+        composed::run_active_r2(&case);
     }
 }

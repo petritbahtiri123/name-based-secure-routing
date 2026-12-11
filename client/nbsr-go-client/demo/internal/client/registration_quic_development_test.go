@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/quic-go/quic-go"
 	"io"
 	"nbsr.local/client/nbsr-go-client/internal/session"
 	"nbsr.local/client/nbsr-go-client/streamclient"
@@ -74,6 +75,7 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 		var input struct {
 			Now          uint64
 			R2           bool
+			Disconnect   bool
 			Registration session.DevelopmentRegistrationFixture
 			Mapping      session.DevelopmentServiceNameFixture
 			Quic         struct {
@@ -81,7 +83,7 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 				CA, Cert, Key []byte
 			}
 		}
-		if decoder.Decode(&input) != nil || input.Registration.Generation != attempt || input.Registration.Expires <= input.Now || (!input.R2 && input.Registration.Expires != input.Now+1) {
+		if decoder.Decode(&input) != nil || input.Registration.Generation != attempt || input.Registration.Expires <= input.Now || (!input.R2 && !input.Disconnect && input.Registration.Expires != input.Now+1) {
 			t.Fatal("invalid private observation")
 		}
 		clock.advance(input.Now)
@@ -141,7 +143,25 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 		}
 		readReply(payload[:1])
 		fmt.Printf("STAGE4_WORK_REGISTERED session=%d streams=1\n", attempt)
-		if input.R2 {
+		if input.Disconnect {
+			sessions = 1
+			if input.R2 || attempt != 1 || stream.StreamID() != 4 {
+				t.Fatal("invalid disconnect scenario")
+			}
+			if n, err := stream.Write([]byte{1}); n != 1 || err != nil {
+				t.Fatal("peer close trigger")
+			}
+			var tail [1]byte
+			n, readErr := stream.Read(tail[:])
+			var remote *quic.ApplicationError
+			if n != 0 || !errors.As(readErr, &remote) || !remote.Remote || remote.ErrorCode != 0x5344 || remote.ErrorMessage != "stage4-link-loss" {
+				t.Fatal("expected remote QUIC connection close on active stream")
+			}
+			if owner.Usage().ApplicationStreams != 1 || activeWire.closeCalls != 0 {
+				t.Fatal("unexpected automatic stream close")
+			}
+			fmt.Println("PAIR_LOSS remote=true code=21316 stream=4 owned_before_cleanup=1")
+		} else if input.R2 {
 			if attempt != 1 {
 				t.Fatal("unexpected R2 session")
 			}

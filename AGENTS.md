@@ -1,7 +1,7 @@
 # NBSR agent guidance
 
-The isolated Stage 3 conformance crate uses only `connector-storage-fixture`, not
-the transport's `benchmark-harness` feature. Its reviewed manifest/lock hashes are
+The isolated Stage 3 conformance crate uses `connector-storage-fixture` and the
+opt-in `connector-conformance` feature, never `benchmark-harness`. Its reviewed manifest/lock hashes are
 registered separately in `scripts/verify_wp8_repository_safety.py`; dependency
 changes require reviewing those pins without changing the frozen transport inputs.
 
@@ -714,3 +714,40 @@ The source/build draft is `docs/reviews/2026-12-11-connector-connect-from-author
 It is inactive: historical current-source and isolated-package pins intentionally
 remain unchanged and do not accept these candidate bytes. Do not refresh them or
 select this draft to obtain a green gate before a separate activation review.
+
+## Stage 4 split-process local and VM profile
+
+The explicit-bind successor selects source commit
+`77033aafe1a7fbea92d97bc10f3878f6c8570209` in
+`docs/protocol/registries/core-v0.2-connector-connect-overlay.json`.
+`assert_connector_connect_core_overlay` is the current selected-source check;
+historical validators/registries keep their original pins. The earlier review
+JSON retains its pre-commit draft fields plus a separate activation record.
+This source authority is not commissioning or production runtime authority.
+
+`interop/nbsr-go-peer/connector/vm_pair_stage4.py` reuses vm_pair supervision for
+three development workers. Local mode uses Go registration, Rust source and Rust
+gateway processes, with named authority/time fixtures. Build the existing live
+target with `connector-storage-fixture,connector-conformance`. Rust source/gateway
+worker tests are ignored unless explicitly selected; do not include them in an
+unconfigured `--include-ignored` run. Existing ordinary/loopback targets remain.
+The dedicated connector_connect regression is selected by the Rust CI profile.
+
+`vm_pair.py --stage4-case <case>` validates a per-case manifest locally by default.
+Only `--run-vm` contacts the configured hosts; this needs separate task authority.
+Its preflight requires the known unprivileged identity, x86_64, 1 GiB available RAM
+and 1 GiB /tmp space per VM before staging. Retain strict SSH host checks, exact
+binary hashes and each of three completion receipts. Never remove staging when
+any worker lacks its exit receipt. Do not forward active-work fixture IPC as
+runtime authority. Local test success does not prove VM or Stage 4 closure.
+
+The opt-in active-stream cases in the existing Stage 4 VM runner are
+`pair-r2-controller`, `pair-r2-normal`, `pair-r2-emergency` and
+`pair-disconnect`. Use the same approved VM pair and bounded supervisor.
+The native registration verifier and Go stream owner share the client VM and
+exchange fixture observations over private local IPC. Only ephemeral client TLS
+material and the allowlisted responder endpoint cross the management channel.
+The credited application stream crosses the VM network. Keep the private
+handoff out of evidence. Check the two worker exits, both UDP ports and both
+staging roots. A peer-issued QUIC connection close with an application error
+tests remote disconnect; keep silent network loss and host failure separate.

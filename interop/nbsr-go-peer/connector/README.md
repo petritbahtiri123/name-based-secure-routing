@@ -484,3 +484,32 @@ the real session ownership/credit code and the original Rust P2D decoder. The
 application authority and Core channel context remain supplied fixtures; full
 RouteGrant/PoP destination admission and private-origin delivery are not established.
 See the Stage 4 acceptance record for commands, negative attempts and cleanup.
+
+
+### Stage 4 supervised split-process profile
+
+`vm_pair_stage4.py --artifacts <directory> --case reconnect-after-expiry --evidence <new-directory>`
+runs three local processes using the existing runner supervisor. Artifacts are
+`go-connector` and `rust-stage3-live`; the native live target requires
+`connector-storage-fixture,connector-conformance`. Other cases are `r2-controller`,
+`r2-normal`, `r2-emergency` and `renew-clock-loss`. Reuse provisioned caches and the
+95-second work / 120-second cleanup supervisor. Authority/time are named fixtures.
+The Rust source performs actual HELLO/RouteGrant/PoP/P2D; the same gateway provider
+and owner from Go registration make the final admission decision. Source and
+listener sockets are rebound to prove release, and all workers must exit zero.
+
+Prepare/validate the two-host profile from the repository root (no SSH):
+
+```powershell
+python -B interop/nbsr-go-peer/connector/vm_pair.py --repo . --artifacts <directory> --stage4-case reconnect-after-expiry --record-artifacts
+python -B interop/nbsr-go-peer/connector/vm_pair.py --repo . --artifacts <directory> --stage4-case reconnect-after-expiry
+```
+
+A sorted exact `test-inventory.json` from the built native binary is required.
+One `manifest-<case>.json` is stored for each selected case. Only add `--run-vm
+--evidence <new-directory>` after separate authorization and fresh preflight.
+The profile owns two client workers and one server worker, with separate exit
+receipts, bounded phases and strict host/resource/hash checks. It does not touch
+Lab 8765 or benchmark processes. Cleanup deletes only exact owned staging files;
+missing worker completion or unexpected entries leave cleanup unconfirmed.
+A local split-process PASS is not two-host evidence or production readiness.

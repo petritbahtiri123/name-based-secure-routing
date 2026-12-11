@@ -26,6 +26,11 @@ STAGE3_DEPENDENCY_HASHES = {
     "crates/nbsr-connector-stage3/Cargo.toml": "ac54eefdb9ba32ca4e6cc7eacd179da16520e2ab90bdde21de762f0b4cd256af",
     "crates/nbsr-connector-stage3/Cargo.lock": "d9481972525de37830ae0de9485d45f4a19c9fb9d42f7bdd0fb37f1b52b38780",
 }
+# Successor at 77033aaf: preserve the historical Stage 3 pins above.
+STAGE3_CURRENT_DEPENDENCY_HASHES = {
+    **STAGE3_DEPENDENCY_HASHES,
+    "crates/nbsr-connector-stage3/Cargo.toml": "99477408c7796de53a341aa7abb4de0a0daffca85fdca0c3c7857e60af7c4e5e",
+}
 DEMO_LAB_MANIFEST = "tools/demo-lab/fixturegen/go.mod"
 ISP_ADAPTER_MANIFEST = "deploy/isp-federation-poc/adapter/go.mod"
 # Approved source-only Lab dependency files; hashes normalize checkout line endings.
@@ -73,7 +78,7 @@ def dependency_inspection(root: Path) -> str:
     )
     if found != expected:
         raise ValueError(f"dependency manifest inventory differs: {sorted(found ^ expected)}")
-    for relative, expected_digest in STAGE3_DEPENDENCY_HASHES.items():
+    for relative, expected_digest in STAGE3_CURRENT_DEPENDENCY_HASHES.items():
         if hashlib.sha256((root / relative).read_text(encoding="utf-8").encode()).hexdigest() != expected_digest:
             raise ValueError(f"Stage 3 dependency digest differs: {relative}")
     for relative, expected_digest in PERFORMANCE_LAB_DEPENDENCY_HASHES.items():

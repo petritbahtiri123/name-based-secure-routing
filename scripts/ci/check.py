@@ -161,6 +161,7 @@ def command_groups(profile: str) -> list[Command]:
                                                    "--test", "connector_genesis")),
                 Command("rust-connector-initial-time", cargo + ("--test", "connector_initial_time")),
                 Command("rust-connector-storage", stage3_cargo + ("--features", "connector-storage-fixture", "--test", "connector_storage", "--test", "connector_authority")),
+                Command("rust-connector-connect", stage3_cargo + ("--features", "connector-conformance", "--test", "connector_connect", "--", "--test-threads=1")),
                 Command("rust-connector-admission", stage3_cargo + ("--features", "connector-storage-fixture", "--test", "connector_gateway_admission", "--test", "connector_p2d_transport")),
                 Command("rust-dispatch-boundary", cargo + ("--bin", "wp8_interop_server", "connector_refusal_tests::connector_unavailable_refuses_actual_dispatch_before_supervisor", "--", "--exact", "--test-threads=1")),
                 Command("rust-direct-boundary", cargo + ("--bin", "wp8_interop_server", "connector_refusal_tests::direct_demo_keeps_request_validation_before_supervisor", "--", "--exact", "--test-threads=1")),

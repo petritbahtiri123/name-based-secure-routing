@@ -17,6 +17,76 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 class VmPairTests(unittest.TestCase):
+    def test_stage4_manifest_detects_binary_drift(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ("go-connector", "rust-stage3-live"):
+                (root/name).write_bytes(b"named artifact fixture")
+            (root/"test-inventory.json").write_text(json.dumps(sorted(vm.stage4.TESTS)))
+            with patch.object(vm.stage4.native, "source_inventory", return_value=("a"*40, {"fixture.rs":"b"*64})):
+                manifest = vm.stage4.receipt(REPO, root, "reconnect-after-expiry")
+                (root/"manifest-reconnect-after-expiry.json").write_text(json.dumps(manifest))
+                self.assertEqual(vm.stage4.check(REPO, root, "reconnect-after-expiry"), manifest)
+                (root/"rust-stage3-live").write_bytes(b"changed")
+                with self.assertRaises(ValueError):
+                    vm.stage4.check(REPO, root, "reconnect-after-expiry")
+
+    def test_stage4_local_timeout_reaps_all_three_workers_without_pass(self):
+        workers = []
+        for _ in range(3):
+            p = Mock(stdout=io.BytesIO(b""), returncode=None)
+            p.poll.side_effect = lambda p=p: p.returncode
+            p.kill.side_effect = lambda p=p: setattr(p, "returncode", -9)
+            workers.append(p)
+        with tempfile.TemporaryDirectory() as temporary, patch.object(vm.stage4.subprocess,"Popen",side_effect=workers), patch.object(vm.stage4,"orchestrate",side_effect=TimeoutError("named timeout fixture")):
+            root = Path(temporary)
+            self.assertFalse(vm.stage4.local(root, "reconnect-after-expiry", root/"evidence"))
+            result = json.loads((root/"evidence/result.json").read_text())
+        self.assertFalse(result["pass"])
+        self.assertTrue(result["processes_reaped"])
+        self.assertEqual(result["worker_exits"], [-9,-9,-9])
+        for p in workers:
+            p.kill.assert_called_once()
+            p.wait.assert_called_once()
+
+    def test_stage4_manifest_default_does_not_execute(self):
+        argv = ["vm_pair.py", "--repo", str(REPO), "--artifacts", "unused", "--stage4-case", "reconnect-after-expiry"]
+        with patch("sys.argv", argv), patch.object(vm.stage4, "check", return_value={}), patch.object(vm, "execute") as execute, contextlib.redirect_stdout(io.StringIO()):
+            vm.main()
+        execute.assert_not_called()
+
+    def test_stage4_profile_stages_two_client_workers(self):
+        staged = []
+        with patch.object(vm, "stage", side_effect=lambda role, hashes: staged.append((role, list(vm.FILES[role])))), patch.object(vm.stage4, "execute_tests") as split, patch.object(vm.stage4, "preflight"):
+            result = vm.execute({"profile":vm.stage4.PROFILE, "source_commit":"a"*40, "case":"reconnect-after-expiry", "artifacts":{}})
+        split.assert_called_once()
+        self.assertEqual(staged, [("client", ["go-connector", "rust-stage3-live"]), ("server", ["rust-stage3-live"])])
+        self.assertEqual(result["profile"], vm.stage4.PROFILE)
+
+    def test_stage4_configuration_rejects_wrong_phase_scope_and_bytes(self):
+        good = {"seq":1,"endpoint":"127.0.0.1:12345","registered":False,"allow":False,"material":[[1],[2],[3]],"profile":vm.stage4.PROFILE,"fixture":True}
+        def check(d, remote=False):
+            return vm.stage4.config(json.dumps(d).encode(), "app", "reconnect-after-expiry", 1, remote)
+        self.assertEqual(check(good), good)
+        for mutation in ({"seq":2},{"seq":True},{"allow":True},{"registered":0},{"endpoint":"10.77.0.1:12345"},{"endpoint":"127.0.0.1:65536"},{"material":[[1],[2],[256]]},{"fixture":False},{"extra":1}):
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                check(good | mutation)
+        with self.assertRaises(ValueError):
+            check(good, True)
+
+    def test_stage4_socket_receipt_requires_exact_host_and_port(self):
+        self.assertTrue(vm.stage4.socket_receipt(b"loopback_socket_released=10.77.0.2:12345", True))
+        for line in (b"loopback_socket_released=127.0.0.1:12345", b"loopback_socket_released=10.77.0.2:0", b"loopback_socket_released=10.77.0.2:65536"):
+            self.assertFalse(vm.stage4.socket_receipt(line, True))
+
+    def test_stage4_duplicate_phase_and_stale_receipt_fail_closed(self):
+        row = b'S4_APP_CONFIG '+json.dumps({"seq":1,"endpoint":"127.0.0.1:12345","registered":False,"allow":False,"material":[[1],[2],[3]],"profile":vm.stage4.PROFILE,"fixture":True}).encode()
+        vm.stage4.vm = vm
+        for lines in ([row,row], [row,b"S4_APP_GO 1"], [row,b"S4_APP_READ 2"], [row,b"S4_APP_READ 1"]):
+            with self.subTest(lines=len(lines)), patch.object(vm,"each",return_value=iter(lines)), patch.object(vm,"write"), patch.object(vm.stage4,"next_receipt",return_value=b"S4_APP_DONE 2"):
+                with self.assertRaises(ValueError):
+                    vm.stage4.orchestrate(Mock(),Mock(),Mock(),Mock(),Mock(),Mock(),"reconnect-after-expiry")
+
     def test_split_workers_have_independent_receipts_and_reject_reuse(self):
         proc = Mock(stdout=io.BytesIO(b""))
         with patch.object(vm, "remaining", return_value=20), patch.object(vm.subprocess, "Popen", return_value=proc) as popen, patch.object(vm.threading, "Thread"), patch.object(vm, "processes", []), patch.object(vm, "started", set()), patch.object(vm, "worker_receipts", set()):

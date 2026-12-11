@@ -14,18 +14,28 @@ import (
 // Private supervisor IPC coordinates logical time and cleanup. It is not authority.
 func runStage4Reconnect(t *testing.T, decoder *json.Decoder, cfg loopConfig, now uint64) {
 	t.Helper()
-	if os.Getenv("NBSR_STAGE3_TWO_VM") != "" || os.Getenv("NBSR_CONNECTOR_DOCKER_ENDPOINT") != "" {
-		t.Fatal("Stage 4 is local loopback only")
+	remote, scopeErr := stage4SplitScope(cfg.Endpoint)
+	if scopeErr != nil {
+		t.Fatal("explicit Stage 4 split profile required")
 	}
 	var previous [16]byte
 	var previousExporter [32]byte
 	for attempt := 1; attempt <= 2; attempt++ {
-		if _, err := stage3Endpoint(cfg.Endpoint, false); err != nil {
+		if _, err := stage3Endpoint(cfg.Endpoint, remote); err != nil {
 			t.Fatal("local endpoint required")
 		}
 		env, err := Decode(ALPN, cfg.Request)
 		if err != nil || cfg.Case != "reconnect-after-expiry" || env.Body[13] != uint64(1) {
 			t.Fatal("explicit short-lease fixture required")
+		}
+		if remote {
+			pin := os.Getenv("NBSR_CONNECTOR_DOCKER_ENDPOINT")
+			if pin != "" && pin != cfg.Endpoint {
+				t.Fatal("changed registration endpoint")
+			}
+			if os.Setenv("NBSR_CONNECTOR_DOCKER_ENDPOINT", cfg.Endpoint) != nil {
+				t.Fatal("endpoint pin")
+			}
 		}
 		p, err := loopDial(cfg)
 		if err != nil {
@@ -89,4 +99,46 @@ func runStage4Reconnect(t *testing.T, decoder *json.Decoder, cfg loopConfig, now
 		}
 	}
 	fmt.Println("STAGE4_CONNECTOR_PASS sessions=2 owner_count=0 socket_released=true")
+}
+
+func stage4SplitScope(endpoint string) (bool, error) {
+	mode := os.Getenv("NBSR_STAGE4_SPLIT")
+	if mode != "" && mode != "local" && mode != "vm" {
+		return false, ErrInvalid
+	}
+	remote := mode == "vm"
+	if (remote && os.Getenv("NBSR_STAGE3_TWO_VM") != "1") || (!remote && (os.Getenv("NBSR_STAGE3_TWO_VM") != "" || os.Getenv("NBSR_CONNECTOR_DOCKER_ENDPOINT") != "")) {
+		return false, ErrInvalid
+	}
+	if _, err := stage3Endpoint(endpoint, remote); err != nil {
+		return false, err
+	}
+	if pin := os.Getenv("NBSR_CONNECTOR_DOCKER_ENDPOINT"); pin != "" && pin != endpoint {
+		return false, ErrInvalid
+	}
+	return remote, nil
+}
+
+func TestStage4SplitScope(t *testing.T) {
+	for _, row := range []struct {
+		mode, vm, endpoint, pin string
+		want                    bool
+	}{
+		{"local", "", "127.0.0.1:12345", "", true},
+		{"vm", "1", "10.77.0.1:12345", "", true},
+		{"vm", "", "10.77.0.1:12345", "", false},
+		{"local", "1", "10.77.0.1:12345", "", false},
+		{"vm", "1", "127.0.0.1:12345", "", false},
+		{"vm", "1", "10.77.0.2:12345", "", false},
+		{"vm", "1", "10.77.0.1:12345", "10.77.0.1:12346", false},
+		{"unknown", "", "127.0.0.1:12345", "", false},
+	} {
+		t.Setenv("NBSR_STAGE4_SPLIT", row.mode)
+		t.Setenv("NBSR_STAGE3_TWO_VM", row.vm)
+		t.Setenv("NBSR_CONNECTOR_DOCKER_ENDPOINT", row.pin)
+		_, err := stage4SplitScope(row.endpoint)
+		if (err == nil) != row.want {
+			t.Fatalf("scope %q %q: %v", row.mode, row.endpoint, err)
+		}
+	}
 }

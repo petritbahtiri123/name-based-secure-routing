@@ -1310,6 +1310,67 @@ Stage 4 profile and actual cross-VM application flow are not implemented by the
 explicit-bind API alone; their local tests and two-host evidence remain pending.
 No VM trial, Stage 4 closure, commit or push occurred in this preparation step.
 
+### 2026-12-11 signed source, successor and split-process local acceptance
+
+Implementation commit `77033aafe1a7fbea92d97bc10f3878f6c8570209` was created with
+SSH signing and DCO sign-off. `git verify-commit` succeeded with the independently
+supplied local public key and expected signer identity. No push occurred.
+The separately versioned connector-connect overlay now binds that commit's exact
+Git bytes, inherits all historical authority, and explicitly replaces only the
+adapter, public export, transport feature manifest and isolated build manifest.
+The old registry files/hashes remain unchanged. The current source gate selects
+`assert_connector_connect_core_overlay`; historical P2D validation still rejects
+the new adapter. The original Stage 3 dependency pins remain recorded separately
+from the explicit successor selection. No commissioning/runtime authority follows.
+
+Local split-process trials reuse the existing runner with Go registration plus
+Rust application source and Rust gateway processes. The gateway retains the single
+native provider/registered owner. Actual TLS, HELLO, signed RouteGrant/PoP and final
+P2D admission run across process boundaries. Private supervisor messages coordinate
+phases only. Registered negative cases assert that the native final guard actually
+ran, released its borrow before payload I/O, issued no stream permit and retained
+credit accounting. Both application sockets are rebound after close. Registration
+cleanup retains the exact ticket until confirmation; each worker must exit zero.
+
+All five final cases passed: reconnect-after-expiry (two delivered payloads, one
+expired P2D rejection, two unregistered-route denials), r2-controller, r2-normal,
+r2-emergency and renew-clock-loss (each one positive delivery followed by zero
+negative deliveries). Named authority/time fixtures remain explicit. Original
+local composed regressions also passed. The first final build reached the 95-second
+supervisor boundary during collection; it remains a failed attempt with verified
+cleanup. Its repeated build completed within the same bounds and produced the same
+native binary hash. Sparse-checkout missing-input failures remain recorded; exact
+Git blobs were materialized in the isolated snapshot for successful reruns.
+
+Evidence and before-commit diff:
+`C:/Users/bajra/Documents/Codex/2026-12-11/connector-stage4-split-final/`.
+Verified artifacts and per-case manifests:
+`C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/split-artifacts/`.
+The runner/activation follow-up remains uncommitted; manifests bind HEAD plus exact
+current source hashes, not merely the source commit. No VM was contacted.
+
+VM execution plan (requires fresh authorization; five separately bounded runs):
+
+1. From this worktree, recheck each manifest with `vm_pair.py --repo . --artifacts
+   <artifact-directory> --stage4-case <case>`. Do not record new hashes to hide drift.
+2. Fresh read-only preflight verifies known client/server identities, addresses,
+   unprivileged uid, x86_64 and required free RAM/disk. Stop on mismatch or pressure.
+3. Add `--run-vm --evidence <new-directory>` for the selected case. Only exact
+   task-owned /tmp staging is created; artifact SHA-256 is checked before execution.
+4. PASS requires exact ordered phase/results, zero denied payload deliveries,
+   fresh registration after reconnect, actual native guard checks, all three worker
+   exits zero, source/listener socket release, owner/stream cleanup and removal of
+   both task-owned staging roots. Any missing, stale, duplicate, timed-out or failed
+   receipt is FAIL. Missing worker exit evidence or unexpected staging entries
+   leaves cleanup explicitly unconfirmed; do not delete unrelated files/processes.
+5. Preserve failures and full sanitized evidence. Do not alter Lab 8765, benchmark
+   work, network configuration, host trust or credentials to obtain a pass.
+
+Status: prepared local matrix passed; VM preflight/trials NOT RUN in this step.
+Stage 4 is not closed. Rust application/Go registration fixture conformance does
+not establish a Go private-origin relay, native active-work grace/termination
+integration, real commissioned authority or production readiness.
+
 ### 2026-12-11 two-VM execution and formal closure review
 
 **5/5 PASS on the development fixture profile.** The Go registration worker and Rust
@@ -1411,3 +1472,30 @@ same stream object and its assigned credit. Explicit stream close releases
 both. Manual cleanup polling retains its existing retry semantics.
 [Pre-fix failure](C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/r2review-red.log) |
 [Race regression](C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/r2review-final-regression.json).
+
+### Two-VM active application stream and peer disconnect
+
+Base `00b18f3b3a7cc2b899e3506973575eab328a781c` plus the local runner changes. The Rust verifier and Go
+application owner share the client VM. Signed development R2 fixture effects
+reach the owner over private local IPC. The application stream uses real QUIC
+and mutual TLS between the two VMs. The responder verifies the client address,
+certificate, stream 4 and credit slot 0. The client reads one response byte
+before the case-specific action.
+
+| Case | Observed outcome |
+| --- | --- |
+| Controller and normal | R2 rejected new work. The injected first close failed, one failed stream remained owned, and release and replacement were refused. An explicit retry on the same stream closed it and released ownership. |
+| Emergency | R2 rejected new work and the active response completed. |
+| Disconnect | After the client acknowledged the first byte, the remote peer issued QUIC CONNECTION_CLOSE. The same stream reported remote application error 0x5344. One stream was still accounted for before explicit cleanup. No R2 event or injected Close failure was used. |
+
+All four final runs passed with both supervised workers exiting zero. Both UDP
+ports and staging directories were checked after each passing run. Independent
+read-only checks confirmed the absence of the recorded ports and all six trial
+roots. Two earlier attempts are retained: a staging timeout before the controller
+test and an SSH postflight timeout after the normal-case functional receipt.
+The successful retries used the original cleanup-inclusive runtime bound.
+
+The matrix covers these S4-04/S4-07 cases. Stage 4 remains open for the other
+acceptance boundaries, including S4-05 saturation and S4-06 outage/recovery.
+[Results, binary hashes and independent cleanup](../../reviews/2026-12-11-stage4-two-vm-active-stream.json) |
+[Artifacts and reproduction](C:/Users/bajra/Documents/Codex/2026-12-11/r2-quic-vm-00b18f3b/REPRODUCE.md).

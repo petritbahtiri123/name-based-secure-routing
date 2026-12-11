@@ -71,5 +71,12 @@
     "scope": "User approved successor activation and local Stage 4 preparation; report before commit.",
     "state": "APPROVED_PENDING_IMMUTABLE_SOURCE_COMMIT",
     "blocker": "Reviewed implementation is uncommitted; source_commit cannot truthfully identify these bytes yet. Historical pins and selectors remain unchanged."
+  },
+  "activation_record": {
+    "source_commit": "77033aafe1a7fbea92d97bc10f3878f6c8570209",
+    "signature": "SSH verified locally with independently supplied allowed signer",
+    "registry": "docs/protocol/registries/core-v0.2-connector-connect-overlay.json",
+    "state": "ACTIVE_SELECTED_SOURCE_AUTHORITY",
+    "note": "Historical draft fields above describe the pre-commit review; this record identifies activation. No runtime registration or production readiness follows."
   }
 }

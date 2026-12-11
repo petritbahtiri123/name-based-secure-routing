@@ -506,3 +506,11 @@ def test_connector_push_uses_only_bounded_loopback_profile():
     run = next(s for s in job["steps"] if s.get("name") == "Run bounded Rust profile")["run"]
     assert "--timeout 90" in run
     validate_workflow(workflow)
+
+
+def test_connector_explicit_bind_profile_is_separate_from_benchmark():
+    commands = {c.name: c for c in command_groups("rust")}
+    command = commands["rust-connector-connect"]
+    assert command.argv[command.argv.index("--features") + 1] == "connector-conformance"
+    assert command.argv[-4:] == ("--test", "connector_connect", "--", "--test-threads=1")
+    assert "benchmark-harness" not in command.argv
