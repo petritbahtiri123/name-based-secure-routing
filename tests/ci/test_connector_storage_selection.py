@@ -20,9 +20,14 @@ def test_native_storage_is_explicitly_selected_and_optional():
 
 
 def test_native_storage_cannot_change_frozen_transport_build_inputs():
-    overlay = json.loads(Path("docs/protocol/registries/core-v0.2-transport-lifecycle-overlay.json").read_text())
-    for entry in overlay["supplemental_dependencies"]:
-        if entry["path"].endswith(("Cargo.toml", "Cargo.lock")):
-            raw = Path(entry["path"]).read_bytes().replace(b"\r\n", b"\n")
-            assert len(raw) == entry["length"]
-            assert hashlib.sha256(raw).hexdigest() == entry["sha256"]
+    registries = Path("docs/protocol/registries")
+    lifecycle = json.loads((registries / "core-v0.2-transport-lifecycle-overlay.json").read_bytes())
+    successor = json.loads((registries / "core-v0.2-connector-connect-overlay.json").read_bytes())
+    # Only the transport manifest was replaced. The lockfile keeps its original pin.
+    manifest = "crates/nbsr-transport/Cargo.toml"
+    lockfile = "crates/nbsr-transport/Cargo.lock"
+    for path, entries in ((manifest, successor["replacements"]), (lockfile, lifecycle["supplemental_dependencies"])):
+        (entry,) = [item for item in entries if item["path"] == path]
+        raw = Path(path).read_bytes().replace(b"\r\n", b"\n")
+        assert len(raw) == entry["length"]
+        assert hashlib.sha256(raw).hexdigest() == entry["sha256"]
