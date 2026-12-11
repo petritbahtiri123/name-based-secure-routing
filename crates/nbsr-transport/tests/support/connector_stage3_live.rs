@@ -10,6 +10,16 @@ pub fn run() {
     );
 }
 pub(crate) fn run_case(case: &str, p2d: bool) {
+    run_case_inner(case, p2d, false);
+}
+pub fn run_active_r2(case: &str) {
+    assert!(matches!(
+        case,
+        "r2-controller" | "r2-normal" | "r2-emergency"
+    ));
+    run_case_inner(case, true, true);
+}
+fn run_case_inner(case: &str, p2d: bool, active: bool) {
     let case = case.to_owned();
     assert!(
         [
@@ -90,6 +100,11 @@ pub(crate) fn run_case(case: &str, p2d: bool) {
             let mut cleanup = None;
             let mut work:Option<crate::stage4::WorkFixture>=None;
             let mut work_owner=None;
+            let quic_worker = std::env::var("NBSR_STAGE4_QUIC_WORK_TEST").ok().filter(|_| active);
+            if quic_worker.is_some() {
+                assert!(!remote && std::env::var_os("NBSR_STAGE4_WORK_TEST").is_none());
+            }
+            let mut application = None;
             for index in 0..count {
                 let raw = timeout(limit,wire::read_frame(&mut recv)).await.unwrap().unwrap();
                 if p2d && case=="renew-clock-loss" && index==2 {
@@ -115,15 +130,38 @@ pub(crate) fn run_case(case: &str, p2d: bool) {
                         authority::Applied::Cleanup(ticket)=>{cleanup=Some(*ticket);"terminate-active-use"},
                         authority::Applied::Idempotent=>panic!("first native event was already applied"),
                     };
+                    effect=="terminate-active-use"
                     };
-                    if p2d {
-                        crate::connector_p2d::run_wire(provider, &mut gateway, apply, false).await;
+                    if active {
+                        crate::connector_p2d::active_response(provider,&mut gateway,|p,g|{
+                            apply(p,g)
+                        }).await;
+                        // Expected semantics of these signed fixtures, independent of the applied result.
+                        let expected_effect=if case=="r2-emergency" {"deny-new-use"} else {"terminate-active-use"};
+                        assert_eq!(effect,expected_effect);
+                        println!("STAGE4_ACTIVE_EFFECT case={case} effect={effect}");
+                    } else if p2d {
+                        crate::connector_p2d::run_wire(provider, &mut gateway, |p,g| {apply(p,g);}, false).await;
                     } else { apply(provider, &mut gateway); }
                     if let Some(work)=work.as_mut() {
                         work.send(serde_json::json!({"At":now,"Registration":work_owner.as_ref().unwrap(),"Effect":effect}));
+                        if let Some(trial) = application.take() {
+                            let receipt = if effect == "terminate-active-use" {
+                                "STAGE4_R2_QUIC_TERMINATED retained=1 explicit_retry=1 streams=0"
+                            } else {
+                                "STAGE4_R2_QUIC_DENIED active_response_completed=true"
+                            };
+                            work.expect(receipt);
+                            work.expect("STAGE4_WORK_CLEANED session=1 streams=0 pending=0");
+                            work.expect("STAGE4_WORK_PASS sessions=1 application_wire=quic authority_handoff=private_fixture_ipc owned=0");
+                            work.finish().await;
+                            crate::stage4_quic::Trial::finish(trial).await;
+                            println!("{receipt} case={case} application_socket_released=true");
+                        } else {
                         work.expect(&format!("STAGE4_R2_WORK_PASS effect={effect} state={work_state} owned=0 application_wire=fixture"));
                         work.finish().await;
                         println!("STAGE4_R2_NATIVE_WORK_PASS mode={case} state={work_state} effect={effect} native_verified_event=true fixture_ipc=true application_wire=fixture owned=0");
+                        }
                     }
                     assert!(!gateway.owner.as_ref().unwrap().eligible);
                 }
@@ -134,12 +172,26 @@ pub(crate) fn run_case(case: &str, p2d: bool) {
                     crate::connector_p2d::run_wire(provider, &mut gateway, |_, _| {}, true).await;
                 }
                 if index==1 && case.starts_with("r2-") {
-                    if let Ok(path)=std::env::var("NBSR_STAGE4_WORK_TEST") {
+                    if let Some(path)=quic_worker.clone().or_else(||std::env::var("NBSR_STAGE4_WORK_TEST").ok()) {
                         let owner=gateway.owner.as_ref().unwrap();
                         let observation=serde_json::json!({"Session":owner.binding.session,"Generation":owner.generation,"Service":owner.binding.service,"Expires":owner.expires,"Eligible":owner.eligible});
-                        let mut worker=crate::stage4::WorkFixture::start_revocation(path);
-                        worker.send(serde_json::json!({"Now":now,"Mapping":{"Name":provider.verified_service_name().name(),"Service":provider.verified_service_name().service(),"Digest":provider.verified_service_name().digest()},"Registration":observation,"State":work_state}));
-                        worker.expect(&format!("STAGE4_R2_WORK_READY state={work_state}"));
+                        let mut input = serde_json::json!({"Now":now,"Mapping":{"Name":provider.verified_service_name().name(),"Service":provider.verified_service_name().service(),"Digest":provider.verified_service_name().digest()},"Registration":observation});
+                        let mut worker = if quic_worker.is_some() {
+                            let trial = crate::stage4_quic::Trial::start(&pki);
+                            input["Quic"] = trial.input(&pki);
+                            input["R2"] = true.into();
+                            application = Some(trial);
+                            crate::stage4::WorkFixture::start(path)
+                        } else {
+                            input["State"] = work_state.clone().into();
+                            crate::stage4::WorkFixture::start_revocation(path)
+                        };
+                        worker.send(input);
+                        if quic_worker.is_some() {
+                            worker.expect("STAGE4_WORK_REGISTERED session=1 streams=1");
+                        } else {
+                            worker.expect(&format!("STAGE4_R2_WORK_READY state={work_state}"));
+                        }
                         work_owner=Some(observation);work=Some(worker);
                     }
                 }
@@ -172,8 +224,18 @@ pub(crate) fn run_case(case: &str, p2d: bool) {
                     }
                 }
             }).await.expect("gateway UDP socket release");
+            let ticket=if active {
+                let owner=gateway.owner.clone().unwrap();
+                ticket.complete(Err("named active-stream cleanup failure"));
+                assert!(gateway.finish_cleanup(&ticket).is_err());
+                assert_eq!(gateway.owner.as_ref(),Some(&owner));
+                let retry=gateway.retry_cleanup(&ticket).unwrap();
+                assert!(gateway.finish_cleanup(&ticket).is_err());
+                assert!(gateway.finish_cleanup(&retry).is_err());
+                retry
+            }else{ticket};
             ticket.complete(Ok(()));gateway.finish_cleanup(&ticket).unwrap();assert!(gateway.owner.is_none());
-            if p2d { println!("STAGE4_NEGATIVE_P2D_PASS case={case} delivered=1 denied_payloads=0 owned=0 socket_released=true"); }
+            if active {println!("STAGE4_ACTIVE_PASS case={case} failed_cleanup_retained=true retry_released=true");} else if p2d { println!("STAGE4_NEGATIVE_P2D_PASS case={case} delivered=1 denied_payloads=0 owned=0 socket_released=true"); }
             println!("STAGE3_CONTROL_PASS case={case} native_authority=true fixture_sources=true real_tls_exporter=true owner_count=0 socket_released=true");
         })
     });

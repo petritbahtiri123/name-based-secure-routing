@@ -138,6 +138,11 @@ pub(crate) fn run_composed(p2d: bool) {
                 tokio::time::timeout(limit,endpoint.wait_idle()).await.unwrap();
                 if let Some(work)=work.as_mut() {
                     work.send(serde_json::json!({"Now":now+1,"Expired":attempt==1}));
+                    if attempt == 2 && application.is_some() && std::env::var("NBSR_STAGE4_CLOSE_RETRY_FIXTURE").as_deref() == Ok("1") {
+                        let receipt = "STAGE4_CLOSE_RETRY_PASS injected=true retained=1 retry=1 streams=0";
+                        work.expect(receipt);
+                        println!("{receipt}");
+                    }
                     work.expect(&format!("STAGE4_WORK_CLEANED session={attempt} streams=0 pending=0"));
                 }
                 if let Some(application)=application {application.finish().await;}
@@ -176,7 +181,7 @@ pub(crate) struct WorkFixture {
     output: BufReader<std::process::ChildStdout>,
 }
 impl WorkFixture {
-    fn start(path: String) -> Self {
+    pub(crate) fn start(path: String) -> Self {
         Self::start_named(path, "TestDevelopmentRegistrationNativeProcess")
     }
     pub(crate) fn start_revocation(path: String) -> Self {

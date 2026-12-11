@@ -37,14 +37,15 @@ type ApplicationStreamOpener interface {
 }
 
 type ApplicationStream struct {
-	closeMu    sync.Mutex
-	manager    *Manager
-	generation corestate.TSGeneration
-	handle     corestate.ServiceHandle
-	id         corestate.StreamID
-	credit     CreditReservation
-	wire       WireApplicationStream
-	state      atomic.Uint32
+	closeMu          sync.Mutex
+	unconfirmedClose bool // protected by closeMu until an explicit retry succeeds
+	manager          *Manager
+	generation       corestate.TSGeneration
+	handle           corestate.ServiceHandle
+	id               corestate.StreamID
+	credit           CreditReservation
+	wire             WireApplicationStream
+	state            atomic.Uint32
 }
 
 type pendingAdmission struct {
@@ -104,7 +105,7 @@ func (stream *ApplicationStream) Close() error {
 		}
 		return stream.wire.Close()
 	}
-	return stream.manager.closeApplicationStream(stream)
+	return stream.manager.closeApplicationStream(stream, true)
 }
 
 func (manager *Manager) OpenApplicationStream(ctx context.Context, generation corestate.TSGeneration, handle corestate.ServiceHandle) (_ *ApplicationStream, resultErr error) {
@@ -312,7 +313,7 @@ func writeAll(writer io.Writer, value []byte) error {
 	return nil
 }
 
-func (manager *Manager) closeApplicationStream(stream *ApplicationStream) error {
+func (manager *Manager) closeApplicationStream(stream *ApplicationStream, retry bool) error {
 	stream.closeMu.Lock()
 	defer stream.closeMu.Unlock()
 	manager.mu.Lock()
@@ -329,14 +330,20 @@ func (manager *Manager) closeApplicationStream(stream *ApplicationStream) error 
 		manager.mu.Unlock()
 		// FinishWrite is deliberately send-only. Full registered cleanup must
 		// also wake a receive already waiting on a half-close transport.
+		if stream.unconfirmedClose && !retry {
+			return ErrStreamClosed
+		}
 		if wire, ok := stream.wire.(interface{ InterruptRead() error }); ok {
 			if err := wire.InterruptRead(); err != nil {
+				stream.unconfirmedClose = true
 				return err
 			}
 		}
 		if err := stream.wire.Close(); err != nil {
+			stream.unconfirmedClose = true
 			return err
 		}
+		stream.unconfirmedClose = false
 		confirmed = true
 		manager.mu.Lock()
 		entry = manager.sessions[stream.generation]

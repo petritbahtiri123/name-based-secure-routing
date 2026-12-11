@@ -712,3 +712,57 @@ func TestRegistrationTimerCleanupAndSuccessor(t *testing.T) {
 		})
 	}
 }
+
+func TestR2FailedStreamCloseRequiresExplicitRetry(t *testing.T) {
+	f, sc, work := developmentRig(t)
+	stream := developmentOpen(t, f, sc, 4)
+	wire := f.opener.channels[0].next
+	clock := &recordingDeadlineClock{testClock: f.clock}
+	f.manager.mu.Lock()
+	f.manager.clock = clock
+	work.scheduleLocked(false)
+	f.manager.mu.Unlock()
+
+	// Pause an already-dispatched timer in the authority check. Stopping the
+	// timer during R2 termination cannot recall this callback.
+	entered, resume, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	f.manager.authority = registrationValidationProbe{f.gate, func() {
+		if calls.Add(1) == 1 {
+			close(entered)
+			<-resume
+		}
+	}}
+	clock.now = work.Registration().Expires
+	go func() { clock.fire(); close(done) }()
+	<-entered
+	wire.closeError = errors.New("fixture: first close unconfirmed")
+	err := work.Terminate(work.Registration())
+	wire.closeError = nil
+	close(resume)
+	<-done
+	if !errors.Is(err, ErrDevelopmentCleanup) {
+		t.Fatalf("first termination: %v", err)
+	}
+	channel := f.manager.sessions[sc.Generation].channels[sc.Handle]
+	checkOwner := func() {
+		t.Helper()
+		if channel.streams[stream.StreamID()] != stream || channel.credits.current.active != 1 || wire.closed || stream.State() != ApplicationStreamFailed {
+			t.Fatal("implicit retry released the failed stream or its credit")
+		}
+	}
+	checkOwner()
+	if err := work.Terminate(work.Registration()); !errors.Is(err, ErrDevelopmentCleanup) {
+		t.Fatalf("repeated termination: %v", err)
+	}
+	checkOwner()
+	if err := stream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !wire.closed || stream.State() != ApplicationStreamClosed || len(channel.streams) != 0 || channel.credits.current.active != 0 {
+		t.Fatal("explicit retry did not release stream and credit")
+	}
+	if err := work.Release(); err != nil {
+		t.Fatal(err)
+	}
+}

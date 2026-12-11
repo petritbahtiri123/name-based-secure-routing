@@ -108,7 +108,7 @@ func (b *DevelopmentRegistrationWork) scheduleLocked(stop bool) {
 		b.cancelTimer = nil
 		b.manager.mu.Unlock()
 		// Poll rechecks the owner and clock. Failed cleanup retains ownership.
-		_ = b.Poll()
+		_ = b.poll(false)
 	})
 }
 func (b *DevelopmentRegistrationWork) Registration() DevelopmentRegistrationFixture {
@@ -159,7 +159,7 @@ func (b *DevelopmentRegistrationWork) withdraw(expected DevelopmentRegistrationF
 	b.revoked = b.revoked || revoked
 	b.denyAt(min(effective, b.registration.Expires))
 	b.manager.mu.Unlock()
-	return b.Poll()
+	return b.poll(false)
 }
 func (b *DevelopmentRegistrationWork) Terminate(expected DevelopmentRegistrationFixture) error {
 	b.manager.mu.Lock()
@@ -171,9 +171,14 @@ func (b *DevelopmentRegistrationWork) Terminate(expected DevelopmentRegistration
 	b.revoked = true
 	b.denied = true
 	b.manager.mu.Unlock()
-	return b.Poll()
+	return b.poll(false)
 }
-func (b *DevelopmentRegistrationWork) Poll() error {
+
+// An explicit poll can retry retained cleanup. Timer and authority events only
+// initiate closure, even when an earlier callback is already in flight.
+func (b *DevelopmentRegistrationWork) Poll() error { return b.poll(true) }
+
+func (b *DevelopmentRegistrationWork) poll(retry bool) error {
 	m := b.manager
 	// Application authority remains independent. Its own invalidity must still
 	// cancel work even if registration itself has not expired.
@@ -213,7 +218,7 @@ func (b *DevelopmentRegistrationWork) Poll() error {
 	}
 	var result error
 	for _, s := range streams {
-		if err := s.Close(); err != nil {
+		if err := m.closeApplicationStream(s, retry); err != nil {
 			result = ErrDevelopmentCleanup
 		}
 	}

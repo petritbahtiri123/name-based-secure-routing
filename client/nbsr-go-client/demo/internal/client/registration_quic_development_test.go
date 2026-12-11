@@ -68,9 +68,12 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 	var owner *streamclient.DevelopmentOwnedChannel
 	var opens int
 	var readStarted chan struct{}
-	for attempt := uint64(1); attempt <= 2; attempt++ {
+	var activeWire *observedReplyWire
+	sessions := 2
+	for attempt := uint64(1); attempt <= uint64(sessions); attempt++ {
 		var input struct {
 			Now          uint64
+			R2           bool
 			Registration session.DevelopmentRegistrationFixture
 			Mapping      session.DevelopmentServiceNameFixture
 			Quic         struct {
@@ -78,7 +81,7 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 				CA, Cert, Key []byte
 			}
 		}
-		if decoder.Decode(&input) != nil || input.Registration.Generation != attempt || input.Registration.Expires != input.Now+1 {
+		if decoder.Decode(&input) != nil || input.Registration.Generation != attempt || input.Registration.Expires <= input.Now || (!input.R2 && input.Registration.Expires != input.Now+1) {
 			t.Fatal("invalid private observation")
 		}
 		clock.advance(input.Now)
@@ -99,7 +102,8 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 				if e != nil {
 					return nil, 0, e
 				}
-				return &observedReplyWire{s, &readStarted}, uint64(s.StreamID()), nil
+				activeWire = &observedReplyWire{ApplicationStream: s, started: &readStarted}
+				return activeWire, uint64(s.StreamID()), nil
 			}}
 			owner, err = streamclient.NewDevelopmentOwnedChannel(ctx, cfg, clock)
 		} else {
@@ -137,55 +141,109 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 		}
 		readReply(payload[:1])
 		fmt.Printf("STAGE4_WORK_REGISTERED session=%d streams=1\n", attempt)
-		var loss struct {
-			Now     uint64
-			Expired bool
-		}
-		if decoder.Decode(&loss) != nil || loss.Now != input.Now+boolUint(attempt == 1) || loss.Expired != (attempt == 1) {
-			t.Fatal("invalid loss observation")
-		}
-		// Session one uses the gateway's expiry observation. On the fresh session
-		// advance the application fixture clock independently through the grace bound.
-		clock.advance(input.Registration.Expires)
-		before = opens
-		if _, err := owner.Open(ctx); !errors.Is(err, session.ErrDevelopmentRegistration) || opens != before {
-			t.Fatalf("new work at expiry: %v, wire opens %d -> %d", err, before, opens)
-		}
-		if loss.Expired {
-			readReply(payload[1:])
-		} else {
-			clock.advance(clock.now + 5)
-			readReply(payload[1 : len(payload)-1])
-			readStarted = make(chan struct{})
-			readDone := make(chan error, 1)
-			go func() {
+		if input.R2 {
+			if attempt != 1 {
+				t.Fatal("unexpected R2 session")
+			}
+			sessions = 1
+			var event struct {
+				At           uint64
+				Registration session.DevelopmentRegistrationFixture
+				Effect       string
+			}
+			if decoder.Decode(&event) != nil || event.At != clock.now || event.Registration != input.Registration {
+				t.Fatal("R2 fixture owner/time mismatch")
+			}
+			switch event.Effect {
+			case "terminate-active-use":
+				activeWire.failNextClose = true
+				if err := owner.Work.Terminate(event.Registration); !errors.Is(err, session.ErrDevelopmentCleanup) {
+					t.Fatalf("R2 close: %v", err)
+				}
 				var tail [1]byte
-				n, err := stream.Read(tail[:])
-				if n != 0 {
-					err = fmt.Errorf("received %d unexpected bytes", n)
+				if n, err := stream.Read(tail[:]); n != 0 || !errors.Is(err, session.ErrStreamClosed) {
+					t.Fatalf("terminated response: %d, %v", n, err)
 				}
-				readDone <- err
-			}()
-			select {
-			case <-readStarted: // The read passed application admission before the deadline.
-			case <-ctx.Done():
-				t.Fatal("QUIC read never started")
-			}
-			clock.advance(clock.now + 1)
-			select {
-			case err := <-readDone:
-				if !errors.Is(err, os.ErrDeadlineExceeded) {
-					t.Fatalf("pending QUIC read: %v", err)
+			case "deny-new-use":
+				if err := owner.Work.DenyNewUse(event.Registration, event.At); err != nil {
+					t.Fatal(err)
 				}
-			case <-ctx.Done():
-				t.Fatal("QUIC read remained blocked after deadline")
+			default:
+				t.Fatal("unknown verified fixture effect")
 			}
-			var last [1]byte
-			if n, err := stream.Read(last[:]); n != 0 || !errors.Is(err, session.ErrStreamClosed) {
-				t.Fatalf("response at expiry + 6: got %d bytes, err %v", n, err)
+			before = opens
+			if _, err := owner.Open(ctx); !errors.Is(err, session.ErrDevelopmentRegistration) || opens != before {
+				t.Fatal("R2 allowed new work")
 			}
-			if u := owner.Usage(); u.ApplicationStreams != 0 || u.PendingAdmissions != 0 {
-				t.Fatal("deadline left owned work")
+			if event.Effect == "terminate-active-use" {
+				checkExplicitCloseRetry(t, owner, stream, activeWire, clock)
+				fmt.Println("STAGE4_R2_QUIC_TERMINATED retained=1 explicit_retry=1 streams=0")
+			} else {
+				if activeWire.closeCalls != 0 || stream.State() != session.ApplicationStreamAccepted {
+					t.Fatal("denial closed active work")
+				}
+				readReply(payload[1:])
+				fmt.Println("STAGE4_R2_QUIC_DENIED active_response_completed=true")
+			}
+		} else {
+			var loss struct {
+				Now     uint64
+				Expired bool
+			}
+			if decoder.Decode(&loss) != nil || loss.Now != input.Now+boolUint(attempt == 1) || loss.Expired != (attempt == 1) {
+				t.Fatal("invalid loss observation")
+			}
+			// Session one uses the gateway's expiry observation. On the fresh session
+			// advance the application fixture clock independently through the grace bound.
+			clock.advance(input.Registration.Expires)
+			before = opens
+			if _, err := owner.Open(ctx); !errors.Is(err, session.ErrDevelopmentRegistration) || opens != before {
+				t.Fatalf("new work at expiry: %v, wire opens %d -> %d", err, before, opens)
+			}
+			if loss.Expired {
+				readReply(payload[1:])
+			} else {
+				clock.advance(clock.now + 5)
+				readReply(payload[1 : len(payload)-1])
+				readStarted = make(chan struct{})
+				readDone := make(chan error, 1)
+				go func() {
+					var tail [1]byte
+					n, err := stream.Read(tail[:])
+					if n != 0 {
+						err = fmt.Errorf("received %d unexpected bytes", n)
+					}
+					readDone <- err
+				}()
+				select {
+				case <-readStarted: // The read passed application admission before the deadline.
+				case <-ctx.Done():
+					t.Fatal("QUIC read never started")
+				}
+				injectCloseFailure := os.Getenv("NBSR_STAGE4_CLOSE_RETRY_FIXTURE") == "1"
+				activeWire.failNextClose = injectCloseFailure
+				clock.advance(clock.now + 1)
+				select {
+				case err := <-readDone:
+					if !errors.Is(err, os.ErrDeadlineExceeded) {
+						t.Fatalf("pending QUIC read: %v", err)
+					}
+				case <-ctx.Done():
+					t.Fatal("QUIC read remained blocked after deadline")
+				}
+				var last [1]byte
+				if n, err := stream.Read(last[:]); n != 0 || !errors.Is(err, session.ErrStreamClosed) {
+					t.Fatalf("response at expiry + 6: got %d bytes, err %v", n, err)
+				}
+				if injectCloseFailure {
+					checkExplicitCloseRetry(t, owner, stream, activeWire, clock)
+				}
+				if u := owner.Usage(); u.ApplicationStreams != 0 || u.StreamBytes != 0 || u.PendingAdmissions != 0 {
+					t.Fatal("deadline cleanup left owned work")
+				}
+				if injectCloseFailure {
+					fmt.Println("STAGE4_CLOSE_RETRY_PASS injected=true retained=1 retry=1 streams=0")
+				}
 			}
 		}
 		if err := owner.Retire(); err != nil {
@@ -203,7 +261,7 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 		fmt.Printf("STAGE4_WORK_CLEANED session=%d streams=0 pending=0\n", attempt)
 	}
 	// Retire already released the last channel; the owner keeps no application work.
-	if opens != 2 {
+	if opens != sessions {
 		t.Fatal("unexpected application opens")
 	}
 	if err := owner.Finish(); err != nil {
@@ -218,12 +276,48 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatal("fixture PKI remains")
 	}
-	fmt.Println("STAGE4_WORK_PASS sessions=2 application_wire=quic authority_handoff=private_fixture_ipc owned=0")
+	fmt.Printf("STAGE4_WORK_PASS sessions=%d application_wire=quic authority_handoff=private_fixture_ipc owned=0\n", sessions)
+}
+
+func checkExplicitCloseRetry(t *testing.T, owner *streamclient.DevelopmentOwnedChannel, stream *session.ApplicationStream, activeWire *observedReplyWire, clock *stage4Clock) {
+	t.Helper()
+	u := owner.Usage()
+	if activeWire.closeCalls != 1 || stream.State() != session.ApplicationStreamFailed || u.ApplicationStreams != 1 || u.StreamBytes == 0 || u.PendingAdmissions != 0 {
+		t.Fatalf("unconfirmed close lost ownership: calls=%d usage=%+v", activeWire.closeCalls, u)
+	}
+	if !errors.Is(owner.Work.Release(), session.ErrDevelopmentCleanup) || !errors.Is(owner.Reopen(), session.ErrDevelopmentCleanup) {
+		t.Fatal("unconfirmed close allowed release or replacement")
+	}
+	clock.advance(clock.now + 1)
+	if owner.Usage() != u || activeWire.closeCalls != 1 {
+		t.Fatal("cleanup changed before explicit retry")
+	}
+	if err := stream.Close(); err != nil {
+		t.Fatalf("retry closing owned QUIC stream: %v", err)
+	}
+	if activeWire.closeCalls != 2 || stream.State() != session.ApplicationStreamClosed {
+		t.Fatal("retry did not close the same stream")
+	}
+	if u := owner.Usage(); u.ApplicationStreams != 0 || u.StreamBytes != 0 || u.PendingAdmissions != 0 {
+		t.Fatal("retry left owned work")
+	}
 }
 
 type observedReplyWire struct {
 	wirepeer.ApplicationStream
-	started *chan struct{}
+	started       *chan struct{}
+	failNextClose bool
+	closeCalls    int
+}
+
+// Simulate one unconfirmed close before calling the real QUIC send-side close.
+func (w *observedReplyWire) Close() error {
+	w.closeCalls++
+	if w.failNextClose {
+		w.failNextClose = false
+		return errors.New("fixture: QUIC close unconfirmed")
+	}
+	return w.ApplicationStream.Close()
 }
 
 func (w *observedReplyWire) Read(buf []byte) (int, error) {

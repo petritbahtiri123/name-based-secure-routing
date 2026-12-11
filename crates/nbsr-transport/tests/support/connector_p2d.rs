@@ -66,7 +66,18 @@ pub(crate) async fn run_wire(
     change: impl FnOnce(&mut genesis_provider::GenesisAuthority<'_>, &mut owner::Gateway),
     allow: bool,
 ) {
-    run_wire_inner(provider, gateway, change, allow, true).await;
+    run_wire_inner(
+        provider,
+        gateway,
+        |p, g| {
+            change(p, g);
+            false
+        },
+        allow,
+        true,
+        false,
+    )
+    .await;
 }
 // Used by the separate Go/Rust composition target.
 #[allow(dead_code)]
@@ -75,14 +86,23 @@ pub(crate) async fn run_unregistered_wire(
     gateway: &mut owner::Gateway,
 ) {
     assert!(gateway.owner.is_none());
-    run_wire_inner(provider, gateway, |_, _| {}, false, false).await;
+    run_wire_inner(provider, gateway, |_, _| false, false, false, false).await;
+}
+#[allow(dead_code)]
+pub(crate) async fn active_response(
+    provider: &mut genesis_provider::GenesisAuthority<'_>,
+    gateway: &mut owner::Gateway,
+    terminate: impl FnOnce(&mut genesis_provider::GenesisAuthority<'_>, &mut owner::Gateway) -> bool,
+) {
+    run_wire_inner(provider, gateway, terminate, true, true, true).await;
 }
 async fn run_wire_inner(
     provider: &mut genesis_provider::GenesisAuthority<'_>,
     gateway: &mut owner::Gateway,
-    change: impl FnOnce(&mut genesis_provider::GenesisAuthority<'_>, &mut owner::Gateway),
+    change: impl FnOnce(&mut genesis_provider::GenesisAuthority<'_>, &mut owner::Gateway) -> bool,
     allow: bool,
     registered: bool,
+    active: bool,
 ) {
     let (listener, source, destination, addr) = pair().await;
     let mut s = session(&source);
@@ -179,10 +199,11 @@ async fn run_wire_inner(
     })
     .await;
     assert!(!called.get());
-    {
+    let mut change = Some(change);
+    if !active {
         let mut held = native.borrow_mut();
         let (provider, gateway) = &mut *held;
-        change(provider, gateway);
+        change.take().unwrap()(provider, gateway);
     }
     let (recv, send) = tokio::join!(
         &mut accepting,
@@ -203,6 +224,33 @@ async fn run_wire_inner(
         assert_eq!(received.unwrap(), bytes);
         delivered += 1;
         send.wait_for_send_ack().await.unwrap();
+        if active {
+            let reply = b"stage4-active-response";
+            let mut response = recv.begin_owned_send(reply.to_vec()).unwrap();
+            let terminate = {
+                let mut held = native.borrow_mut();
+                let (provider, gateway) = &mut *held;
+                assert_eq!(gateway.owner.as_ref(), Some(&expected));
+                let terminate = change.take().unwrap()(provider, gateway);
+                assert!(
+                    provider
+                        .application_admission(gateway, Some(&expected), |_| Ok(()))
+                        .is_err()
+                );
+                terminate
+            };
+            if terminate {
+                response.abort();
+                assert!(
+                    send.receive_payload().await.is_err(),
+                    "terminated response must reset at peer"
+                );
+            } else {
+                let (wrote, read) = tokio::join!(response.drive(), send.receive_payload());
+                wrote.unwrap();
+                assert_eq!(read.unwrap(), reply);
+            }
+        }
         let stream_id = send.id();
         assert_eq!(stream_id, recv.id());
         drop(send);

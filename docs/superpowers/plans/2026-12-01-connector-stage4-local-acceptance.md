@@ -1367,3 +1367,47 @@ Retain the existing S4-01 through S4-03 evidence. Attach the outstanding
 integrated receipts to S4-04 through S4-07 before recording whole-stage closure.
 The five successful VM cases already have retained evidence. Private-origin relay
 belongs to Stage 5. **Stage 4 remains open.**
+
+### S4-04 / S4-07 local credited-stream cleanup after `713c7ace`
+
+The existing [active R2 loopback log](C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/active-r2-local-final.log)
+covers the controller and normal signed fixtures terminating an active P2D
+response and the emergency fixture denying new use while the response completes.
+Those cases use the Rust native owner. The Go/Rust application worker receives
+registration observations over private fixture IPC.
+
+The local QUIC worker now also exercises a failed close at registration expiry
+plus the six-second fixture grace. Run the existing QUIC reconnect case with
+`NBSR_STAGE4_CLOSE_RETRY_FIXTURE=1` to inject one send-side close failure
+before the underlying QUIC close. The timer interrupts the pending read.
+The failed stream retains its accounting, release and reopen fail, and a later
+clock advance does not retry. An explicit close on the same stream succeeds.
+Both the ordinary close and injected failure case passed, with zero final
+owners and both session sockets released in each run.
+[Run log](C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/s407-close-retry.log) |
+[Supervisor and cleanup](C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/s407-close-retry.json).
+
+The local `registered_active_stream_r2_cleanup` run with
+`NBSR_STAGE4_QUIC_WORK_TEST` covers the combined R2 case. The Go worker
+reads the first reply byte on a credited QUIC stream before Rust verifies
+the signed fixture event. The worker receives the resulting effect and exact
+registration over private harness IPC while that response is outstanding.
+
+Controller and normal termination each failed the first close through the
+named fixture. One failed stream and its byte accounting remained. Release,
+replacement and new admission were rejected. Advancing the clock left the
+close count at one. An explicit close on that stream released ownership.
+For the emergency deny-new-use fixture the response completed and new work
+was rejected. Each case confirmed zero owners and socket release.
+The two expiry controls also passed. The earlier five VM cases did not
+exercise this composed boundary.
+[Local run](C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/r2quic-local.log) |
+[Command and cleanup](C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/r2quic-local.json).
+
+A deterministic Go regression pauses an already-dispatched timer during
+authority validation and resumes it after R2 termination has failed to close
+the stream. The queued callback and a repeated termination must retain the
+same stream object and its assigned credit. Explicit stream close releases
+both. Manual cleanup polling retains its existing retry semantics.
+[Pre-fix failure](C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/r2review-red.log) |
+[Race regression](C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/r2review-final-regression.json).

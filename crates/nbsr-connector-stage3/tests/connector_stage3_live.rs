@@ -46,3 +46,11 @@ fn native_go_rust_registered_p2d_negatives() {
         composed::run_case(case, true);
     }
 }
+
+#[test]
+#[ignore = "explicit local sockets, Go worker and signed fixture R2 events"]
+fn registered_active_stream_r2_cleanup() {
+    for case in ["r2-controller", "r2-normal", "r2-emergency"] {
+        composed::run_active_r2(case);
+    }
+}
