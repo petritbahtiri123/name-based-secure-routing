@@ -327,6 +327,13 @@ func (manager *Manager) closeApplicationStream(stream *ApplicationStream) error 
 	if channel.registration != nil {
 		stream.state.Store(uint32(ApplicationStreamFailed))
 		manager.mu.Unlock()
+		// FinishWrite is deliberately send-only. Full registered cleanup must
+		// also wake a receive already waiting on a half-close transport.
+		if wire, ok := stream.wire.(interface{ InterruptRead() error }); ok {
+			if err := wire.InterruptRead(); err != nil {
+				return err
+			}
+		}
 		if err := stream.wire.Close(); err != nil {
 			return err
 		}

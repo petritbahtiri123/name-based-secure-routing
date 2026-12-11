@@ -32,8 +32,10 @@ type DevelopmentWorkPermissionFixture struct {
 }
 
 // Uses Manager's existing stream, pending-admission and credit ownership. There
-// is no second quota ledger. State is serialized by manager.mu; Poll is explicit.
+// is no second quota ledger. Clocks with deadline support wake Poll at the next boundary.
 type DevelopmentRegistrationWork struct {
+	cancelTimer                         func()
+	timerAt                             uint64
 	revoked                             bool
 	manager                             *Manager
 	channel                             *channelEntry
@@ -71,7 +73,43 @@ func (manager *Manager) BindDevelopmentRegistration(snapshot ServiceChannelSnaps
 	b := &DevelopmentRegistrationWork{manager: manager, channel: channel, snapshot: snapshot, registration: registration, permission: permission, last: now, deadline: min(permission.Expires, permission.RequestDeadline)}
 	channel.registration = b
 	manager.registrationOwner = b
+	b.scheduleLocked(false)
 	return b, nil
+}
+
+// Called with manager.mu held. Scheduling must not invoke the callback inline,
+// and cancel must not wait for a running callback. Clock-only fixtures poll explicitly.
+func (b *DevelopmentRegistrationWork) scheduleLocked(stop bool) {
+	clock, ok := b.manager.clock.(interface{ AfterUnixFunc(uint64, func()) func() })
+	if !ok {
+		return
+	}
+	at := b.deadline
+	if !b.denied {
+		at = min(at, b.registration.Expires)
+	}
+	if b.cancelTimer != nil {
+		if !stop && at == b.timerAt {
+			return
+		}
+		b.cancelTimer()
+		b.cancelTimer = nil
+	}
+	if stop {
+		return
+	}
+	b.timerAt = at
+	b.cancelTimer = clock.AfterUnixFunc(at, func() {
+		b.manager.mu.Lock()
+		if !b.currentLocked() || b.cancelTimer == nil || b.timerAt != at {
+			b.manager.mu.Unlock()
+			return
+		}
+		b.cancelTimer = nil
+		b.manager.mu.Unlock()
+		// Poll rechecks the owner and clock. Failed cleanup retains ownership.
+		_ = b.Poll()
+	})
 }
 func (b *DevelopmentRegistrationWork) Registration() DevelopmentRegistrationFixture {
 	return b.registration
@@ -151,6 +189,7 @@ func (b *DevelopmentRegistrationWork) Poll() error {
 		b.terminated = true
 	}
 	stop := b.terminated || b.failed || now >= b.deadline
+	b.scheduleLocked(stop)
 	pending := make(map[uint64]CreditReservation)
 	if b.denied || stop {
 		for id, p := range b.channel.pending {
@@ -217,6 +256,7 @@ func (b *DevelopmentRegistrationWork) closeChannel() error {
 	}
 	b.terminated = true
 	b.denied = true
+	b.scheduleLocked(true) // Disarm before authority validation or wire cleanup can block.
 	m.mu.Unlock()
 	_ = b.Poll() // failed clock never prevents explicit cleanup
 	m.mu.Lock()

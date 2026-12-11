@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"nbsr.local/client/nbsr-go-client/internal/session"
@@ -17,7 +18,29 @@ import (
 	"time"
 )
 
-type stage4Clock struct{ now uint64 }
+// The worker advances this clock serially at authenticated fixture observations.
+type stage4Clock struct {
+	now  uint64
+	at   uint64
+	fire func()
+}
+
+func (c *stage4Clock) AfterUnixFunc(at uint64, fire func()) func() {
+	if c.fire != nil {
+		panic("overlapping registration timers")
+	}
+	c.at, c.fire = at, fire
+	return func() { c.fire = nil }
+}
+
+func (c *stage4Clock) advance(now uint64) {
+	c.now = now
+	if c.fire != nil && c.at <= now {
+		fire := c.fire
+		c.fire = nil
+		fire()
+	}
+}
 
 func (c *stage4Clock) NowUnix() uint64 { return c.now }
 
@@ -44,6 +67,7 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 	var peer *wirepeer.Client
 	var owner *streamclient.DevelopmentOwnedChannel
 	var opens int
+	var readStarted chan struct{}
 	for attempt := uint64(1); attempt <= 2; attempt++ {
 		var input struct {
 			Now          uint64
@@ -57,7 +81,7 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 		if decoder.Decode(&input) != nil || input.Registration.Generation != attempt || input.Registration.Expires != input.Now+1 {
 			t.Fatal("invalid private observation")
 		}
-		clock.now = input.Now
+		clock.advance(input.Now)
 		for name, data := range map[string][]byte{"ca": input.Quic.CA, "cert": input.Quic.Cert, "key": input.Quic.Key} {
 			if err := os.WriteFile(filepath.Join(root, name), data, 0600); err != nil {
 				t.Fatal("fixture PKI write")
@@ -75,7 +99,7 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 				if e != nil {
 					return nil, 0, e
 				}
-				return s, uint64(s.StreamID()), nil
+				return &observedReplyWire{s, &readStarted}, uint64(s.StreamID()), nil
 			}}
 			owner, err = streamclient.NewDevelopmentOwnedChannel(ctx, cfg, clock)
 		} else {
@@ -97,13 +121,21 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 			t.Fatal(err)
 		}
 		payload := []byte("stage4-loopback-payload")
+		if attempt == 2 {
+			payload = []byte("stage4-stalled-response")
+		}
 		if _, err = stream.Write(payload); err != nil {
 			t.Fatal(err)
 		}
-		reply := make([]byte, len(payload))
-		if _, err = io.ReadFull(stream, reply); err != nil || !bytes.Equal(reply, payload) {
-			t.Fatal("QUIC payload mismatch")
+		// Keep response bytes outstanding across registration expiry on this stream.
+		readReply := func(want []byte) {
+			t.Helper()
+			got := make([]byte, len(want))
+			if _, err := io.ReadFull(stream, got); err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("QUIC reply at logical time %d: %v", clock.now, err)
+			}
 		}
+		readReply(payload[:1])
 		fmt.Printf("STAGE4_WORK_REGISTERED session=%d streams=1\n", attempt)
 		var loss struct {
 			Now     uint64
@@ -112,17 +144,48 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 		if decoder.Decode(&loss) != nil || loss.Now != input.Now+boolUint(attempt == 1) || loss.Expired != (attempt == 1) {
 			t.Fatal("invalid loss observation")
 		}
-		clock.now = loss.Now
+		// Session one uses the gateway's expiry observation. On the fresh session
+		// advance the application fixture clock independently through the grace bound.
+		clock.advance(input.Registration.Expires)
+		before = opens
+		if _, err := owner.Open(ctx); !errors.Is(err, session.ErrDevelopmentRegistration) || opens != before {
+			t.Fatalf("new work at expiry: %v, wire opens %d -> %d", err, before, opens)
+		}
 		if loss.Expired {
-			if err := owner.Work.Poll(); err != nil {
-				t.Fatal(err)
+			readReply(payload[1:])
+		} else {
+			clock.advance(clock.now + 5)
+			readReply(payload[1 : len(payload)-1])
+			readStarted = make(chan struct{})
+			readDone := make(chan error, 1)
+			go func() {
+				var tail [1]byte
+				n, err := stream.Read(tail[:])
+				if n != 0 {
+					err = fmt.Errorf("received %d unexpected bytes", n)
+				}
+				readDone <- err
+			}()
+			select {
+			case <-readStarted: // The read passed application admission before the deadline.
+			case <-ctx.Done():
+				t.Fatal("QUIC read never started")
 			}
-			before = opens
-			if _, err := owner.Open(ctx); err == nil || opens != before {
-				t.Fatal("expired registration opened wire")
+			clock.advance(clock.now + 1)
+			select {
+			case err := <-readDone:
+				if !errors.Is(err, os.ErrDeadlineExceeded) {
+					t.Fatalf("pending QUIC read: %v", err)
+				}
+			case <-ctx.Done():
+				t.Fatal("QUIC read remained blocked after deadline")
 			}
-			if stream.State() != session.ApplicationStreamAccepted {
-				t.Fatal("expiry killed independent work")
+			var last [1]byte
+			if n, err := stream.Read(last[:]); n != 0 || !errors.Is(err, session.ErrStreamClosed) {
+				t.Fatalf("response at expiry + 6: got %d bytes, err %v", n, err)
+			}
+			if u := owner.Usage(); u.ApplicationStreams != 0 || u.PendingAdmissions != 0 {
+				t.Fatal("deadline left owned work")
 			}
 		}
 		if err := owner.Retire(); err != nil {
@@ -157,6 +220,23 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 	}
 	fmt.Println("STAGE4_WORK_PASS sessions=2 application_wire=quic authority_handoff=private_fixture_ipc owned=0")
 }
+
+type observedReplyWire struct {
+	wirepeer.ApplicationStream
+	started *chan struct{}
+}
+
+func (w *observedReplyWire) Read(buf []byte) (int, error) {
+	if ch := *w.started; ch != nil {
+		close(ch)
+	}
+	return w.ApplicationStream.Read(buf)
+}
+
+func (w *observedReplyWire) SetReadDeadline(t time.Time) error {
+	return w.ApplicationStream.(interface{ SetReadDeadline(time.Time) error }).SetReadDeadline(t)
+}
+
 func boolUint(b bool) uint64 {
 	if b {
 		return 1

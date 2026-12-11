@@ -225,4 +225,13 @@ type wireAdapter struct {
 func (wire *wireAdapter) Read(value []byte) (int, error)  { return wire.wire.Read(value) }
 func (wire *wireAdapter) Write(value []byte) (int, error) { return wire.wire.Write(value) }
 func (wire *wireAdapter) Close() error                    { return wire.wire.Close() }
+// QUIC Close sends FIN only. Interrupt any pending receive before releasing
+// its registration ownership. Full-close wires without deadlines use Close.
+func (wire *wireAdapter) InterruptRead() error {
+	if w, ok := wire.wire.(interface{ SetReadDeadline(time.Time) error }); ok {
+		return w.SetReadDeadline(time.Now())
+	}
+	return nil
+}
+
 func (wire *wireAdapter) StreamID() corestate.StreamID    { return wire.id }

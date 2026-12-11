@@ -12,6 +12,7 @@ import (
 	"nbsr.local/client/nbsr-go-client/internal/resolution"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -622,6 +623,91 @@ func TestDevelopmentNamedRegistrationRejectsMappingDrift(t *testing.T) {
 			}
 			if err := f.manager.CloseTransportSession(ts.Generation); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+type recordingDeadlineClock struct {
+	*testClock
+	fire  func()
+	stops int
+}
+
+func (c *recordingDeadlineClock) AfterUnixFunc(_ uint64, f func()) func() {
+	c.fire = f
+	return func() { c.stops++ }
+}
+
+type registrationValidationProbe struct {
+	AuthorityBarrier
+	before func()
+}
+
+func (g registrationValidationProbe) Validate(gen authority.AuthorityGeneration) error {
+	g.before()
+	return g.AuthorityBarrier.Validate(gen)
+}
+
+func TestRegistrationTimerCleanupAndSuccessor(t *testing.T) {
+	for _, inFlight := range []bool{false, true} {
+		t.Run(fmt.Sprintf("callback_in_flight_%t", inFlight), func(t *testing.T) {
+			f := newFixture(t)
+			clock := &recordingDeadlineClock{testClock: f.clock}
+			f.manager.clock = clock
+			ts := f.createTS(t, 1)
+			bind := func(g byte) (ServiceChannelSnapshot, *DevelopmentRegistrationWork) {
+				sc := f.createSC(t, f.channelRequest(ts.Generation, 1))
+				reg := DevelopmentRegistrationFixture{Session: [16]byte{g}, Generation: uint64(g), Service: sc.ServiceDigest, Expires: clock.now + 6, Eligible: true}
+				p := DevelopmentWorkPermissionFixture{Profile: "fixture-profile", RegisteredService: sc.ServiceDigest, ServiceDigest: sc.ServiceDigest, Expires: clock.now + 30, RequestDeadline: clock.now + 40, CompletionGrace: 6}
+				b, err := f.manager.BindDevelopmentRegistration(sc, reg, p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return sc, b
+			}
+			_, old := bind(1)
+			fire := clock.fire
+			entered, resume, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			var calls atomic.Int32
+			f.manager.authority = registrationValidationProbe{f.gate, func() {
+				if calls.Add(1) == 1 {
+					if inFlight {
+						close(entered)
+						<-resume
+					} else if clock.stops != 1 {
+						t.Error("cleanup reached authority validation with timer armed")
+					}
+				}
+			}}
+			if inFlight {
+				go func() { fire(); close(done) }()
+				<-entered
+			}
+			if err := old.Release(); err != nil {
+				t.Fatal(err)
+			}
+			sc, successor := bind(2)
+			stream := developmentOpen(t, f, sc, 4)
+			before := f.manager.Usage()
+			if inFlight {
+				close(resume)
+				<-done
+			} else {
+				fire()
+			}
+			if got := f.manager.Usage(); got != before || stream.State() != ApplicationStreamAccepted || successor.cancelTimer == nil {
+				t.Fatalf("stale callback affected successor: %+v", got)
+			}
+			if err := f.manager.CloseServiceChannel(ts.Generation, sc.Handle); err != nil {
+				t.Fatal(err)
+			}
+			expectedStops := 2
+			if inFlight {
+				expectedStops = 1
+			}
+			if clock.stops != expectedStops {
+				t.Fatalf("timer stops=%d, want %d", clock.stops, expectedStops)
 			}
 		})
 	}

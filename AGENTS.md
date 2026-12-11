@@ -618,7 +618,9 @@ client-session test/vet explicitly. Its supplied registration/work inputs and
 wire helpers are fixtures, not native signed admission or a production permit.
 Preserve the independent application-authority barrier, pre-reservation and
 final-commit gates, retained registration generation/time/denial floors, and
-failed-close ownership. Timed effects require explicit fixture polling. Revoke
+failed-close ownership. Deadline-capable development clocks arm one timer per owner
+for registration expiry and the next work bound. Clock-only fixtures poll explicitly.
+The blocked-read timer regression runs with the tagged `./streamclient` tests. Revoke
 all affected stream I/O before potentially blocking cleanup; do not release an
 in-flight opener's pending ownership before it returns. No runtime constructor
 installs this local gate, and no transport registry pins change.

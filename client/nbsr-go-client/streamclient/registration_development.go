@@ -4,11 +4,29 @@ package streamclient
 
 import (
 	"context"
+	"math"
 	"nbsr.local/client/nbsr-go-client/internal/authority"
 	"nbsr.local/client/nbsr-go-client/internal/corestate"
 	"nbsr.local/client/nbsr-go-client/internal/session"
 	"time"
 )
+
+// DevelopmentTimerClock supplies Unix seconds and schedules absolute deadlines
+// on the Go timer used by the session manager. synctest virtualizes both.
+type DevelopmentTimerClock struct{}
+
+func (DevelopmentTimerClock) NowUnix() uint64 { return uint64(time.Now().Unix()) }
+
+func (DevelopmentTimerClock) AfterUnixFunc(at uint64, f func()) func() {
+	now := time.Now()
+	var delay time.Duration
+	if sec := uint64(now.Unix()); at > sec {
+		seconds := min(at-sec, uint64(math.MaxInt64/int64(time.Second)))
+		delay = time.Duration(seconds)*time.Second - time.Duration(now.Nanosecond())
+	}
+	timer := time.AfterFunc(delay, f)
+	return func() { timer.Stop() }
+}
 
 // DevelopmentOwnedChannel composes supplied application authority with the
 // existing registration gate. It creates no authenticated runtime permit.

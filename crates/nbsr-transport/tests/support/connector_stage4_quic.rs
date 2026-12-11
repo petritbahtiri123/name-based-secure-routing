@@ -86,9 +86,16 @@ impl Trial {
             let payload = b"stage4-loopback-payload";
             let mut received = vec![0; payload.len()];
             recv.read_exact(&mut received).await.unwrap();
-            assert_eq!(&received, payload);
-            send.write_all(&received).await.unwrap();
-            send.finish().unwrap();
+            if received == b"stage4-stalled-response" {
+                // Leave the final byte and FIN outstanding until the client closes.
+                send.write_all(&received[..received.len() - 1])
+                    .await
+                    .unwrap();
+            } else {
+                assert_eq!(&received, payload);
+                send.write_all(&received).await.unwrap();
+                send.finish().unwrap();
+            }
             // No second stream is accepted in this one-request fixture. A denied local
             // attempt must never reach the peer; race the close against any extra stream.
             tokio::select! {
