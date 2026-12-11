@@ -1,0 +1,75 @@
+{
+  "format_version": 1,
+  "authority_id": "NBSR-CONNECTOR-CONNECT-FROM-LOCAL-REVIEW-2026-12-11",
+  "status": "DRAFT_INACTIVE_REQUIRES_REVIEW",
+  "runtime_authority": false,
+  "source_commit": null,
+  "base_commit": "e3aabdf8379ae9b7a7571cb6c649f325de6e1949",
+  "source_identity": "Exact uncommitted working-copy bytes below; not a published source commit",
+  "parent_overlay": {
+    "path": "docs/protocol/registries/core-v0.2-connector-p2d-overlay.json",
+    "length": 563,
+    "sha256": "9bd559f1c9d1d13e9b16a68a281e10c087105c6612712c0c9b0e6cd7c3bc723d"
+  },
+  "candidate_replacements": [
+    {
+      "path": "crates/nbsr-transport/src/quinn_adapter.rs",
+      "length": 98045,
+      "sha256": "e2abaa2858a6fb454ffcb3ab362cf7289338e6d8cc429d11b4092f32a1775a3e"
+    },
+    {
+      "path": "crates/nbsr-transport/src/lib.rs",
+      "length": 6906,
+      "sha256": "beb5335769d0c33a43607182a01e5355ac1488a34e944664762432289d139b1a"
+    },
+    {
+      "path": "crates/nbsr-transport/Cargo.toml",
+      "length": 1018,
+      "sha256": "5f97c678c8700e84d63d64880798f32cce3c0d1bf28777838ac51e589ed6e976"
+    }
+  ],
+  "candidate_build_bindings": [
+    {
+      "path": "crates/nbsr-connector-stage3/Cargo.toml",
+      "length": 1660,
+      "sha256": "5108d4edc0fa362b63435291a2d4814970212961750896cc151f024a7c8878fe"
+    }
+  ],
+  "test_evidence_bindings": [
+    {
+      "path": "crates/nbsr-connector-stage3/tests/connector_connect.rs",
+      "length": 4482,
+      "sha256": "a65257a0a5e1cac611a673b31cd1c21622d262cf178cd3ae0baacfabc250ee80"
+    }
+  ],
+  "unchanged_locks": [
+    {
+      "path": "crates/nbsr-transport/Cargo.lock",
+      "length": 30942,
+      "sha256": "976ace41027ae90bebbe2229a1575c1f0c7bc5e71b1847804f4d6d33404c21f8"
+    },
+    {
+      "path": "crates/nbsr-connector-stage3/Cargo.lock",
+      "length": 32893,
+      "sha256": "d9481972525de37830ae0de9485d45f4a19c9fb9d42f7bdd0fb37f1b52b38780"
+    }
+  ],
+  "inherited_bindings": "All other active parent bindings and every historical registry remain unchanged. No selector accepts this draft.",
+  "boundary": "Opt-in connector-conformance socket placement delegates to existing connect_at. No new trust, registration, TLS or P2D admission authority. No benchmark feature.",
+  "activation_requirements": [
+    "Review exact candidate diff and test evidence",
+    "Bind reviewed immutable source commit after separately authorized publication",
+    "Review a new versioned authority, selector and isolated-package safety inventory; do not refresh historical pins"
+  ],
+  "scope_limits": [
+    "Local loopback socket evidence only",
+    "No split-process or two-VM result",
+    "No Stage 4 closure or production-readiness claim"
+  ],
+  "activation_approval": {
+    "approved": true,
+    "scope": "User approved successor activation and local Stage 4 preparation; report before commit.",
+    "state": "APPROVED_PENDING_IMMUTABLE_SOURCE_COMMIT",
+    "blocker": "Reviewed implementation is uncommitted; source_commit cannot truthfully identify these bytes yet. Historical pins and selectors remain unchanged."
+  }
+}

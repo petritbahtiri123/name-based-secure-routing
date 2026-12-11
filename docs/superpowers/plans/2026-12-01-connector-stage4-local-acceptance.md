@@ -1172,3 +1172,140 @@ required before any VM closure claim. Do not run the local IPC fixture remotely 
 remove its remote rejection as a shortcut. Reuse the existing runner and retain
 source/binary manifests, zero denied deliveries and exact cleanup criteria from
 this plan. No VM readiness, whole Stage 4 closure or production readiness is claimed.
+
+
+### 2026-12-11 two-host preparation: execution and process topology approved
+
+Read-only SSH preflight verified both expected hostnames, eth1 addresses, uid 1001
+and Linux x86_64. Available RAM was 3456 / 3485 MiB; /tmp filesystem free space
+exceeded 25 GiB on both VMs. No staging, worker, privileged operation or benchmark
+action ran. These are point-in-time observations, not trial/cleanup evidence.
+Receipt: `C:/Users/bajra/Documents/Codex/2026-12-11/connector-stage4-vm-preflight/preflight.json`.
+
+The user has authorized VM testing. The remaining prerequisite is implementation:
+`vm_pair.py` still selects Stage 3 profiles; the Stage 4 Go worker rejects remote
+mode, and `connector_p2d::pair` constructs both endpoints on loopback in one process.
+Running those tests separately on each VM would prove platform conformance only.
+The inspected source SHA is `e3aabdf8379ae9b7a7571cb6c649f325de6e1949`.
+
+Two-host profile approved by the user on 2026-12-11:
+
+1. Client VM: existing Go registration worker plus a Rust application-source worker
+   reusing the existing HELLO/RouteGrant/PoP/P2D source path.
+2. Server VM: Rust Gateway, one native provider/registered owner, destination guard
+   and test payload sink. Both registration and application TLS cross the VM link.
+   Do not substitute a second registered fixture or remote boolean authorization.
+3. Extend the existing runner with an explicit versioned Stage 4 profile; preserve
+   local-only and historical profiles. Define bounded phase-coordination messages,
+   never authority messages, instead of forwarding local work-fixture IPC remotely.
+   Keep credentials out of saved logs and retain only sanitized observations/hashes.
+4. Pin source/binaries and exact role/test inventory; build locally from caches.
+   Recheck resource headroom immediately before staging. Keep strict host verification,
+   exclusive task directories, existing runtime limits and individual completion
+   receipts for both client workers and the server worker. No global network/security
+   changes, benchmark ports or unrelated process cleanup.
+5. First test split workers locally with real sockets, including invalid/duplicate
+   phases, stale session/owner receipts, timeouts and failed cleanup. Then test on
+   both VMs: initial denial, verified registration/delivery, disconnect plus logical
+   expiry/zero denied payload, reconnect still denied, fresh registration/delivery,
+   three verified R2 negatives and trusted-time loss. Confirm every worker exit,
+   listener release and native owner/ticket plus stream/credit accounting; failed
+   cleanup retains ownership until successful retry. Preserve all failed attempts.
+
+Supplied authority/time remain named development fixtures. The application source
+is Rust, registration peer Go; this does not prove a Go private-origin relay or
+native active-work termination/grace integration. Keep component-only work-state,
+queue/saturation and outage evidence separate. The process topology is approved; VM test permission is already granted and is
+not requested again. Status: preflight identity/resources PASS; two-host Stage 4 trial NOT STARTED.
+Stage 4 closure and production readiness remain open.
+
+### 2026-12-11 runner ownership change and transport prerequisite
+
+Implemented locally: individual `registration` / `application` client receipts and
+`gateway` server receipt in the existing runner. Historical callers retain the
+`worker` receipt. Named roles are allowlisted, repeated named starts are rejected,
+and cleanup requires every started worker's completion receipt before deleting
+those receipt files. A failed check leaves cleanup unconfirmed. These unit tests
+exercise orchestration contracts with mocked processes, not actual process reap.
+No Stage 4 execution profile or split worker is enabled by this change.
+
+A newly identified prerequisite blocks actual cross-host application traffic:
+`crates/nbsr-transport/src/quinn_adapter.rs:1318` exposes `connect()` with a fixed
+`127.0.0.1:0` local bind. `connect_at()` is private; the only exposed alternative
+is `benchmark_connect_from()` behind `benchmark-harness` (line 1333). The isolated
+connector crate deliberately does not enable that feature (`AGENTS.md`, lines 3-5).
+The active `core-v0.2-connector-p2d-overlay.json` pins that adapter to SHA-256
+`67705d73cc57a133ef5417a1ab04c1ba78150ec93cebb470398f7b92ed0b6a5c`
+from source commit `469ee1153abeb4f8b55a288ce2c4d6a223cfd48d`.
+This hash was checked against the current bytes; no adapter/registry edit was made.
+Neither enabling benchmark helpers nor rewriting the existing pin is an approved
+way to expose the Connector's cross-host source endpoint.
+
+Recommended narrow follow-up for review:
+
+- Introduce a separate opt-in Connector conformance entry point
+  `connector_connect_from(config, remote, local: SocketAddrV4)` that delegates to
+  the existing `connect_at`; keep `connect()` and all authentication/admission
+  logic unchanged. Accept an explicit unicast local address only. The runner's
+  profile must independently pin the approved client/server IPv4 addresses.
+- Gate it behind a dedicated Connector conformance feature, not benchmark-harness.
+  Review the isolated crate dependency/feature selection and its safety inventory.
+- Prepare a new versioned source authority for the changed adapter/build inputs;
+  preserve all historical overlays. Review before activation. This requirement is
+  explicit in `docs/agents/AREA_GUIDANCE.md:79-80`.
+- Then complete the already approved split-process runner, test it locally, and
+  run the authorized five-case two-host matrix above with pinned artifacts and
+  per-process cleanup. Do not report this prerequisite or the 34 runner unit tests
+  as split-process/socket or VM evidence.
+
+Decision still required: approve this dedicated Connector transport entry point
+and preparation of its separate versioned authority for review. The topology and
+VM test authorization do not need to be requested again. Stage 4 remains open.
+
+### 2026-12-11 explicit-bind implementation, authority inactive
+
+The user approved the dedicated Connector entry point and preparation of a
+successor for review. `connector_connect_from` is implemented behind the opt-in
+`connector-conformance` feature and delegates to existing `connect_at`, retaining
+TLS authentication, ALPN, peer identity, exporter and application-admission paths.
+Default `connect()` is unchanged. Non-unicast local IPv4 selections fail before
+socket creation; an occupied address fails without fallback. No dependencies or
+lock files changed. The isolated test crate forwards only the dedicated feature.
+
+The new review draft is
+`docs/reviews/2026-12-11-connector-connect-from-authority-successor.json`.
+It identifies exact uncommitted source/build/test bytes and inherits the active
+P2D authority. `source_commit` remains null, `runtime_authority` false. No registry,
+selector or historical dependency-safety pin was updated. Their current-source
+checks must continue rejecting these candidate bytes until separate activation.
+
+Local tests use temporary PKI and loopback sockets, including explicit local
+127.0.0.2 binding, wrong identity/CA, invalid local IPs, occupied-port rejection
+and socket cleanup. Existing handshake tests run unchanged via a temporary test
+target in the isolated build snapshot; this avoids unrelated auto-built binaries.
+The first broader handshake command timed out during unrelated compilation;
+that attempt and its successful container cleanup remain retained. This is not a
+split-process or VM result. The approved split runner and two-host matrix remain
+pending after source-authority review. Stage 4 is still open.
+
+Evidence: `C:/Users/bajra/Documents/Codex/2026-12-11/connector-connect-from-review/`.
+Original bounded build logs: `C:/Users/bajra/Documents/Codex/2026-12-01/connector-stage4-local/connector-connect-01.log`
+through `connector-connect-04.log`, with matching supervisor JSON receipts.
+
+### 2026-12-11 activation approved, immutable source prerequisite pending
+
+The user approved successor activation and continued local preparation, with
+results required before commit. Approval is recorded in the existing review
+package. This does not manufacture a source commit: the implementation remains
+uncommitted, so the previously reviewed immutable-source activation requirement
+is not yet satisfied. The draft keeps `source_commit: null` and
+`runtime_authority: false`; existing authority registries and selectors are
+unchanged. Do not use the base SHA as the new implementation's identity.
+
+Next dependency: review this local result, then create the separately authorized
+signed implementation commit, verify its canonical Git bytes, and bind the new
+versioned authority to that SHA without refreshing historical pins. Publication
+is separate from obtaining a local immutable commit. The runner's split-process
+Stage 4 profile and actual cross-VM application flow are not implemented by the
+explicit-bind API alone; their local tests and two-host evidence remain pending.
+No VM trial, Stage 4 closure, commit or push occurred in this preparation step.

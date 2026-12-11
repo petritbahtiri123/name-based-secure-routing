@@ -185,6 +185,8 @@ pub use federation::{
 };
 #[cfg(feature = "benchmark-harness")]
 pub use quinn_adapter::benchmark_connect_from;
+#[cfg(feature = "connector-conformance")]
+pub use quinn_adapter::connector_connect_from;
 pub use quinn_adapter::{
     ApplicationStream, ApplicationStreamPermit, AuthenticatedConnection, ControlStream,
     OwnedSendOperation, TransportListener, connect,

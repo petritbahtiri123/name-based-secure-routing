@@ -1327,6 +1327,24 @@ pub async fn connect(
     .await
 }
 
+/// Explicit local IPv4 placement for opt-in Connector conformance trials.
+/// This selects a socket, not a peer identity or registration authority. The
+/// caller must pin the trial endpoints; TLS and session admission are unchanged.
+/// Port zero requests an ephemeral port. Wildcard, multicast, broadcast and
+/// reserved class-E local addresses are rejected before opening a socket.
+#[cfg(feature = "connector-conformance")]
+pub async fn connector_connect_from(
+    config: ClientEndpointConfig,
+    remote: SocketAddr,
+    local: std::net::SocketAddrV4,
+) -> Result<AuthenticatedConnection, TransportError> {
+    let ip = local.ip();
+    if ip.octets()[0] == 0 || ip.is_multicast() || ip.octets()[0] >= 240 {
+        return Err(TransportError::BindFailed);
+    }
+    connect_at(config, remote, SocketAddr::V4(local)).await
+}
+
 /// Explicit local socket placement for benchmark harnesses only. Authentication
 /// still uses the configured peer identity, never this socket's IP address.
 #[cfg(feature = "benchmark-harness")]

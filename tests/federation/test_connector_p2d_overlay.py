@@ -160,3 +160,13 @@ def test_symlink_rejected(authority_root, relative):
         raise
     with pytest.raises(CoreBaselineError):
         verify(authority_root)
+
+
+def test_active_authority_rejects_explicit_bind_candidate(authority_root):
+    # Materialize the complete historical fixture first: sparse missing inputs
+    # must not stand in for rejection of the changed candidate source.
+    verify(authority_root)
+    candidate = ROOT / "crates/nbsr-transport/src/quinn_adapter.rs"
+    (authority_root / "crates/nbsr-transport/src/quinn_adapter.rs").write_bytes(candidate.read_bytes())
+    with pytest.raises(CoreBaselineError):
+        verify(authority_root)

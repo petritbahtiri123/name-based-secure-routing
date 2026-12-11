@@ -7,6 +7,7 @@ publish = false
 autotests = false
 
 [features]
+connector-conformance = ["nbsr-transport/connector-conformance"]
 connector-storage-fixture = ["dep:rusqlite"]
 
 [dependencies]
@@ -44,3 +45,7 @@ required-features = ["connector-storage-fixture"]
 
 [[test]]
 name = "connector_p2d_transport"
+
+[[test]]
+name = "connector_connect"
+required-features = ["connector-conformance"]

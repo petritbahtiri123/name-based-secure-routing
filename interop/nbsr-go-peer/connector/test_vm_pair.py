@@ -17,13 +17,47 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 class VmPairTests(unittest.TestCase):
+    def test_split_workers_have_independent_receipts_and_reject_reuse(self):
+        proc = Mock(stdout=io.BytesIO(b""))
+        with patch.object(vm, "remaining", return_value=20), patch.object(vm.subprocess, "Popen", return_value=proc) as popen, patch.object(vm.threading, "Thread"), patch.object(vm, "processes", []), patch.object(vm, "started", set()), patch.object(vm, "worker_receipts", set()):
+            for worker in ("registration", "application"):
+                vm.start("client", "./fixture", worker=worker)
+                command = popen.call_args.args[0][-1]
+                self.assertIn(f"rm -f -- {worker}.exit && : > {worker}.started", command)
+                self.assertIn(f"/{worker}.exit;", command)
+            with self.assertRaises(ValueError):
+                vm.start("client", "./fixture", worker="registration")
+            for role, worker in (("unknown", "gateway"), ("client", "gateway"), ("server", "application"), ("client", "../worker"), ("client", "x;true")):
+                with self.assertRaises(ValueError):
+                    vm.start(role, "./fixture", worker=worker)
+            self.assertEqual(popen.call_count, 2)
+
+    def test_split_cleanup_requires_both_receipts_before_removing_either(self):
+        receipts = {("client", "registration"), ("client", "application")}
+        with patch.object(vm, "worker_receipts", receipts), patch.object(vm, "started", {"client"}), patch.object(vm, "removed", set()), patch.object(vm, "run", return_value=Mock(returncode=0, stdout=b"")) as run, patch.object(vm, "emit"):
+            vm.cleanup("client")
+            command = run.call_args.args[0][-1]
+            deletion = command.index("rm -f")
+            for worker in ("registration", "application"):
+                self.assertLess(command.index(f"test -f {vm.ROOT}/{worker}.exit"), deletion)
+            self.assertNotIn("test -f worker.exit && if", command)
+            self.assertNotIn("rm -r", command)
+
+    def test_split_cleanup_failure_retains_unconfirmed_status(self):
+        with patch.object(vm, "worker_receipts", {("client", "registration"), ("client", "application")}), patch.object(vm, "started", {"client"}), patch.object(vm, "removed", set()), patch.object(vm, "run", return_value=Mock(returncode=5, stdout=b"")), patch.object(vm, "emit") as emit:
+            with self.assertRaises(RuntimeError):
+                vm.cleanup("client")
+            self.assertNotIn("client", vm.removed)
+            emit.assert_not_called()
+
     def test_composed_handoff_is_scoped_and_never_uses_public_endpoint(self):
         data={"Endpoint":"10.77.0.1:12345","Case":"allow","Now":1750000100,
               "CA":[1],"Cert":[1],"Key":[1],"ServerKey":[1]*32,"Request":[1]}
         def line(d):return b"STAGE3_HANDOFF "+json.dumps(d).encode()
         self.assertEqual(json.loads(vm.composed.handoff(line(data),"allow")),data)
         for changed in ({"Endpoint":"10.77.0.2:12345"},{"Endpoint":"example.com:12345"},{"Case":"r2-normal"},{"Now":100},{"extra":True}):
-            with self.assertRaises(ValueError):vm.composed.handoff(line(data|changed),"allow")
+            with self.assertRaises(ValueError):
+                vm.composed.handoff(line(data|changed),"allow")
 
     def test_composed_default_check_is_local_only(self):
         argv=["vm_pair.py","--repo",str(REPO),"--artifacts","unused","--composed-case","allow"]
@@ -37,7 +71,9 @@ class VmPairTests(unittest.TestCase):
         with patch.object(vm,"stage",side_effect=stage),patch.object(vm.composed,"execute_tests") as composed,patch.object(vm.stage3,"execute_tests") as native,patch.object(vm,"test") as positive:
             result=vm.execute({"profile":vm.composed.PROFILE,"source_commit":"a"*40,"case":"allow","artifacts":{}})
         self.assertEqual(staged,[("client",["go-connector"]),("server",["rust-stage3-live"])])
-        composed.assert_called_once();native.assert_not_called();positive.assert_not_called()
+        composed.assert_called_once()
+        native.assert_not_called()
+        positive.assert_not_called()
         self.assertEqual(result["profile"],vm.composed.PROFILE)
 
     def test_each_sequential_worker_invalidates_previous_completion_receipt(self):

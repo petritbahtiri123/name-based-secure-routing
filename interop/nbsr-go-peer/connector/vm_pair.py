@@ -63,6 +63,7 @@ started = set()
 removed = set()
 created = set()
 processes = []
+worker_receipts = set()
 
 
 def host(role):
@@ -122,13 +123,21 @@ def stage(role, expected_hashes):
     emit(role + " staged_sha256_verified")
 
 
-def start(role, command):
+def start(role, command, *, worker="worker"):
+    # Fixed identifiers only: these names become remote paths, never shell input.
+    if role not in HOSTS or (worker != "worker" and (role, worker) not in {
+        ("client", "registration"), ("client", "application"), ("server", "gateway")
+    }):
+        raise ValueError("unknown worker identity")
+    if worker != "worker" and (role, worker) in worker_receipts:
+        raise ValueError("duplicate worker start")
+    worker_receipts.add((role, worker))
     started.add(role)
     remaining(1)
     # A remote completion file is written only after timeout has reaped its worker.
     # Missing receipt leaves staging retained and cleanup explicitly unconfirmed.
     command = (
-        f"cd {ROOT} && rm -f -- worker.exit && : > worker.started && " + command + "; code=$?; printf '%s\\n' \"$code\" > " + ROOT + '/worker.exit; exit "$code"'
+        f"cd {ROOT} && rm -f -- {worker}.exit && : > {worker}.started && " + command + "; code=$?; printf '%s\\n' \"$code\" > " + ROOT + f'/{worker}.exit; exit "$code"'
     )
     p = subprocess.Popen(ssh(role, command), cwd=HERE, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     processes.append(p)
@@ -262,8 +271,17 @@ def validate_server_line(line, port):
 
 
 def cleanup(role):
-    require_exit = "test -f worker.exit && " if role in started else ""
+    role_workers = {name for owner, name in worker_receipts if owner == role}
+    legacy_started = "worker" in role_workers or (role in started and not role_workers)
+    require_exit = "test -f worker.exit && " if legacy_started else ""
     cmd = f'cd {ROOT} && {require_exit}if test -e worker.started; then test -f worker.exit || exit 5; fi && rm -f -- worker.started worker.exit go-connector rust-gateway rust-authority rust-stage3 rust-stage3-live request.cbor vectors/connector-registration-development-v1/request.cbor && for d in fixture-tmp crates/nbsr-transport crates vectors/connector-registration-development-v1 vectors; do if test -d "$d"; then rmdir -- "$d" || exit 4; fi; done && cd /tmp && rmdir -- {ROOT} && test ! -e {ROOT}'
+    named = sorted(role_workers - {"worker"})
+    if named:
+        checks = " && ".join(f"test -f {ROOT}/{name}.started && test -f {ROOT}/{name}.exit" for name in named)
+        removals = " ".join(f"{ROOT}/{name}.{suffix}" for name in named for suffix in ("started", "exit"))
+        if legacy_started:
+            checks += f" && test -f {ROOT}/worker.exit"
+        cmd = checks + " && rm -f -- " + removals + " && " + cmd
     checked(run(ssh(role, cmd)), role + " cleanup not verified")
     removed.add(role)
     emit(role + " staging_removed")
@@ -284,6 +302,7 @@ def execute(manifest):
     EVENTS.clear()
     attempted.clear()
     started.clear()
+    worker_receipts.clear()
     removed.clear()
     created.clear()
     processes.clear()

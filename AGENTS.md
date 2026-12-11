@@ -700,3 +700,15 @@ Historical registries remain immutable. Until a reviewed source commit and new
 selector are authorized, current-source authority checks must not be advertised as
 passing for the changed adapter. Local Core-v1 development evidence is distinct
 from federated-v2, real commissioned authority, VM evidence and Stage 4 closure.
+
+## Connector explicit-bind candidate (inactive)
+
+The opt-in `connector-conformance` feature exposes `connector_connect_from` for
+local conformance testing without `benchmark-harness`. Focused command:
+`cargo test --release --locked --offline --manifest-path crates/nbsr-connector-stage3/Cargo.toml --features connector-conformance --jobs 1 --test connector_connect -- --test-threads=1`.
+Use the existing platform cache and cleanup supervisor. Test sockets/PKI still
+require task authorization. The new feature does not authorize VM execution.
+The source/build draft is `docs/reviews/2026-12-11-connector-connect-from-authority-successor.json`.
+It is inactive: historical current-source and isolated-package pins intentionally
+remain unchanged and do not accept these candidate bytes. Do not refresh them or
+select this draft to obtain a green gate before a separate activation review.
