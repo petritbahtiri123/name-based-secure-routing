@@ -1309,3 +1309,61 @@ is separate from obtaining a local immutable commit. The runner's split-process
 Stage 4 profile and actual cross-VM application flow are not implemented by the
 explicit-bind API alone; their local tests and two-host evidence remain pending.
 No VM trial, Stage 4 closure, commit or push occurred in this preparation step.
+
+### 2026-12-11 two-VM execution and formal closure review
+
+**5/5 PASS on the development fixture profile.** The Go registration worker and Rust
+application source ran on the client VM. The Rust Gateway on the server VM used the
+same native registration owner for application admission. The Gateway verified the payload at the sink on each positive phase. A zero
+records refusal at route or stream admission before payload delivery. The reconnect phases were initial unregistered
+use, verified registration, expiry, reconnect alone, and fresh verified registration.
+Each remaining case measured delivery before and after the named event.
+
+| VM case and retained receipt | Payloads delivered per phase | Result |
+|---|---|---|
+| [reconnect-after-expiry](C:/Users/bajra/Documents/Codex/2026-12-11/stage4-vm-954e5df8/reconnect-after-expiry/result.json) | 0, 1, 0, 0, 1 | PASS |
+| [r2-controller](C:/Users/bajra/Documents/Codex/2026-12-11/stage4-vm-954e5df8/r2-controller/result.json) | 1, 0 | PASS |
+| [r2-normal](C:/Users/bajra/Documents/Codex/2026-12-11/stage4-vm-954e5df8/r2-normal/result.json) | 1, 0 | PASS |
+| [r2-emergency](C:/Users/bajra/Documents/Codex/2026-12-11/stage4-vm-954e5df8/r2-emergency/result.json) | 1, 0 | PASS |
+| [renew-clock-loss](C:/Users/bajra/Documents/Codex/2026-12-11/stage4-vm-954e5df8/renew-clock-loss/result.json) | 1, 0 | PASS |
+
+The signed implementation base was `77033aafe1a7fbea92d97bc10f3878f6c8570209`.
+Each result embeds the manifest for the tested working tree, including the
+uncommitted runner changes. Both VMs verified their staged binaries by SHA-256.
+
+| Binary | SHA-256 |
+|---|---|
+| `go-connector` | `da1fee302173835c209c484da884cee368be0be2eb4394fa98cb3892d3f2d25d` |
+| `rust-stage3-live` | `8e8e9b4c6d320742c8969e6e07e74a2bf2d883120596fa6190828bba9222f0db` |
+
+Across the five runs, all 15 worker exits were zero. Each run reported released
+sockets and zero remaining native ownership. Both task staging directories were
+removed and independently checked for absence after each run. For R2 emergency,
+the first independent server check timed out during SSH banner exchange. The
+runner's cleanup succeeded and the read-only retry confirmed absence on both hosts.
+[Preflight](C:/Users/bajra/Documents/Codex/2026-12-11/stage4-vm-954e5df8/preflight.json) |
+[Matrix summary](C:/Users/bajra/Documents/Codex/2026-12-11/stage4-vm-954e5df8/summary.json) |
+[Emergency cleanup retry](C:/Users/bajra/Documents/Codex/2026-12-11/stage4-vm-954e5df8/r2-emergency/postflight-retry.json)
+
+**Closure assessment.** The reconnect and fresh-registration VM gate has passed.
+S4-02 replay, S4-03 retry bounds and S4-07 exact cleanup retain their existing
+local regressions. The five VM runs add successful cleanup evidence for S4-07.
+The whole-stage stopping rule above still requires evidence at the following
+runtime boundaries:
+
+- **S4-04 / S4-07:** Bind already-admitted application work to its native owner
+  and verify each R2 mode on the credited stream, distinguishing denial of new
+  use from termination of active use. Check the separate completion-grace bound
+  for work already admitted when registration expires. Include failed close retaining ownership and explicit
+  successful retry. The retained 15-case work-state matrix covers the fixture bridge.
+- **S4-05:** Exercise queue, stream and credit saturation on that composed path.
+  Reuse the tested Go limits (64 credits, 4 pending admissions, 8 streams)
+  and verify excess work allocates nothing.
+- **S4-06:** Verify independent deadlines for in-flight work through outage and
+  recovery, including stale events and a retained explicit revocation. The VM
+  clock-loss result establishes denial of new use.
+
+Retain the existing S4-01 through S4-03 evidence. Attach the outstanding
+integrated receipts to S4-04 through S4-07 before recording whole-stage closure.
+The five successful VM cases already have retained evidence. Private-origin relay
+belongs to Stage 5. **Stage 4 remains open.**
