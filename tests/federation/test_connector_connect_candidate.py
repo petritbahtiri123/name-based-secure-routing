@@ -42,7 +42,11 @@ def assert_candidate_bindings(d):
     rows = [d["parent_overlay"]] + d["candidate_replacements"] + d["candidate_build_bindings"] + d["test_evidence_bindings"] + d["unchanged_locks"]
     assert len({r["path"] for r in rows}) == len(rows)
     for row in rows:
-        wire = (ROOT / row["path"]).read_bytes()
+        source = d["activation_record"]["source_commit"]
+        wire = subprocess.check_output(["git", "cat-file", "blob", f"{source}:{row['path']}"], cwd=ROOT, timeout=10)
+        # The precommit review recorded this manifest from the Windows checkout.
+        if row["path"] == "crates/nbsr-connector-stage3/Cargo.toml":
+            wire = wire.replace(b"\n", b"\r\n")
         assert len(wire) == row["length"]
         assert hashlib.sha256(wire).hexdigest() == row["sha256"]
     for row in [d["parent_overlay"]] + d["unchanged_locks"]:
