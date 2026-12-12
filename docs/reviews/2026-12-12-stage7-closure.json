@@ -1,0 +1,518 @@
+{
+  "stage": "7 closed for local development only",
+  "base": "828046ce492b3b117b64b8a23d43dd5b30c2d047",
+  "dirty": true,
+  "sources_sha256": {
+    "deploy/single-instance/Dockerfile": "79e6a3cc916358e8448eae53c244274ec037b3840c911992b9e4ba8cf270f1ef",
+    "deploy/single-instance/compose.yaml": "7afb3946d4b9c9760ea27eb3cf99f4e8b274b5bdf306652c93b0954cc9c736dc",
+    "deploy/single-instance/package.py": "a2b2536377262d5333e9e09030cd8489715ced788b1364edd8ef9100bc9d329c",
+    "deploy/single-instance/supervisor.py": "9858498d8e84d8e50cb3c8f5c2d1610924fbf6121d08ae06fe5601d37df661b5",
+    "deploy/single-instance/test_package.py": "28f491ed5bacf5b42dc114e60fd12deeffaad4a6919a2b65d8e020b17c673556",
+    "interop/nbsr-go-peer/connector/stage5_local.py": "0647a956a9228c19afdee6f51ce2bf0cc6d562ca2986e139b720865bf026a9ff",
+    "interop/nbsr-go-peer/connector/vm_pair_stage5.py": "8a196a4d4cfc5561cc17605080b04f97dbc8fda60c43a35795c96850b3f0c003"
+  },
+  "reproduction": "deploy/single-instance/README.md#stage-7-bounded-compose-trial",
+  "profile": "stage6-live-development-v1",
+  "image": "nbsr-stage7-development@sha256:e4389520dce8fbce90b9e515ff1b2865b6bd2206c6571df6df4f7bfd6d64b194",
+  "artifacts_sha256": {
+    "stage5_local.py": "0647a956a9228c19afdee6f51ce2bf0cc6d562ca2986e139b720865bf026a9ff",
+    "go-connector": "afafa25c7ec4c1da372ffd7af49f8839162dc189e0c725420dbfcebecc11897c",
+    "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+    "rust-stage3-live": "0b81db892938a7ad88dd314fc60a9a1a286da179e7cf601f0b172f43e65ad274",
+    "connector_gateway_route_development.json": "4d8f1aa64a19eab7f9dc694d39ee7c169785dd88c3abddc1310e728a4fe92811",
+    "go-stage6": "d9a18fff2fc855b7d73036ad603ba264b03db4fab444462cbfa6a4bbb77508bf",
+    "nbsr-client": "daa204ada46ae0f044f884c98b9c41d14c58abea77fe3b2327ca58858967adc1",
+    "nbsr-operator": "0ee5e031f4e639d9cc7532546d5e2380e419a07cc0abe40feaa104a5709ccfb1",
+    "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+    "route-grant-sign1.cose": "fbb7f3d48699fca2eedd7b2f331613c81edccfdcd5f2348726bde8aa022fa56f",
+    "test-only-route-grant-ed25519-public.hex": "40d359139cfd8af4ff3ebfbf9c8845468ca7876582189c11d3293b832f660632",
+    "test-only-session-ed25519-seed.hex": "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a"
+  },
+  "trial_limits_seconds": {
+    "withdraw_and_stop_producers": 5,
+    "confirm_exits": 15,
+    "role": 75,
+    "work": 95,
+    "total": 119
+  },
+  "checks": {
+    "preflight": "preflight_passed",
+    "package_and_config": 175,
+    "connector_runner": 52,
+    "ruff": "pass"
+  },
+  "negative_attempt": {
+    "receipt_sha256": "aafba33b59cb4e2d55b209cea5ba6b5c3f834d1cd7ca00792b8ac9c9051190ab",
+    "error": "Empty",
+    "remaining": {
+      "containers": 0,
+      "networks": 0,
+      "attach_clients": 0
+    },
+    "cause": "Buffered control read consumed the next command during stalled stop. Switched to raw line reads and repeated successfully."
+  },
+  "scope": "Test authority and disposable state only. No operational deadline approval. Child loss measured with pidfd during injection. Killing the private service precludes its final count. Exit 137 is required only for an intentionally killed container. Other peers can fail on disconnect.",
+  "cases": [
+    {
+      "case": "allow",
+      "origin_requests": 1,
+      "connections": 1,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": false,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 200,
+      "proxy_released": true
+    },
+    {
+      "case": "controller",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    },
+    {
+      "case": "normal",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    },
+    {
+      "case": "emergency",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    }
+  ],
+  "epochs": [
+    {
+      "case": "allow",
+      "epoch": 1797090894,
+      "sha256": "ff83fd512d575fbbc372b847d2a0bec5d680ca83f266f39eafa0fd1aaefff251",
+      "persisted_start": true,
+      "dynamic_issue": true,
+      "grant_sha256": "9dc5adcdd1b40c72c7d04858f5744f7516bef7c17a5840fbb1076b4775abf4c7"
+    },
+    {
+      "case": "controller",
+      "epoch": 1797090895,
+      "sha256": "db1db1456a8db37068030889a8b84d03d23b8af653d280a758ed95a4a2c8a874",
+      "persisted_start": true,
+      "dynamic_issue": true,
+      "grant_sha256": "e2589840168c5411d22b02bbf5b3e9afca4100d14de36a859a0e37abd868aa4f",
+      "r2_sha256": "8d4c4e1cd1b91e34e2e6078bba8af6110e301d1be047df05ebb848e455c15c36",
+      "revoked_restart_denied": true
+    },
+    {
+      "case": "normal",
+      "epoch": 1797090896,
+      "sha256": "d378f49b380df3ae966220aa012e52ae11b7e91818ac03954cd767eef12ee9ba",
+      "persisted_start": true,
+      "dynamic_issue": true,
+      "grant_sha256": "2946351b504f228c29eed5c303fa5f44ab1c11b706ac5d889f8299ce14a634ce",
+      "r2_sha256": "81a6ba50c688b374b65b417c50a9eef8b81a34ee5190fdba26769a5f783c22ff",
+      "revoked_restart_denied": true
+    },
+    {
+      "case": "emergency",
+      "epoch": 1797090898,
+      "sha256": "c4a348a7ba5cce60cff0ad2d223f0755f4aca15ce38e616e86563ce49a4a7c61",
+      "persisted_start": true,
+      "dynamic_issue": true,
+      "grant_sha256": "8259b23bdc9636b66efc2b369291a32c83f882df1cc9298ca7cfa2df3f0e5bdf",
+      "r2_sha256": "e632d7b8012169a697364da4fc2bd661dee11166449eb0838e830b3ed4e0e924",
+      "revoked_restart_denied": true
+    }
+  ],
+  "runs": {
+    "final-adapter": {
+      "receipt_sha256": "24ac7e235e386adcba530d615c4fb088f9b5686b6161a1ede9b04af502ce5739",
+      "phase": "interruption_verified",
+      "passed": true,
+      "ready": false,
+      "project": "nbsr-s7-c4183683281a",
+      "interruption": "adapter",
+      "mounted_inputs_verified": true,
+      "pending_request": true,
+      "withdraw_seconds": 0.286551,
+      "producers_stopped_seconds": 0.871666,
+      "final_origin_requests": 1,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "exit_pids": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "workers_exit_zero": true,
+      "joined_seconds": 1.394951,
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "seconds": 8.906,
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "child_exit"
+      ]
+    },
+    "final-application": {
+      "receipt_sha256": "e414bb37a8c0764dc1f9ada5324a7d327d0312022d13dbcf8f6a3121e057c942",
+      "phase": "interruption_verified",
+      "passed": true,
+      "ready": false,
+      "project": "nbsr-s7-ce967d574363",
+      "interruption": "application",
+      "mounted_inputs_verified": true,
+      "pending_request": true,
+      "withdraw_seconds": 0.236783,
+      "producers_stopped_seconds": 0.745246,
+      "final_origin_requests": 1,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 137
+      },
+      "exit_pids": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "workers_exit_zero": false,
+      "joined_seconds": 1.279527,
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "seconds": 7.822,
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "role_exit"
+      ]
+    },
+    "final-client": {
+      "receipt_sha256": "1b93ae9194de7e85e9e37fbf08c903846a5a089336f51d41908fdc6f921cd022",
+      "phase": "interruption_verified",
+      "passed": true,
+      "ready": false,
+      "project": "nbsr-s7-761d727e0ad5",
+      "interruption": "client",
+      "mounted_inputs_verified": true,
+      "pending_request": true,
+      "withdraw_seconds": 0.257733,
+      "producers_stopped_seconds": 0.860881,
+      "final_origin_requests": 1,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "exit_pids": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "workers_exit_zero": true,
+      "joined_seconds": 1.366034,
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "seconds": 8.489,
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "child_exit"
+      ]
+    },
+    "final-connector": {
+      "receipt_sha256": "33e9271331b5c6f66fc182431bce62b15cb579b3b81b89b44b704c2ef4f5b720",
+      "phase": "interruption_verified",
+      "passed": true,
+      "ready": false,
+      "project": "nbsr-s7-a2621b52193a",
+      "interruption": "connector",
+      "mounted_inputs_verified": true,
+      "pending_request": true,
+      "withdraw_seconds": 0.313205,
+      "producers_stopped_seconds": 0.716492,
+      "final_origin_requests": 1,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 137,
+        "gateway": 0,
+        "application": 0
+      },
+      "exit_pids": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "workers_exit_zero": false,
+      "joined_seconds": 1.204458,
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "seconds": 8.511,
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "role_exit"
+      ]
+    },
+    "final-gateway": {
+      "receipt_sha256": "f97699807e6077aeea1c893094494c31c2f25dbda98c74856ea9006dbefed763",
+      "phase": "interruption_verified",
+      "passed": true,
+      "ready": false,
+      "project": "nbsr-s7-75694f3f446e",
+      "interruption": "gateway",
+      "mounted_inputs_verified": true,
+      "pending_request": true,
+      "withdraw_seconds": 0.264878,
+      "producers_stopped_seconds": 0.846863,
+      "final_origin_requests": 1,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 137,
+        "application": 0
+      },
+      "exit_pids": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "workers_exit_zero": false,
+      "joined_seconds": 1.392716,
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "seconds": 8.077,
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "role_exit"
+      ]
+    },
+    "final-matrix": {
+      "receipt_sha256": "d61ba2983e60d3182d6f4c63c3e77522cf3fa03b09165e800a5b44db955e15c2",
+      "phase": "matrix_passed",
+      "passed": true,
+      "ready": false,
+      "project": "nbsr-s7-a919e1fb6aaf",
+      "interruption": null,
+      "mounted_inputs_verified": true,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "exit_pids": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "workers_exit_zero": true,
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "seconds": 12.144,
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "released",
+        "authenticated_stream",
+        "revoked",
+        "authenticated_stream",
+        "revoked",
+        "authenticated_stream",
+        "revoked"
+      ]
+    },
+    "final-operator": {
+      "receipt_sha256": "bf88bff0ac92132d94093fc8effc1b60bafe95b28d5e04a99e5c8f13bb32face",
+      "phase": "interruption_verified",
+      "passed": true,
+      "ready": false,
+      "project": "nbsr-s7-5751631d2ce1",
+      "interruption": "operator",
+      "mounted_inputs_verified": true,
+      "pending_request": true,
+      "withdraw_seconds": 0.253954,
+      "producers_stopped_seconds": 0.790165,
+      "final_origin_requests": 1,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "exit_pids": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "workers_exit_zero": true,
+      "joined_seconds": 1.272863,
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "seconds": 8.605,
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "child_exit"
+      ]
+    },
+    "final-origin": {
+      "receipt_sha256": "2bb3bfa959845357b85855926c65628c92fe7772d098e69a99a6672dfb0cb90a",
+      "phase": "interruption_verified",
+      "passed": true,
+      "ready": false,
+      "project": "nbsr-s7-fd84fe67688e",
+      "interruption": "origin",
+      "mounted_inputs_verified": true,
+      "pending_request": true,
+      "withdraw_seconds": 0.27035,
+      "producers_stopped_seconds": 0.850726,
+      "exit_codes": {
+        "origin": 137,
+        "connector": 0,
+        "gateway": 1,
+        "application": 1
+      },
+      "exit_pids": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "workers_exit_zero": false,
+      "joined_seconds": 1.088578,
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "seconds": 8.597,
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "role_exit"
+      ]
+    },
+    "final-stop": {
+      "receipt_sha256": "b299e354eec140ee9aed6103a8f5c3cd4bb975a0f4b564a43954997873ae2948",
+      "phase": "interruption_verified",
+      "passed": true,
+      "ready": false,
+      "project": "nbsr-s7-b2e688e0e396",
+      "interruption": "stop",
+      "mounted_inputs_verified": true,
+      "pending_request": true,
+      "withdraw_seconds": 0.000176,
+      "producers_stopped_seconds": 0.612624,
+      "final_origin_requests": 1,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "exit_pids": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "workers_exit_zero": true,
+      "joined_seconds": 1.153342,
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "seconds": 7.822,
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "stop_requested"
+      ]
+    }
+  }
+}

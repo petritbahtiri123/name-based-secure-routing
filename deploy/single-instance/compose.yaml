@@ -1,0 +1,58 @@
+# Dedicated development fixture. Run via package.py only.
+x-worker: &worker
+  image: nbsr-stage7-development@sha256:e4389520dce8fbce90b9e515ff1b2865b6bd2206c6571df6df4f7bfd6d64b194
+  pull_policy: never
+  user: "65532:65532"
+  working_dir: /artifacts
+  read_only: true
+  init: true
+  restart: "no"
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 96
+  mem_limit: 384m
+  cpus: 0.60
+  tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=48m,mode=1777"]
+  logging: {driver: "none"}
+  stdin_open: true
+  environment:
+    # Select only the historical split wire addresses inside Docker.
+    NBSR_STAGE5_PAIR: vm
+    NBSR_STAGE6_PAIR: vm
+  stop_grace_period: 15s
+services:
+  gateway:
+    <<: *worker
+    command: ["server"]
+    volumes: ["${NBSR_TRIAL_ROOT:?}/gateway:/artifacts:ro"]
+    networks:
+      transport: {ipv4_address: 10.77.0.1}
+  connector:
+    <<: *worker
+    command: ["client"]
+    volumes: ["${NBSR_TRIAL_ROOT:?}/connector:/artifacts:ro"]
+    extra_hosts: ["client=10.77.0.2", "fixture-origin=10.203.16.3"]
+    networks:
+      transport: {ipv4_address: 10.77.0.2}
+      origin: {ipv4_address: 10.203.16.2}
+  origin:
+    <<: *worker
+    command: ["origin"]
+    volumes: ["${NBSR_TRIAL_ROOT:?}/origin:/artifacts:ro"]
+    networks:
+      origin: {ipv4_address: 10.203.16.3}
+  application:
+    <<: *worker
+    command: ["application"]
+    volumes: ["${NBSR_TRIAL_ROOT:?}/application:/artifacts:ro"]
+    networks:
+      transport: {ipv4_address: 10.77.0.3}
+networks:
+  transport:
+    internal: true
+    ipam:
+      config: [{subnet: 10.77.0.0/29, gateway: 10.77.0.6}]
+  origin:
+    internal: true
+    ipam:
+      config: [{subnet: 10.203.16.0/29, gateway: 10.203.16.6}]

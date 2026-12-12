@@ -26,7 +26,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def matrix(client, server, remote, rows, ports, application=None, epoch=None, scenario=None, deliver=None):
+def matrix(client, server, remote, rows, ports, application=None, epoch=None, scenario=None, deliver=None, lifecycle=None):
     revoked = scenario not in (None, "allow")
     denial = f"S7_REVOKED mode={scenario} dispatch=0"
     status = 403 if revoked else 200
@@ -35,6 +35,7 @@ def matrix(client, server, remote, rows, ports, application=None, epoch=None, sc
     sp, sq = server
     s4.vm = vm
     handed = False
+    registered = False
     for case in (("allow",) if application else fixture.CASES):
         if remote and vm.remaining(20) < (6 if case == "stall" else 3):
             raise TimeoutError("case budget")
@@ -88,10 +89,19 @@ def matrix(client, server, remote, rows, ports, application=None, epoch=None, sc
                 if ADMITTED in required or "S6_QUIC_RELEASED" not in required:
                     raise ValueError("revocation order")
                 required.remove(denial)
+                if lifecycle:
+                    lifecycle.withdraw("revoked")
             elif application and line in (ADMITTED.encode(), b"S6_QUIC_RELEASED"):
                 if not handed or (line == b"S6_QUIC_RELEASED" and (ADMITTED in required or denial in required)):
                     raise ValueError("application phase order")
                 required.remove(line.decode())
+                if lifecycle:
+                    if line == ADMITTED.encode():
+                        if not registered or "S6_CURRENT_GRANT verified=true" in required:
+                            raise ValueError("missing authenticated registration or grant")
+                        lifecycle.admitted(scenario, epoch)
+                    else:
+                        lifecycle.withdraw("released")
                 if line == b"S6_QUIC_RELEASED":
                     vm.write(application[0], line + b"\n")
             elif line == b"S4_GO_READ":
@@ -101,6 +111,8 @@ def matrix(client, server, remote, rows, ports, application=None, epoch=None, sc
                     ports["client"].add(int(got.split(b":")[1]))
                 elif not re.fullmatch(rb"STAGE4_(REGISTERED session=[12]|EXPIRED old_registration_rejected=true|CLEANED session=[12] owner_count=0 socket_released=true|CONNECTOR_PASS sessions=2 owner_count=0 socket_released=true)", got):
                     raise ValueError("Go receipt")
+                if got == b"STAGE4_REGISTERED session=2" and configs == 2:
+                    registered = True
                 vm.write(sp, got + b"\n")
             elif line == b"S5_ORIGIN_READ":
                 if case != "disconnect" or configs != 1 or signalled or s4.next_receipt(cq) != b"S5_ORIGIN_RECEIVED":
@@ -111,7 +123,7 @@ def matrix(client, server, remote, rows, ports, application=None, epoch=None, sc
                 if result or s4.next_receipt(cq) != b"PASS":
                     raise ValueError("Go exit")
                 expected = 0 if revoked else fixture.expected_requests(case)
-                receipt = s4.next_receipt(cq)
+                receipt = lifecycle.sink() if lifecycle else s4.next_receipt(cq)
                 match = re.fullmatch(f"S5_SINK {case} {expected} {expected} ([0-9]+)".encode(), receipt)
                 if not match or not 1024 <= int(match[1]) <= 65535:
                     raise ValueError("origin counts")
@@ -247,16 +259,19 @@ def check_matrix(report):
         raise ValueError("matrix grant reuse")
 
 
-def run_signed(client, server, app, report, ports, supply):
+def run_signed(client, server, app, report, ports, supply, *, lifecycle=None):
     live = report["profile"] == LIVE
     if live:
         from scripts.stage6_local_current import issue_development_grant, signed_revocations
-    remote = report["mode"] == "vm"
+    # Compose reuses split endpoint checks without the SSH launcher.
+    remote = report["mode"] in ("vm", "compose")
     report["epochs"] = []
     for label in fixture.MATRIX:
         for _, q in (client, server, app):
             if s4.next_receipt(q) != f"S7_READY {label}".encode():
                 raise ValueError("matrix order")
+        if lifecycle:
+            lifecycle.begin(label)
         raw = supply()
         data = json.loads(raw)
         if live:
@@ -295,7 +310,7 @@ def run_signed(client, server, app, report, ports, supply):
                     receipt["r2_sha256"] = hashlib.sha256(bytes.fromhex(row["wire"])).hexdigest()
                     return row["wire"]
         receipt["grant_sha256"] = hashlib.sha256(bytes.fromhex(grant)).hexdigest()
-        matrix(client, server, remote, report["cases"], ports, app, epoch, label, deliver)
+        matrix(client, server, remote, report["cases"], ports, app, epoch, label, deliver, lifecycle)
         if live and label != "allow":
             receipt["revoked_restart_denied"] = True
         validate_epoch(data, report["profile"])

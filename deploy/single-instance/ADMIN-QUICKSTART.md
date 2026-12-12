@@ -120,3 +120,16 @@ të redaktuara pa çelësa, kredenciale ose të dhëna të klientëve.
 | Shkelje sigurie ose sjellje jashtë profilit | Ndal menjëherë trafikun pilot nëse origjina del e arritshme direkt, kalon kërkesë e paautorizuar, ka pronar/kërkesë të dyfishtë, shfaqet `READY` pa autoritet të vlefshëm ose skadimi/revokimi s'zbatohet sipas profilit. Mos rifillo pa vendim të ri të pronarit të pilotit. | Arsyeja, koha, gjendja e fundit e njohur, log-et dhe numëruesit përkatës. |
 | Mbarim i dritares, tejkalim i pragut ose humbje e vëzhgimit | Ndal trafikun te kufiri i miratuar i kohës, kërkesave ose burimeve, ose sapo statusi, log-et apo numëruesit e nevojshëm s'mund të verifikohen. Mos e zgjat dritaren gjatë ekzekutimit. | Kufiri i miratuar, vlera e matur ose sinjali që mungon, koha e ndaljes dhe maksimumet e burimeve. |
 | Ndalja dhe mbyllja | Gatishmëria hiqet dhe pastrimi konfirmohet brenda afatit. Admini verifikon se s'kanë mbetur procese, lidhje ose pronarë të paketës. Identiteti, gjendja e qëndrueshme dhe burimet e palidhura ruhen. Pastrimi i pakonfirmuar ose një kriter i pakryer e lë pilotin të papranuar. | Statusi final, inventari para/pas, konfirmimi i pastrimit dhe vendimi i dokumentuar prano/refuzo me kufizimet. |
+
+
+## Prova lokale e zhvillimit me Compose
+
+Shih [udhëzimet e Etapës 7](README.md#stage-7-bounded-compose-trial).
+Komandat `check` dhe `trial` përdorin vetëm profilin testues. Rezultati
+`passed: true` me `ready: false` tregon që kontrolli ka kaluar. Pas provës
+kontejnerët hiqen. Ky rezultat nuk autorizon trafik klientësh.
+
+Gjatë provës, `READY` vlen vetëm për stream-in e autentikuar. Për rastet
+`--interrupt` duhet ambient i izoluar dhe miratim i veçantë. Kontrollo
+`cleanup_confirmed`, katër PID-të zero dhe të gjithë numëruesit `remaining`
+zero për çdo provë. Kur ndërpritet shërbimi privat, mungon numërimi final.

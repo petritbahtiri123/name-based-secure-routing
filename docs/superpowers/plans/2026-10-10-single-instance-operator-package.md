@@ -863,7 +863,14 @@ Evidence: [Stage 6 development run](../../reviews/2026-12-12-stage6-live.json). 
 
 ### 7. Package bounded Docker startup, supervision and diagnostics
 
-**Depends on:** 6; **status:** planned. Add separate single-instance Compose,
+**Depends on:** 6; **status:** closed for local development (2026-12-12).
+
+[Four-role evidence](../../reviews/2026-12-12-stage7-closure.json) covers
+only disposable Stage 6 fixtures with one shared runtime image. The checks
+below apply to that profile. Deployment secrets, persistent provisioning and
+operational deadlines remain outside this acceptance.
+
+Add separate single-instance Compose,
 Dockerfiles and package lifecycle commands under `deploy/single-instance/`.
 Reuse existing supervisor ownership patterns. The connector and private service
 share only their required origin-side reachability; the connector dials gateway
@@ -871,11 +878,11 @@ egress. No origin host port, Docker socket or credential-bearing health endpoint
 Use approved local image digests, non-root/read-only runtime, bounded resources
 and scoped persistent mounts. No build, pull or credential generation on startup.
 
-- [ ] Preflight rejects missing images/config/secrets before partial startup.
+- [x] Preflight rejects missing images/config/secrets before partial startup.
   Live readiness requires current authenticated registration and authority;
   port/file presence alone does not suffice. Logs redact secrets, bodies and
   private-origin details and have bounded retention.
-- [ ] In a separately authorized disposable environment, kill each component
+- [x] In a separately authorized disposable environment, kill each component
   and stop under stalled work. Readiness withdraws and owned processes are
   joined within approved deadlines, with exact zero-survivor counters.
   The earlier 15/5-second timings remain proposals until milestone 1 approves

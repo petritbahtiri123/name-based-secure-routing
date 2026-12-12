@@ -816,3 +816,17 @@ on-demand issuance and post-admission R2 delivery. Never reuse an old signed
 matrix receipt. Use the fixed per-role bundle only for this profile and verify
 each remote digest before execution. The Linux test snapshot lasts for one
 supervised run. It cannot replace a production signing or storage provider.
+
+## Stage 7 single-instance development trial
+
+Use deploy/single-instance/package.py and the adjacent README for the bounded
+local Compose profile. Preflight checks pinned fixture inputs and an existing
+local image. The check and completed trial always have ready=false. Preserve
+the offline validator and require separate authorization for fault injection.
+Run the adjacent test_package.py and test_validate_config.py with the original
+registration vectors and the connector test_vm_pair suite. The split address
+profile inside Compose never authorizes SSH. Keep the per-role mounts separate.
+Verify all four role exits and the project inventory after each interruption.
+Use one new receipt per trial. An origin kill loses final sink accounting.
+The shared Dockerfile and supervisor require a separately pinned local image.
+Readiness events and 5/15-second test limits apply only to this fixture.

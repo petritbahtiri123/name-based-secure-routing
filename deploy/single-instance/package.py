@@ -1,0 +1,391 @@
+"""One supervised local development trial. No VM launcher or deployment mode."""
+import argparse
+from hashlib import sha256
+from ipaddress import ip_network
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+CONNECTOR = ROOT / "interop/nbsr-go-peer/connector"
+sys.path[:0] = [str(ROOT), str(HERE), str(CONNECTOR)]
+
+import validate_config as offline  # noqa: E402
+import vm_pair_stage5 as pair  # noqa: E402
+
+IMAGE = "nbsr-stage7-development@sha256:e4389520dce8fbce90b9e515ff1b2865b6bd2206c6571df6df4f7bfd6d64b194"
+COMPOSE_SHA = "7afb3946d4b9c9760ea27eb3cf99f4e8b274b5bdf306652c93b0954cc9c736dc"
+WORKER = "stage5_local.py"
+ROLES = {
+    "origin": ("origin", [WORKER]),
+    "connector": ("client", pair.FILES["client"]),
+    "gateway": ("server", [*pair.FILES["server"], pair.DESTINATION]),
+    "application": ("application", [WORKER, "go-stage6", "nbsr-client", "nbsr-operator",
+                                    *(Path(name).name for name in pair.fixture.CLIENT_INPUTS)]),
+}
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("development package check failed")
+
+
+def read_input(path, limit=64 << 20):
+    path = offline.local_input_path(str(path))
+    require(0 < path.stat().st_size <= limit)
+    with path.open("rb") as stream:
+        data = stream.read(limit + 1)
+    require(0 < len(data) <= limit)
+    return data
+
+
+def prepare(artifacts, root):
+    # Only the reviewed executable/public input inventory crosses into the sandbox.
+    record = json.loads(read_input(ROOT / "docs/reviews/2026-12-12-stage6-live.json"))
+    pins = record["artifacts"]
+    require(record["profile"] == pair.LIVE and set(pins) == {f for _, names in ROLES.values() for f in names})
+    hashes = {}
+    for role, (_, files) in ROLES.items():
+        folder = root / role
+        folder.mkdir(mode=0o755)
+        if os.name != "nt":
+            folder.chmod(0o755)
+        for name in files:
+            source = CONNECTOR / name if name == WORKER else artifacts / name
+            raw = read_input(source)
+            actual = sha256(raw).hexdigest()
+            if name != WORKER:
+                require(actual == pins[name])
+            require(hashes.setdefault(name, actual) == actual)
+            target = folder / name
+            target.write_bytes(raw)
+            if os.name != "nt":
+                target.chmod(0o555 if name in ("go-connector", "origin-connector", "go-stage6",
+                                              "nbsr-client", "nbsr-operator", "rust-stage3-live") else 0o444)
+    generator = "scripts/stage6_local_current.py"
+    require(sha256(read_input(ROOT / generator).replace(b"\r\n", b"\n")).hexdigest() == record["sources"][generator])
+    rows = json.loads(read_input(ROOT / "crates/nbsr-transport/tests/fixtures/connector_registered_r2_native.json"))
+    require([row["mode"] for row in rows["rows"]] == [1, 2, 3])
+    pair.fixture.check_public_fixture(root / "application")
+    pair.check_destination(root / "gateway")
+    spec = read_input(HERE / "compose.yaml", 65536).replace(b"\r\n", b"\n")
+    require(sha256(spec).hexdigest() == COMPOSE_SHA)
+    (root / "compose.yaml").write_bytes(spec)
+    return hashes
+
+
+def check_pools(spec, existing):
+    planned = [ip_network(config["subnet"]) for net in spec["networks"].values()
+               for config in net["ipam"]["config"]]
+    require(len(planned) == 2 and not planned[0].overlaps(planned[1]))
+    for config in existing:
+        if config.get("Subnet"):
+            require(not any(pool.overlaps(ip_network(config["Subnet"])) for pool in planned))
+
+
+# These are fixture shutdown bounds, never a change to protocol lease/grace.
+STOP_SECONDS = 15
+DRAIN_SECONDS = 5
+CHILDREN = {"operator": "application", "client": "application", "adapter": "connector"}
+
+# Runs only inside a container identified by this trial's immutable ID.
+# A pidfd ties both the signal and the exit observation to the same process.
+INTERRUPT_CHILD = """
+import os, select, signal, sys
+from pathlib import Path
+name = sys.argv[1]
+target = {'operator': b'-test.run=^TestStage6DevelopmentOperator$',
+          'client': b'-test.run=^TestStage6PairRelay$', 'adapter': b'./origin-connector'}[name]
+matches = []
+for path in Path('/proc').glob('[0-9]*/cmdline'):
+    try:
+        fd = os.pidfd_open(int(path.parent.name))
+        args = path.read_bytes().split(b'\\0')
+        if (args[0] == target if name == 'adapter' else target in args):
+            matches.append(fd)
+        else:
+            os.close(fd)
+    except (ProcessLookupError, FileNotFoundError):
+        continue
+fd, = matches
+signal.pidfd_send_signal(fd, signal.SIGKILL)
+if not select.select([fd], [], [], 2)[0]:
+    raise SystemExit(2)
+print('child-exited')
+"""
+
+
+class InterruptionVerified(Exception):
+    pass
+
+
+class Lifecycle:
+    def __init__(self, report, workers, ids, docker, fault):
+        self.report, self.workers, self.ids = report, workers, ids
+        self.docker, self.fault = docker, fault
+        self.origin, self.queue = workers["origin"]
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        self.watch = None
+        report.update(readiness=[], interruption=fault)
+        self.transition(False, "startup")
+
+    def transition(self, ready, reason):
+        self.report["ready"] = ready
+        self.report["readiness"].append(dict(ready=ready, reason=reason))
+        pair.vm.emit(("READY " if ready else "NOT_READY ") + reason)
+
+    def begin(self, label):
+        require(not self.report["ready"])
+        if self.watch:
+            self.watch.join(timeout=1)
+            require(not self.watch.is_alive())
+        require(pair.s4.next_receipt(self.queue) == f"S7_LISTEN {label}".encode())
+
+    def monitor(self, epoch, until):
+        while not self.stop.wait(0.02):
+            if not 0 <= time.time() - epoch < 24 or time.monotonic() >= until:
+                self.withdraw("expired")
+            elif any(p.poll() is not None for p, _ in self.workers.values()):
+                self.withdraw("role_exit")
+
+    def withdraw(self, reason):
+        with self.lock:
+            self.stop.set()
+            if self.report["ready"]:
+                self.transition(False, reason)
+
+    def admitted(self, label, epoch):
+        # Invoked only after persisted freshness, second registration,
+        # verified grant and native guarded stream admission in this case.
+        remaining = epoch + 24 - time.time()
+        require(0 < remaining <= 24 and not self.report["ready"])
+        require(all(p.poll() is None for p, _ in self.workers.values()))
+        self.stop.clear()
+        self.transition(True, "authenticated_stream")
+        self.watch = threading.Thread(target=self.monitor, args=(epoch, time.monotonic() + remaining), daemon=True)
+        self.watch.start()
+        if label == "allow":
+            require(pair.s4.next_receipt(self.queue) == b"S7_PENDING")
+            require(self.report["ready"])
+            if self.fault:
+                self.interrupt()
+            pair.vm.write(self.origin, b"reply\n")
+
+    def sink(self):
+        require(not self.report["ready"])
+        pair.vm.write(self.origin, b"end\n")
+        return pair.s4.next_receipt(self.queue)
+
+    def interrupt(self):
+        self.started = time.monotonic()
+        self.report["pending_request"] = True
+        target = self.fault
+        if target in CHILDREN:
+            role = CHILDREN[target]
+            result = self.docker("exec", self.ids[role], "python3", "-I", "-c", INTERRUPT_CHILD, target)
+            require(result == "child-exited")
+            self.withdraw("child_exit")
+        elif target == "stop":
+            self.withdraw("stop_requested")
+        else:
+            require(self.docker("kill", "--signal=KILL", self.ids[target]) == self.ids[target])
+            require(self.workers[target][0].wait(timeout=2) != 0)
+            require(self.stop.wait(1))
+        require(not self.report["ready"] and self.report["readiness"][-1]["reason"] in
+                ("role_exit", "child_exit", "stop_requested"))
+        self.report["withdraw_seconds"] = time.monotonic() - self.started
+        require(self.report["withdraw_seconds"] <= DRAIN_SECONDS)
+        # Stop producers before reading final sink counters. Never replay.
+        roles = [name for name in self.ids if name != target and name != "origin"]
+        self.docker("stop", "--timeout", str(DRAIN_SECONDS), *(self.ids[r] for r in roles))
+        for name in roles:
+            self.workers[name][0].wait(timeout=2)
+        self.report["producers_stopped_seconds"] = time.monotonic() - self.started
+        if target != "origin":
+            pair.vm.write(self.origin, b"cancel\n")
+            require(self.sink() == f"S5_SINK allow 1 1 {pair.fixture.PORT}".encode())
+            self.report["final_origin_requests"] = 1
+            self.docker("stop", "--timeout", str(DRAIN_SECONDS), self.ids["origin"])
+            self.origin.wait(timeout=2)
+        require(all(p.poll() is not None for p, _ in self.workers.values()))
+        raise InterruptionVerified
+
+    def check_deadline(self):
+        self.report["joined_seconds"] = time.monotonic() - self.started
+        require(self.report["joined_seconds"] <= STOP_SECONDS)
+        require(self.report["producers_stopped_seconds"] <= DRAIN_SECONDS)
+
+
+def execute(artifacts, trial, report, fault=None):
+    from scripts.stage6_local_current import render
+
+    vm = pair.vm
+    start = time.monotonic()
+    vm.WORK_END, vm.TOTAL_END, vm.CLEANING = start + 95, start + 119, False
+    require(not vm.processes)
+    project = "nbsr-s7-" + uuid.uuid4().hex[:12]
+    report.update(project=project, image=IMAGE, profile=pair.LIVE, mode="compose", cases=[], ready=False)
+    with tempfile.TemporaryDirectory(prefix="nbsr-s7-") as tmp:
+        root = Path(tmp).resolve()
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("COMPOSE_", "DOCKER_"))}
+        env.update(NBSR_TRIAL_ROOT=root.as_posix(), COMPOSE_DISABLE_ENV_FILE="1")
+        cli = ["docker", "--context", "desktop-linux" if os.name == "nt" else "default"]
+        compose = ["compose", "-p", project, "-f", "compose.yaml"]
+
+        def docker(*args):
+            result = subprocess.run([*cli, *args], cwd=root, env=env, capture_output=True,
+                                    stdin=subprocess.DEVNULL, timeout=vm.remaining(18), check=True)
+            return result.stdout.decode().strip()
+
+        def inventory():
+            label = "label=com.docker.compose.project=" + project
+            return dict(containers=len(docker("ps", "-aq", "--filter", label).splitlines()),
+                        networks=len(docker("network", "ls", "-q", "--filter", label).splitlines()))
+
+        report["phase"] = "inputs"
+        pins = prepare(artifacts, root)
+        supervisor = sha256(read_input(HERE / "supervisor.py").replace(b"\r\n", b"\n")).hexdigest()
+        report.update(sha256=pins, compose_sha256=COMPOSE_SHA, supervisor_sha256=supervisor)
+        report["phase"] = "preflight"
+        endpoint = docker("context", "inspect", cli[-1], "--format", "{{.Endpoints.docker.Host}}")
+        require(endpoint.startswith(("npipe:////./pipe/", "unix:///")))
+        image, = json.loads(docker("image", "inspect", IMAGE))
+        require(IMAGE in image["RepoDigests"] and image["Os"] == "linux" and image["Architecture"] == "amd64")
+        spec = json.loads(docker(*compose, "config", "--format", "json"))
+        require(set(spec["services"]) == set(ROLES) and set(spec["networks"]) == {"transport", "origin"})
+        for role, service in spec["services"].items():
+            mount, = service["volumes"]
+            require(service["image"] == IMAGE and service["pull_policy"] == "never" and
+                    service["read_only"] and service["user"] == "65532:65532" and not service.get("ports")
+                    and mount["read_only"] and Path(mount["source"]) == root / role)
+        report["phase"] = "network_preflight"
+        networks = docker("network", "ls", "-q").splitlines()
+        if networks:
+            pools = docker("network", "inspect", "--format", "{{json .IPAM.Config}}", *networks)
+            check_pools(spec, [item for line in pools.splitlines() for item in (json.loads(line) or [])])
+        require(not any(inventory().values()))
+        report["phase"] = "preflight_passed"
+        if not trial:
+            return
+        try:
+            report["phase"] = "startup"
+            docker(*compose, "create", "--no-build", "--pull", "never")
+            ids = {}
+            for role in ROLES:
+                cid = docker(*compose, "ps", "-aq", role)
+                require(len(cid) == 64)
+                info, = json.loads(docker("inspect", "--type=container", cid))
+                labels = info["Config"]["Labels"]
+                require(info["Id"] == cid and labels["com.docker.compose.project"] == project and
+                        labels["com.docker.compose.service"] == role)
+                require(info["Image"] == image["Id"] and info["State"]["Status"] == "created" and
+                        info["HostConfig"]["ReadonlyRootfs"] and not info["HostConfig"]["PortBindings"] and
+                        info["Config"]["User"] == "65532:65532")
+                expected = set() if role == "origin" else {project + "_transport"}
+                if role in ("origin", "connector"):
+                    expected.add(project + "_origin")
+                require(set(info["NetworkSettings"]["Networks"]) == expected)
+                ids[role] = cid
+            for network in spec["networks"].values():
+                require(docker("network", "inspect", network["name"], "--format", "{{.Internal}}") == "true")
+            report["phase"] = "matrix"
+
+            def launch(role):
+                cmd = [*cli, "start", "-ai", ids[role]]
+                return vm.observe(subprocess.Popen(cmd, cwd=root, env=env, stdin=subprocess.PIPE,
+                                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL))
+
+            pair.s4.vm = vm
+            ports = {k: set() for k in ("server", "client", "tcp")}
+
+            def supply():
+                # Workers have reported ready for the first input.
+                # This is an integrity check, never application readiness.
+                if not report.get("mounted_inputs_verified"):
+                    for role, (_, files) in ROLES.items():
+                        observed = docker("exec", ids[role], "sha256sum", "/opt/supervisor.py", *files)
+                        expected = [supervisor + "  /opt/supervisor.py", *(pins[f] + "  " + f for f in files)]
+                        require(observed.splitlines() == expected)
+                    report["mounted_inputs_verified"] = True
+                return render(int(time.time()))
+
+            workers = {role: launch(role) for role in ROLES}
+            lifecycle = Lifecycle(report, workers, ids, docker, fault)
+            try:
+                pair.run_signed(workers["connector"], workers["gateway"], workers["application"],
+                                report, ports, supply, lifecycle=lifecycle)
+                require(fault is None)
+                pair.finish(workers["origin"])
+            except InterruptionVerified:
+                require(fault is not None)
+            finally:
+                lifecycle.withdraw("stopped")
+                if lifecycle.watch:
+                    lifecycle.watch.join(timeout=1)
+                    require(not lifecycle.watch.is_alive())
+            report["exit_codes"] = {}
+            report["exit_pids"] = {}
+            for role, cid in ids.items():
+                state = json.loads(docker("inspect", "--format", "{{json .State}}", cid))
+                report["exit_pids"][role] = state["Pid"]
+                report["exit_codes"][role] = state["ExitCode"]
+                require(state["Status"] == "exited" and not state["OOMKilled"] and state["Pid"] == 0)
+                if not fault or fault == "stop":
+                    require(state["ExitCode"] == 0)
+                elif role == fault:
+                    require(state["ExitCode"] == 137)
+                else:
+                    require(state["ExitCode"] != 137)
+            report.update(workers_exit_zero=not any(report["exit_codes"].values()),
+                          phase="interruption_verified" if fault else "matrix_passed")
+            if fault:
+                lifecycle.check_deadline()
+        finally:
+            vm.CLEANING = True
+            # Even a failed attach must not prevent teardown of the owned project.
+            try:
+                docker(*compose, "down", "--timeout", "3")
+            finally:
+                for child in vm.processes:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait(timeout=vm.remaining(2))
+                report["remaining"] = inventory()
+            report["remaining"]["attach_clients"] = sum(p.poll() is None for p in vm.processes)
+            require(not any(report["remaining"].values()))
+    require(not root.exists())
+    report.update(cleanup_confirmed=True, seconds=round(time.monotonic() - start, 3))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("action", choices=("check", "trial"))
+    parser.add_argument("--interrupt", choices=(*ROLES, *CHILDREN, "stop"))
+    parser.add_argument("--artifacts", type=Path, required=True)
+    parser.add_argument("--evidence", type=Path, required=True)
+    args = parser.parse_args()
+    if args.interrupt and args.action != "trial":
+        parser.error("interrupt requires a disposable trial")
+    report = dict(phase="input", passed=False, ready=False)
+    with args.evidence.open("x", encoding="utf-8") as output:
+        try:
+            execute(args.artifacts.absolute(), args.action == "trial", report, args.interrupt)
+            report["passed"] = True
+        except Exception as exc:
+            report["error"] = type(exc).__name__
+        finally:
+            json.dump(report, output, indent=2)
+    print(json.dumps({k: report[k] for k in ("phase", "passed", "ready")}))
+    return 0 if report["passed"] else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

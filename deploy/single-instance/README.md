@@ -70,3 +70,66 @@ The example uses `gateway.fixture`. The previous numeric hex example was a
 configuration-to-registration defect; old evidence is retained. A cross-contract
 test inserts the example identifiers into the retained registration REQUEST and
 runs the actual approved body validator. This checks representation, not authority.
+
+## Stage 7 bounded Compose trial
+
+[Development closure](../../docs/reviews/2026-12-12-stage7-closure.json)
+covers the four-container profile. The [earlier three-container trial](../../docs/reviews/2026-12-12-stage7-compose.json)
+predates independent service supervision. Neither authorizes pilot traffic.
+
+Use the repository Python environment and local Docker Compose with the
+desktop-linux context on Windows or default on Linux. Supply the exact Linux
+amd64 Stage 6 binaries and public fixtures from
+[the artifact inventory](../../docs/reviews/2026-12-12-stage6-live.json).
+Keep deployment secrets out. The signing fixture remains on the controller.
+The reviewed image must already be cached under the digest in compose.yaml.
+One shared Dockerfile uses the pinned interpreter and supervisor.py. The
+isolated build context contains just these two files (Dockerfile and supervisor.py).
+A different build digest needs review before changing either pin.
+Startup never builds or pulls. TLS and signed development fixtures are
+temporary exchange inputs. No operational credentials are provisioned.
+
+From the repository root set $ARTIFACTS to the input directory and $OUT to
+an existing fresh evidence directory. Use package.py, never bare Compose.
+Check validates local inputs, image and network conflicts without starting
+services. An overlap requires stopping the trial, leaving existing pools alone.
+
+```powershell
+python -B deploy/single-instance/package.py check --artifacts "$ARTIFACTS" --evidence "$OUT/check.json"
+if ($LASTEXITCODE) { throw "preflight failed" }
+# Only in a disposable local environment authorized for interruption tests.
+foreach ($role in 'stop','application','gateway','connector','origin','operator','client','adapter') {
+    python -B deploy/single-instance/package.py trial --interrupt $role --artifacts "$ARTIFACTS" --evidence "$OUT/final-$role.json"
+    if ($LASTEXITCODE) { throw "trial failed for $role" }
+}
+python -B deploy/single-instance/package.py trial --artifacts "$ARTIFACTS" --evidence "$OUT/final-matrix.json"
+```
+
+The application, gateway and Connector share an internal transport network.
+Only the Connector also joins the private service network. The historical
+vm labels select address checks inside Docker. No SSH, host port or Docker
+socket is exposed. Each non-root role uses a read-only root and input mount,
+bounded tmpfs and disabled Docker logging. Per-run state is disposable.
+The controller checks mounted bytes before supplying the signed fixture.
+
+READY is a trial event for an authenticated stream on service.example:8443.
+It requires persisted startup, registration on session two, a verified current
+grant and native admission. Release, verified revocation, worker exit, clock
+rollback before the epoch, expiry of the 24-second fixture window and stop
+withdraw it. Injected child exits are confirmed by pidfd. This is a bounded
+observation during the exchange, with no public health endpoint. Check and
+completed runs always end with ready=false.
+
+Require one HTTP 200 and zero origin connections for each of the three R2
+cases, including denial on restart. Each interruption waits for one pending
+request before withholding its response. Require one final request when the
+sink survives. Killing the sink loses the final count. A killed container must
+exit 137 without OOM. Normal completion and requested stop require four zero
+exits. Trial limits are 5 seconds to withdraw and stop producers, 15 seconds
+to confirm role exit, 75 seconds per supervisor, 95 seconds of work and 119
+seconds overall. These limits do not set operational policy.
+
+Require passed, cleanup_confirmed, four zero exit PIDs and zero remaining
+containers, networks and attach clients for every trial. Check docker ps -a
+and docker network ls with --filter label=com.docker.compose.project=<project>
+from the receipt. Preserve failed receipts and never clean unrelated projects.

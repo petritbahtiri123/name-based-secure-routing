@@ -3,6 +3,7 @@ import hashlib
 import ipaddress
 import json
 import os
+import select
 from pathlib import Path
 import socket
 import shutil
@@ -36,21 +37,81 @@ def markers(case):
     return required
 
 
-def exercise(case, address, pair=None, *, stage6=False, revoked=False):
+ORIGIN = "10.203.16.3"
+PORT = 18081
+
+
+def private_service():
+    # Separate namespace. Count every accept, including incomplete requests.
+    for label in MATRIX:
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind((ORIGIN, PORT))
+            listener.listen(2)
+            print("S7_LISTEN", label, flush=True)
+            count = 0
+            while True:
+                events, _, _ = select.select([listener, sys.stdin], [], [], 20)
+                if listener in events:
+                    with listener.accept()[0] as conn:
+                        count += 1
+                        if count != 1 or label != "allow" or conn.getpeername()[0] != "10.203.16.2":
+                            raise ValueError("unexpected origin connection")
+                        conn.settimeout(4)
+                        expected = REQUEST.replace(b":8080", b":8443")
+                        raw = b""
+                        while len(raw) < len(expected):
+                            part = conn.recv(4097)
+                            if not part:
+                                break
+                            raw += part
+                        if raw != expected:
+                            raise ValueError("origin request")
+                        print("S7_PENDING", flush=True)
+                        control, _, _ = select.select([listener, sys.stdin], [], [], 10)
+                        if listener in control or sys.stdin not in control:
+                            raise ValueError("retry or control timeout")
+                        # Avoid TextIO read-ahead when cancel and end arrive together.
+                        action = sys.stdin.buffer.raw.readline(16)
+                        if action == b"reply\n":
+                            conn.sendall(RESPONSE)
+                        elif action != b"cancel\n":
+                            raise ValueError("unexpected response command")
+                    continue
+                if sys.stdin not in events or sys.stdin.buffer.raw.readline(16) != b"end\n" or count != int(label == "allow"):
+                    raise ValueError("origin accounting")
+                break
+        print(f"S5_SINK allow {count} {count} {PORT}", flush=True)
+
+
+def exercise(case, address, pair=None, *, stage6=False, revoked=False, compose=False):
     if stage6 and (pair not in ("local", "vm") or case != "allow"):
         raise ValueError("Stage 6 requires a dedicated pair")
+    if pair and (pair not in ("local", "vm") or (pair == "vm" and address != "10.77.0.2")):
+        raise ValueError("invalid pair scope")
+    origin_host = "client" if pair == "vm" else socket.gethostname()
+    if compose:
+        if not stage6 or pair != "vm":
+            raise ValueError("invalid isolated connector")
+        origin_host = "fixture-origin"
+        address = socket.gethostbyname(origin_host)
+        if address != ORIGIN:
+            raise ValueError("invalid isolated fixture")
     authority = "service.example:8443" if stage6 else "service.example:8080"
     request = REQUEST.replace(b"service.example:8080", authority.encode())
     with tempfile.TemporaryDirectory() as tmp, socket.socket() as origin:
         root = Path(tmp)
-        origin.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        origin.bind((address, 0))
-        origin.listen()
-        port = origin.getsockname()[1]
-        origin.settimeout(0.05)
+        if compose:
+            port = PORT
+        else:
+            origin.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            origin.bind((address, 0))
+            origin.listen()
+            port = origin.getsockname()[1]
+            origin.settimeout(0.05)
         config = dict(schema="nbsr-origin-config-v2", private_cidr=address + "/32",
-                      service_authority=authority, origin_host="client" if pair == "vm" else socket.gethostname(),
-                      origin_port=origin.getsockname()[1])
+                      service_authority=authority, origin_host=origin_host,
+                      origin_port=port)
         (root / "origin-config.json").write_text(json.dumps(config))
         (root / "origin-connector").symlink_to((Path.cwd() if pair else Path("/artifacts")) / "origin-connector")
         env = dict(os.environ, NBSR_CONNECTOR_GO_TEST="/artifacts/go-connector",
@@ -58,14 +119,16 @@ def exercise(case, address, pair=None, *, stage6=False, revoked=False):
         command = ["/artifacts/rust-stage3-live", "--ignored", "--exact",
                    "native_go_rust_private_origin", "--nocapture", "--test-threads=1"]
         if pair:
-            if pair not in ("local", "vm") or (pair == "vm" and address != "10.77.0.2"):
-                raise ValueError("invalid pair scope")
             env = dict(os.environ, NBSR_CONNECTOR_STAGE3="1", NBSR_STAGE4_SPLIT=pair,
                        NBSR_STAGE5_PAIR=pair, NBSR_STAGE5_CASE=case)
             if pair == "vm":
                 env["NBSR_STAGE3_TWO_VM"] = "1"
             command = [str(Path.cwd() / "go-connector"), "-test.run=^TestStage3ComposedProcess$",
                        "-test.count=1", "-test.timeout=16s"]
+        if compose:
+            # Only the isolated service can issue the sink receipt.
+            subprocess.run(command, cwd=root, env=env, check=True, timeout=16)
+            return
         requests = 0
         accepted = 0
         deadline = time.monotonic() + 14
@@ -185,7 +248,7 @@ def private_address(mode):
     return ip
 
 
-def signed_matrix(role, scope, live=False):
+def signed_matrix(role, scope, live=False, *, compose=False):
     if live:
         os.environ["NBSR_STAGE6_LIVE_TEST"] = "9cf036f25b27a49c9b794dc01e750deca8fc12a3ee61aeced7746dba8d730180"
     # The controller waits for each ready marker before sending the next envelope.
@@ -212,7 +275,7 @@ def signed_matrix(role, scope, live=False):
                 gateway("allow", True)
         elif role == "client" and input() == "allow":
             ip = private_address(scope)
-            exercise("allow", ip, scope, stage6=True, revoked=label != "allow")
+            exercise("allow", ip, scope, stage6=True, revoked=label != "allow", compose=compose)
         else:
             raise ValueError("matrix role")
 
@@ -222,6 +285,12 @@ if __name__ == "__main__":
     stage6 = "NBSR_STAGE6_PAIR" in os.environ
     if stage6 and (mode not in ("local", "vm") or os.environ["NBSR_STAGE6_PAIR"] != mode):
         raise ValueError("invalid Stage 6 scope")
+    if stage6 and mode == "vm" and len(sys.argv) == 3 and sys.argv[1] == "compose-development":
+        if sys.argv[2] == "origin":
+            private_service()
+        else:
+            signed_matrix(sys.argv[2], mode, True, compose=True)
+        sys.exit(0)
     if stage6 and len(sys.argv) == 3 and sys.argv[1] in ("matrix", "live-development"):
         signed_matrix(sys.argv[2], mode, sys.argv[1] == "live-development")
         sys.exit(0)

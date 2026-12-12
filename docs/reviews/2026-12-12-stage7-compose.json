@@ -1,0 +1,175 @@
+{
+  "base": "828046ce492b3b117b64b8a23d43dd5b30c2d047",
+  "dirty": true,
+  "stage": "7 in progress",
+  "profile": "single-instance Compose development trial",
+  "sources": {
+    "deploy/single-instance/compose.yaml": "f7f33e28978cd229a6c44053b7d60797a3222e73d090ed110d1d13fa7078154a",
+    "deploy/single-instance/package.py": "f3149daf363943ed6530459a8655a2159d0b26c1856e641c8b539096e588f60a",
+    "deploy/single-instance/test_package.py": "da561955f1a0a32096d626a4cba8df1a1b57e03b65acafac1df12ff97a1aed72",
+    "interop/nbsr-go-peer/connector/stage5_local.py": "58f1a3520dab2bb38f26f7fc0a431ea8562087ad78967e540536a5d6050d49ec",
+    "interop/nbsr-go-peer/connector/vm_pair_stage5.py": "18f0adbc4a6a59ebada26e235336935ee287c3b7157de29fbacbcc2ad6f3510a"
+  },
+  "artifacts": "Reuse the Stage 6 live development binaries listed in 2026-12-12-stage6-live.json. No rebuild from the base commit.",
+  "limits": "Fixture authority. Private sink shares the Connector namespace. No service readiness or fault injection verdict.",
+  "prior": [
+    "Initial network creation failed due to overlap. Both project inventories returned zero. Changed only the trial origin subnet and added preflight overlap rejection.",
+    "Five configuration tests lacked request.cbor in sparse checkout. Isolated suite initially lacked generator dependencies. Final verification included the original Git vector and current sources."
+  ],
+  "checks": {
+    "vector_blob": "672e1d9d4bdb004085ac9de269750bb46545fa7a",
+    "pytest": 168,
+    "runner": 52,
+    "ruff": "passed",
+    "preflight_sha256": "f375305880e691d70629c5136526a932224ac2d4880077e557bdf297bcc55c06",
+    "trial_sha256": "83543f926948008c9a0046097d87dcf58a5df46ab74f88b7e836e81654c51a6a"
+  },
+  "trial": {
+    "phase": "matrix_passed",
+    "passed": true,
+    "ready": false,
+    "project": "nbsr-s7-a18baee7607c",
+    "image": "python@sha256:ff83a535339812dd72e69c93b3c48ddf7c85a324d6330af5797c82a255dbeef4",
+    "profile": "stage6-live-development-v1",
+    "mode": "compose",
+    "cases": [
+      {
+        "case": "allow",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2,
+        "verified_revocation": false,
+        "application_quic": true,
+        "connector_quic": true,
+        "port": 8443,
+        "enrollment": "separate-fixture-http2",
+        "fresh_pop": true,
+        "restart_denied": true,
+        "stale_proof_rejected": true,
+        "response": 200,
+        "proxy_released": true
+      },
+      {
+        "case": "controller",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2,
+        "verified_revocation": true,
+        "application_quic": true,
+        "connector_quic": true,
+        "port": 8443,
+        "enrollment": "separate-fixture-http2",
+        "fresh_pop": true,
+        "restart_denied": true,
+        "stale_proof_rejected": true,
+        "response": 403,
+        "proxy_released": true
+      },
+      {
+        "case": "normal",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2,
+        "verified_revocation": true,
+        "application_quic": true,
+        "connector_quic": true,
+        "port": 8443,
+        "enrollment": "separate-fixture-http2",
+        "fresh_pop": true,
+        "restart_denied": true,
+        "stale_proof_rejected": true,
+        "response": 403,
+        "proxy_released": true
+      },
+      {
+        "case": "emergency",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2,
+        "verified_revocation": true,
+        "application_quic": true,
+        "connector_quic": true,
+        "port": 8443,
+        "enrollment": "separate-fixture-http2",
+        "fresh_pop": true,
+        "restart_denied": true,
+        "stale_proof_rejected": true,
+        "response": 403,
+        "proxy_released": true
+      }
+    ],
+    "sha256": {
+      "go-connector": "afafa25c7ec4c1da372ffd7af49f8839162dc189e0c725420dbfcebecc11897c",
+      "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+      "stage5_local.py": "58f1a3520dab2bb38f26f7fc0a431ea8562087ad78967e540536a5d6050d49ec",
+      "rust-stage3-live": "0b81db892938a7ad88dd314fc60a9a1a286da179e7cf601f0b172f43e65ad274",
+      "connector_gateway_route_development.json": "4d8f1aa64a19eab7f9dc694d39ee7c169785dd88c3abddc1310e728a4fe92811",
+      "go-stage6": "d9a18fff2fc855b7d73036ad603ba264b03db4fab444462cbfa6a4bbb77508bf",
+      "nbsr-client": "daa204ada46ae0f044f884c98b9c41d14c58abea77fe3b2327ca58858967adc1",
+      "nbsr-operator": "0ee5e031f4e639d9cc7532546d5e2380e419a07cc0abe40feaa104a5709ccfb1",
+      "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+      "route-grant-sign1.cose": "fbb7f3d48699fca2eedd7b2f331613c81edccfdcd5f2348726bde8aa022fa56f",
+      "test-only-route-grant-ed25519-public.hex": "40d359139cfd8af4ff3ebfbf9c8845468ca7876582189c11d3293b832f660632",
+      "test-only-session-ed25519-seed.hex": "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a"
+    },
+    "compose_sha256": "f7f33e28978cd229a6c44053b7d60797a3222e73d090ed110d1d13fa7078154a",
+    "epochs": [
+      {
+        "case": "allow",
+        "epoch": 1797089835,
+        "sha256": "4d1e66159f3a2cdb3594c13864d240887daaab2af509e0314019d125c38ba746",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "e6bab922cb5af0a7eb6a60f84ff8673b3959f3147b94d0c3bf78d6969b488ad1"
+      },
+      {
+        "case": "controller",
+        "epoch": 1797089836,
+        "sha256": "732fd2760b14b27829b4f61e0f48da2d0b31f0fad2edcd3e1e171333d5f88559",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "7381d15b620ea241198075f4b82a62b25e8ad7fcbd6f575cd9e1273bbbd92ce6",
+        "r2_sha256": "524524bebcc8505048d9994b7de2dc848d2df72f30fb834d7dec1321bc7ed194",
+        "revoked_restart_denied": true
+      },
+      {
+        "case": "normal",
+        "epoch": 1797089837,
+        "sha256": "d280ee8f6150be9428ca14b4f64cb7a2ceec37fcb8f014d24ce8f0e5676bfb13",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "8075dc1653341520d08830c6672d58edf61ed9e47a5317efaf1efe4363077cf8",
+        "r2_sha256": "ca715cddc1178a5b1cb831e1ae8134067ab3cf9e0675e3d308613b2b528baea9",
+        "revoked_restart_denied": true
+      },
+      {
+        "case": "emergency",
+        "epoch": 1797089838,
+        "sha256": "9a379304b53cdfbc5f7869f429ca5b78f1d4892ad2dddfd76534deab8a40efc3",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "9c19e48d0d1bad68dc32d2cebb7bc402f80c0d7769ea9db8fc8608500d74c1e1",
+        "r2_sha256": "7dfaa6ffac19c1908988ff7ddc4cac5fc844e180458874cb071b41e312c254c5",
+        "revoked_restart_denied": true
+      }
+    ],
+    "mounted_inputs_verified": true,
+    "exit_codes": {
+      "connector": 0,
+      "gateway": 0,
+      "application": 0
+    },
+    "workers_exit_zero": true,
+    "remaining": {
+      "containers": 0,
+      "networks": 0,
+      "attach_clients": 0
+    },
+    "cleanup_confirmed": true,
+    "seconds": 10.115
+  }
+}
