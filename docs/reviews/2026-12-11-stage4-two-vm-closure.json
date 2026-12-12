@@ -1,0 +1,302 @@
+{
+  "scope": "Two-VM connector development profile; named source-outage fixture and signed development R2 authority",
+  "base_sha": "d8f12bbeff73df363fb61c17f62a7991fc9a347c",
+  "uncommitted_sources": true,
+  "build_inventory_sha256": "ca9d91ae772dce57c6cd446809350924a6c5257d9518d04ea7962e76bf04ccd0",
+  "binary_sha256": {
+    "go-connector": "80467bac6cec269c746865529a09408bd068a507740706976e7862fab5df8780",
+    "rust-stage3-live": "93694754c864424372272caf7eb79426dfe96e3a8ee4dc010a31d8cbc852eb71",
+    "go-work": "4e8c2a29e93dd5a848efe8984c994c96b21d1a26c74c65399f89af3e42e295d8"
+  },
+  "preflight": [
+    {
+      "role": "client",
+      "exit": 0,
+      "resources": [
+        "ram_kib=3524612",
+        "disk_kib=27421256"
+      ],
+      "error": ""
+    },
+    {
+      "role": "server",
+      "exit": 0,
+      "resources": [
+        "ram_kib=3565064",
+        "disk_kib=26752996"
+      ],
+      "error": ""
+    }
+  ],
+  "attempts": [
+    {
+      "case": "pair-outage",
+      "attempt": "pair-outage-cached",
+      "passed": true,
+      "errors": [],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "runner_cleanup": true,
+      "events": [
+        "client resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "server resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "server staged_sha256_verified",
+        "client staged_sha256_verified",
+        "STAGE4_OUTAGE_PASS fresh=1 stale_rejected=1 blocked_read_deadline=exact",
+        "both_sessions_application_sockets_absent",
+        "client staging_removed",
+        "server staging_removed"
+      ],
+      "staging_root": "/tmp/nbsr-connector-38f485cf-1828a57d5edb",
+      "postflight_ports": [
+        [
+          "client",
+          38262
+        ],
+        [
+          "client",
+          41060
+        ],
+        [
+          "server",
+          44889
+        ],
+        [
+          "server",
+          50330
+        ]
+      ],
+      "result_sha256": "2af58d7529a97c15b3168b9368039d4987a0930445aa7073b1437cd86f8557c4",
+      "manifest_sha256": "5c2ce10713159cfd93fd64802edb88dc822cb966a0dda423a393c60b162d0568"
+    },
+    {
+      "case": "pair-outage-r2-controller",
+      "attempt": "pair-outage-r2-controller-cached",
+      "passed": true,
+      "errors": [],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "runner_cleanup": true,
+      "events": [
+        "server resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "client resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "server staged_sha256_verified",
+        "client staged_sha256_verified",
+        "STAGE4_OUTAGE_R2_PASS successor_rejected=true",
+        "STAGE4_R2_QUIC_TERMINATED retained=1 explicit_retry=1 streams=0 case=r2-controller",
+        "pair_verified case=r2-controller client=10.77.0.2:48558 server=10.77.0.1:34397 stream=4 credit_slot=0",
+        "both_application_sockets_absent",
+        "client staging_removed",
+        "server staging_removed"
+      ],
+      "staging_root": "/tmp/nbsr-connector-38f485cf-2947b87c114f",
+      "postflight_ports": [
+        [
+          "client",
+          48558
+        ],
+        [
+          "server",
+          34397
+        ]
+      ],
+      "result_sha256": "2ee0ffce5ec80de7c166eacf957bf599eb3b73fe7f570bb49eb15e0e8d043ee4",
+      "manifest_sha256": "b5c4d6df0c084c556bb631d0a1287e098c6d17dbba75c43a800e2455aed59453"
+    },
+    {
+      "case": "pair-outage-r2-emergency",
+      "attempt": "pair-outage-r2-emergency-cached",
+      "passed": true,
+      "errors": [],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "runner_cleanup": true,
+      "events": [
+        "client resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "server resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "server staged_sha256_verified",
+        "client staged_sha256_verified",
+        "STAGE4_OUTAGE_R2_PASS successor_rejected=true",
+        "STAGE4_R2_QUIC_DENIED active_response_completed=true case=r2-emergency",
+        "pair_verified case=r2-emergency client=10.77.0.2:51597 server=10.77.0.1:56502 stream=4 credit_slot=0",
+        "both_application_sockets_absent",
+        "client staging_removed",
+        "server staging_removed"
+      ],
+      "staging_root": "/tmp/nbsr-connector-38f485cf-8556871a3e6a",
+      "postflight_ports": [
+        [
+          "client",
+          51597
+        ],
+        [
+          "server",
+          56502
+        ]
+      ],
+      "result_sha256": "dfe81cd8a0e531db84aac0e653ea2428b1fc9fe3c8383d6476a9cc18b277fb3f",
+      "manifest_sha256": "beea883d79a10065b3da81af514447e32164639875be7ce10f3d6bd6c367ba5e"
+    },
+    {
+      "case": "pair-outage-r2-normal",
+      "attempt": "pair-outage-r2-normal-cached",
+      "passed": true,
+      "errors": [],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "runner_cleanup": true,
+      "events": [
+        "server resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "client resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "server staged_sha256_verified",
+        "client staged_sha256_verified",
+        "STAGE4_OUTAGE_R2_PASS successor_rejected=true",
+        "STAGE4_R2_QUIC_TERMINATED retained=1 explicit_retry=1 streams=0 case=r2-normal",
+        "pair_verified case=r2-normal client=10.77.0.2:41673 server=10.77.0.1:33823 stream=4 credit_slot=0",
+        "both_application_sockets_absent",
+        "client staging_removed",
+        "server staging_removed"
+      ],
+      "staging_root": "/tmp/nbsr-connector-38f485cf-f9953b607e5d",
+      "postflight_ports": [
+        [
+          "client",
+          41673
+        ],
+        [
+          "server",
+          33823
+        ]
+      ],
+      "result_sha256": "c00d5658f3471d8d0ce210c97d392000307f7e558fd4e06ee9eea56c607807ff",
+      "manifest_sha256": "b65f53a828b4b64f01142a10113f14027b683977130960c8bc35d2589eb4898b"
+    },
+    {
+      "case": "pair-saturation",
+      "attempt": "pair-saturation-1",
+      "passed": false,
+      "errors": [
+        "trial:TimeoutExpired"
+      ],
+      "worker_exits": [],
+      "runner_cleanup": true,
+      "events": [
+        "server resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "client resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "server staged_sha256_verified",
+        "client staging_removed",
+        "server staging_removed"
+      ],
+      "staging_root": "/tmp/nbsr-connector-38f485cf-ea8374ee9af8",
+      "postflight_ports": [],
+      "result_sha256": "f7d1ff91c1a73763b164c90eeab4134b483d5831fb1c725ee941a3588cd32fce",
+      "manifest_sha256": "ddbe56a29cd4e58d8f43594f64bef7944ff76e8d5af5c7166e7a40df2e0e3704"
+    },
+    {
+      "case": "pair-saturation",
+      "attempt": "pair-saturation-cached",
+      "passed": true,
+      "errors": [],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "runner_cleanup": true,
+      "events": [
+        "client resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "server resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+        "server staged_sha256_verified",
+        "client staged_sha256_verified",
+        "STAGE4_BOUND_PASS pending=4 streams=8 credits=64",
+        "both_sessions_application_sockets_absent",
+        "client staging_removed",
+        "server staging_removed"
+      ],
+      "staging_root": "/tmp/nbsr-connector-38f485cf-1e3b481ddbbd",
+      "postflight_ports": [
+        [
+          "client",
+          51814
+        ],
+        [
+          "client",
+          53512
+        ],
+        [
+          "server",
+          49157
+        ],
+        [
+          "server",
+          57196
+        ]
+      ],
+      "result_sha256": "21bd3c97584fff60ba9b50a37c66cd4a318ef1988994cbf151f704a11eee4d4a",
+      "manifest_sha256": "ddbe56a29cd4e58d8f43594f64bef7944ff76e8d5af5c7166e7a40df2e0e3704"
+    }
+  ],
+  "independent_postflight": [
+    {
+      "role": "client",
+      "exit": 0,
+      "staging_roots": 6,
+      "udp_ports": [
+        38262,
+        41060,
+        41673,
+        48558,
+        51597,
+        51814,
+        53512
+      ],
+      "task_working_directories_and_ports_absent": true
+    },
+    {
+      "role": "server",
+      "exit": 0,
+      "staging_roots": 6,
+      "udp_ports": [
+        33823,
+        34397,
+        44889,
+        49157,
+        50330,
+        56502,
+        57196
+      ],
+      "task_working_directories_and_ports_absent": true
+    }
+  ],
+  "verified_utc": "2026-12-11T21:46:30.550723+00:00",
+  "evidence_directory": "C:/Users/bajra/Documents/Codex/2026-12-11/stage4-local-bounds-7e1f605/two-vm-1797025002810",
+  "all_five_verified": true,
+  "development_profile_status": "CLOSED",
+  "production_readiness": "NOT_ESTABLISHED",
+  "transfer_cleanup": [
+    {
+      "role": "client",
+      "transfer_root": "/tmp/nbsr-stage4-transfer-9cb7478b92a0",
+      "absent": true
+    },
+    {
+      "role": "server",
+      "transfer_root": "/tmp/nbsr-stage4-transfer-9cb7478b92a0",
+      "absent": true
+    }
+  ],
+  "independent_summary_sha256": "8eff67a99a890a3d38e1fc7f013b1b27f44bd6acb2b221675fc6b18751b1bded",
+  "evidence_scripts_sha256": {
+    "trial.py": "e476142b86edf8636d61e15128534e8b1fab8717adf082b66f01a7c001060d7e",
+    "trial-cached.py": "b12d43f65e9a9a34c5a7368c4ef12c407a070991551af42929ba1a3c9300659f",
+    "transfer.py": "f35cddb14420b83e969d44d9739a5a94735c5fb24fa13eb9098be7ae47fda3fe",
+    "postflight.py": "ce08f17a04041b910a2c4bf0ef6db30b9666ffcd970a4532184410a3a4550299"
+  }
+}

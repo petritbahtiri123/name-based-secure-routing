@@ -164,6 +164,11 @@ fn run_case_inner(case: &str, p2d: bool, active: bool) {
                                 "STAGE4_R2_QUIC_DENIED active_response_completed=true"
                             };
                             work.expect(receipt);
+                            if std::env::var("NBSR_STAGE4_TEMPORARY_OUTAGE_FIXTURE").as_deref()==Ok("1") {
+                                let outage_receipt="STAGE4_OUTAGE_R2_PASS successor_rejected=true";
+                                work.expect(outage_receipt);
+                                println!("{outage_receipt}");
+                            }
                             work.expect("STAGE4_WORK_CLEANED session=1 streams=0 pending=0");
                             work.expect("STAGE4_WORK_PASS sessions=1 application_wire=quic authority_handoff=private_fixture_ipc owned=0");
                             work.finish().await;
@@ -196,7 +201,7 @@ fn run_case_inner(case: &str, p2d: bool, active: bool) {
                                 std::io::stdin().read_line(&mut line).unwrap();
                                 let remote: serde_json::Value = serde_json::from_str(&line).expect("private pair fixture input");
                                 let addr: std::net::SocketAddr = remote["Endpoint"].as_str().unwrap().parse().unwrap();
-                                assert_eq!(addr.ip().to_string(), "10.77.0.1");
+                                assert_eq!(addr.ip().to_string(), crate::stage4_quic::pair_hosts().0);
                                 assert!(addr.port() >= 1024);
                                 input["Quic"] = remote;
                             } else {

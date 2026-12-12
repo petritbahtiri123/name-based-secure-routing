@@ -1,0 +1,172 @@
+{
+  "scope": "Local Linux loopback, separate workers, development authority, named application-side source-outage fixture",
+  "base_commit": "d8f12bbeff73df363fb61c17f62a7991fc9a347c",
+  "uncommitted_sources": true,
+  "build_input_inventory_sha256": "ca9d91ae772dce57c6cd446809350924a6c5257d9518d04ea7962e76bf04ccd0",
+  "binary_sha256": {
+    "go-connector": "80467bac6cec269c746865529a09408bd068a507740706976e7862fab5df8780",
+    "go-work": "4e8c2a29e93dd5a848efe8984c994c96b21d1a26c74c65399f89af3e42e295d8",
+    "rust-stage3-live": "93694754c864424372272caf7eb79426dfe96e3a8ee4dc010a31d8cbc852eb71"
+  },
+  "cases": [
+    {
+      "case": "pair-disconnect",
+      "events": [
+        "PAIR_LOSS remote=true code=21316 stream=4 owned_before_cleanup=1",
+        "pair_verified case=disconnect client=127.0.0.1:55583 server=127.0.0.1:53986 stream=4 credit_slot=0",
+        "both_application_sockets_absent"
+      ],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "processes_reaped": true,
+      "container_removed": true,
+      "raw_result": "results/rehearse-pair-disconnect-control/result.json",
+      "raw_sha256": "785c9d3f055ca5d10efabe83eb5184194af95875f2cf395b531683347e99a8bd"
+    },
+    {
+      "case": "pair-outage-r2-controller",
+      "events": [
+        "STAGE4_OUTAGE_R2_PASS successor_rejected=true",
+        "STAGE4_R2_QUIC_TERMINATED retained=1 explicit_retry=1 streams=0 case=r2-controller",
+        "pair_verified case=r2-controller client=127.0.0.1:32932 server=127.0.0.1:38122 stream=4 credit_slot=0",
+        "both_application_sockets_absent"
+      ],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "processes_reaped": true,
+      "container_removed": true,
+      "raw_result": "results/rehearse-pair-outage-r2-controller-v1/result.json",
+      "raw_sha256": "eb3f5cfc4eb45d96a9b374e5d88adcde555b7bb92c8ca32fbb1aff438a3b9922",
+      "manifest_sha256": "b5c4d6df0c084c556bb631d0a1287e098c6d17dbba75c43a800e2455aed59453"
+    },
+    {
+      "case": "pair-outage-r2-emergency",
+      "events": [
+        "STAGE4_OUTAGE_R2_PASS successor_rejected=true",
+        "STAGE4_R2_QUIC_DENIED active_response_completed=true case=r2-emergency",
+        "pair_verified case=r2-emergency client=127.0.0.1:53835 server=127.0.0.1:57061 stream=4 credit_slot=0",
+        "both_application_sockets_absent"
+      ],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "processes_reaped": true,
+      "container_removed": true,
+      "raw_result": "results/rehearse-pair-outage-r2-emergency-v1/result.json",
+      "raw_sha256": "9dcfdd77e0f8d2c8e3320cb3e670c988cc6eff4ba44008d8e29954a13613f066",
+      "manifest_sha256": "beea883d79a10065b3da81af514447e32164639875be7ce10f3d6bd6c367ba5e"
+    },
+    {
+      "case": "pair-outage-r2-normal",
+      "events": [
+        "STAGE4_OUTAGE_R2_PASS successor_rejected=true",
+        "STAGE4_R2_QUIC_TERMINATED retained=1 explicit_retry=1 streams=0 case=r2-normal",
+        "pair_verified case=r2-normal client=127.0.0.1:38641 server=127.0.0.1:56289 stream=4 credit_slot=0",
+        "both_application_sockets_absent"
+      ],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "processes_reaped": true,
+      "container_removed": true,
+      "raw_result": "results/rehearse-pair-outage-r2-normal-v1/result.json",
+      "raw_sha256": "522e94a8402e3f0c384463f3eaa39187b54ae9073a9f4c7a7f3226c4251aeb40",
+      "manifest_sha256": "b65f53a828b4b64f01142a10113f14027b683977130960c8bc35d2589eb4898b"
+    },
+    {
+      "case": "pair-outage",
+      "events": [
+        "STAGE4_OUTAGE_PASS fresh=1 stale_rejected=1 blocked_read_deadline=exact",
+        "both_sessions_application_sockets_absent"
+      ],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "processes_reaped": true,
+      "container_removed": true,
+      "raw_result": "results/rehearse-pair-outage-v1/result.json",
+      "raw_sha256": "140e1bb23f9c463ede1c8d1820974953be6e78427544c6bbd20a8a0d533fd87e",
+      "manifest_sha256": "5c2ce10713159cfd93fd64802edb88dc822cb966a0dda423a393c60b162d0568"
+    },
+    {
+      "case": "pair-r2-controller",
+      "events": [
+        "STAGE4_R2_QUIC_TERMINATED retained=1 explicit_retry=1 streams=0 case=r2-controller",
+        "pair_verified case=r2-controller client=127.0.0.1:60765 server=127.0.0.1:52054 stream=4 credit_slot=0",
+        "both_application_sockets_absent"
+      ],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "processes_reaped": true,
+      "container_removed": true,
+      "raw_result": "results/rehearse-pair-r2-controller-control/result.json",
+      "raw_sha256": "e7cdc4ff6102310519972dd7f1f23d5065c6dc192586d2e9f2152e814ae56a5b"
+    },
+    {
+      "case": "pair-r2-emergency",
+      "events": [
+        "STAGE4_R2_QUIC_DENIED active_response_completed=true case=r2-emergency",
+        "pair_verified case=r2-emergency client=127.0.0.1:55370 server=127.0.0.1:47189 stream=4 credit_slot=0",
+        "both_application_sockets_absent"
+      ],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "processes_reaped": true,
+      "container_removed": true,
+      "raw_result": "results/rehearse-pair-r2-emergency-control/result.json",
+      "raw_sha256": "1bda66732b1ad6960d60a24321d8ef132fa17d29e6fdac1a0be19f3053058222"
+    },
+    {
+      "case": "pair-r2-normal",
+      "events": [
+        "STAGE4_R2_QUIC_TERMINATED retained=1 explicit_retry=1 streams=0 case=r2-normal",
+        "pair_verified case=r2-normal client=127.0.0.1:39007 server=127.0.0.1:46735 stream=4 credit_slot=0",
+        "both_application_sockets_absent"
+      ],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "processes_reaped": true,
+      "container_removed": true,
+      "raw_result": "results/rehearse-pair-r2-normal-control/result.json",
+      "raw_sha256": "9c5fa424c2fab36f3264212850ef0c11c42e685a503f23fc823342f9717f787f"
+    },
+    {
+      "case": "pair-saturation",
+      "events": [
+        "STAGE4_BOUND_PASS pending=4 streams=8 credits=64",
+        "both_sessions_application_sockets_absent"
+      ],
+      "worker_exits": [
+        0,
+        0
+      ],
+      "processes_reaped": true,
+      "container_removed": true,
+      "raw_result": "results/rehearse-pair-saturation-v1/result.json",
+      "raw_sha256": "beedd08e3be3cc0d6cf68433b2586c1b572627dbe9a5e52e7c3cec74e4c8a499",
+      "manifest_sha256": "ddbe56a29cd4e58d8f43594f64bef7944ff76e8d5af5c7166e7a40df2e0e3704"
+    }
+  ],
+  "retained_failure": {
+    "case": "pair-saturation development",
+    "result": "The responder dropped request receive handles before the Go owner closed the admitted streams. The peer now retains them until connection cleanup.",
+    "supervisor": "saturation-loop.json",
+    "sha256": "504da9817f7853afe9968ff23d155c6504b4daf46c2047b1d2a014b8e55940f4"
+  },
+  "evidence_directory": "C:/Users/bajra/Documents/Codex/2026-12-11/stage4-local-bounds-7e1f605",
+  "two_host_status": "Pending separate authorization and execution",
+  "stage4": "OPEN"
+}

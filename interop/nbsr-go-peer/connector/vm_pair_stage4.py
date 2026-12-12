@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import time
 import hashlib
@@ -17,6 +18,9 @@ PROFILE = "connector-stage4-split-v1"
 
 CASES = ("reconnect-after-expiry", "r2-controller", "r2-normal", "r2-emergency", "renew-clock-loss")
 PAIR_CASES = ("pair-r2-controller", "pair-r2-normal", "pair-r2-emergency", "pair-disconnect")
+BOUND_CASES = ("pair-saturation", "pair-outage")
+R2_OUTAGE_CASES = tuple("pair-outage-" + case for case in ("r2-controller", "r2-normal", "r2-emergency"))
+PAIR_CASES += BOUND_CASES + R2_OUTAGE_CASES
 PAIR_TESTS = ("stage4_pair_quic_server", "stage4_pair_quic_owner")
 TESTS = ("stage4_split_gateway_worker", "stage4_split_application_worker")
 
@@ -227,7 +231,7 @@ def local(artifacts, case, evidence):
     import vm_pair as driver
 
     vm = driver
-    if case not in CASES:
+    if case not in CASES + PAIR_CASES:
         raise ValueError("unselected case")
     evidence.mkdir(exist_ok=False)
     vm.EVENTS.clear()
@@ -242,10 +246,13 @@ def local(artifacts, case, evidence):
         def spawn(cmd):
             return vm.observe(subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env))
 
-        cp, cq = spawn([str(artifacts / "go-connector"), "-test.run=^TestStage3ComposedProcess$", "-test.count=1", "-test.timeout=60s"])
-        ap, aq = spawn([str(artifacts / "rust-stage3-live"), "--exact", TESTS[1], "--ignored", "--nocapture", "--test-threads=1"])
-        sp, sq = spawn([str(artifacts / "rust-stage3-live"), "--exact", TESTS[0], "--ignored", "--nocapture", "--test-threads=1"])
-        orchestrate(cp, cq, ap, aq, sp, sq, case)
+        if case in PAIR_CASES:
+            execute_active_pair(vm, case, local_artifacts=artifacts)
+        else:
+            cp, cq = spawn([str(artifacts / "go-connector"), "-test.run=^TestStage3ComposedProcess$", "-test.count=1", "-test.timeout=60s"])
+            ap, aq = spawn([str(artifacts / "rust-stage3-live"), "--exact", TESTS[1], "--ignored", "--nocapture", "--test-threads=1"])
+            sp, sq = spawn([str(artifacts / "rust-stage3-live"), "--exact", TESTS[0], "--ignored", "--nocapture", "--test-threads=1"])
+            orchestrate(cp, cq, ap, aq, sp, sq, case)
     except Exception as exc:
         errors.append(type(exc).__name__ + ":" + str(exc))
     finally:
@@ -319,10 +326,30 @@ def prepare_active_hosts(vm, hashes):
         list(pool.map(prepare, ("client", "server")))
 
 
-def execute_active_pair(vm, case):
-    scenario = case.removeprefix("pair-")
+def peer_handoff(row, server_ip="10.77.0.1"):
+    data = row.removeprefix(b"PAIR_PRIVATE ")
+    fixture = json.loads(data)
+    if set(fixture) != {"Endpoint","CA","Cert","Key"} or not re.fullmatch(re.escape(server_ip) + r":[1-9][0-9]{3,4}",fixture["Endpoint"]):
+        raise ValueError("private peer fixture shape")
+    port = int(fixture["Endpoint"].split(":")[1])
+    if not 1024 <= port <= 65535 or any(not isinstance(fixture[k],list) or not 1 <= len(fixture[k]) <= 16384 or not all(type(v) is int and 0<=v<=255 for v in fixture[k]) for k in ("CA","Cert","Key")):
+        raise ValueError("private peer fixture bounds")
+    return data, port
+
+
+def execute_active_pair(vm, case, *, local_artifacts=None):
+    loopback = local_artifacts is not None
+    server_ip, client_ip = ("127.0.0.1", "127.0.0.1") if loopback else ("10.77.0.1", "10.77.0.2")
+    scenario = case.removeprefix("pair-outage-") if case in R2_OUTAGE_CASES else case.removeprefix("pair-")
     def launch(role, name, extra=""):
-        return vm.start(role, f"env TMPDIR={vm.ROOT}/fixture-tmp NBSR_PAIR_CASE={scenario} {extra} timeout --kill-after=3s 45s ./rust-stage3-live --exact {name} --ignored --nocapture --test-threads=1")
+        if loopback:
+            env = os.environ | dict(item.split("=", 1) for item in extra.split())
+            env.update(NBSR_PAIR_CASE=scenario, NBSR_STAGE4_PAIR_LOCAL="1")
+            return vm.observe(subprocess.Popen(
+                [str(local_artifacts / "rust-stage3-live"), "--exact", name, "--ignored", "--nocapture", "--test-threads=1"],
+                cwd=local_artifacts, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            ))
+        return vm.start(role, f"env TMPDIR={vm.ROOT}/fixture-tmp NBSR_PAIR_CASE={scenario} NBSR_STAGE4_PAIR_LOCAL={int(loopback)} {extra} timeout --kill-after=3s 45s ./rust-stage3-live --exact {name} --ignored --nocapture --test-threads=1")
     server, sq = launch("server", PAIR_TESTS[0])
     def rows(q, name):
         for row in vm.each(q, 48):
@@ -335,29 +362,33 @@ def execute_active_pair(vm, case):
             raise ValueError("unexpected peer startup")
     else:
         raise ValueError("missing peer handoff")
-    data = row.removeprefix(b"PAIR_PRIVATE ")
-    fixture = json.loads(data)
-    if set(fixture) != {"Endpoint","CA","Cert","Key"} or not re.fullmatch(r"10\.77\.0\.1:[1-9][0-9]{3,4}",fixture["Endpoint"]):
-        raise ValueError("private peer fixture shape")
-    port = int(fixture["Endpoint"].split(":")[1])
-    if not 1024 <= port <= 65535 or any(not isinstance(fixture[k],list) or not 1 <= len(fixture[k]) <= 16384 or not all(type(v) is int and 0<=v<=255 for v in fixture[k]) for k in ("CA","Cert","Key")):
-        raise ValueError("private peer fixture bounds")
-    owner, oq = launch("client", PAIR_TESTS[1], "NBSR_CONNECTOR_GO_TEST=./go-connector NBSR_STAGE4_QUIC_WORK_TEST=./go-work")
+    data, port = peer_handoff(row, server_ip)
+    extra = "NBSR_CONNECTOR_GO_TEST=./go-connector NBSR_STAGE4_QUIC_WORK_TEST=./go-work"
+    if case in BOUND_CASES or case in R2_OUTAGE_CASES:
+        flag = "NBSR_STAGE4_SATURATION_FIXTURE" if scenario == "saturation" else "NBSR_STAGE4_TEMPORARY_OUTAGE_FIXTURE"
+        extra += f" {flag}=1"
+    owner, oq = launch("client", PAIR_TESTS[1], extra)
     vm.write(owner,data+b"\n")
+    if case in BOUND_CASES:
+        return finish_bound_pair(vm, scenario, owner, rows(oq, PAIR_TESTS[1]), server, peer, port, server_ip, client_ip)
     owner.stdin.close()
     expected = (b"PAIR_LOSS remote=true code=21316 stream=4 owned_before_cleanup=1" if scenario=="disconnect" else
                 b"STAGE4_R2_QUIC_DENIED active_response_completed=true case=r2-emergency" if scenario=="r2-emergency" else
                 f"STAGE4_R2_QUIC_TERMINATED retained=1 explicit_retry=1 streams=0 case={scenario}".encode())
     summary = rb"test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in [0-9.]+s"
     # Keep only allowlisted receipts. Never retain the private handoff or arbitrary worker output.
-    owner_receipts = [line for line in rows(oq,PAIR_TESTS[1]) if line==expected or re.fullmatch(summary,line)]
-    if len(owner_receipts)!=2 or owner_receipts[0]!=expected or owner.wait(timeout=vm.remaining(4)):
+    required = [expected]
+    if case in R2_OUTAGE_CASES:
+        required.insert(0, b"STAGE4_OUTAGE_R2_PASS successor_rejected=true")
+    owner_receipts = [line for line in rows(oq,PAIR_TESTS[1]) if line in required or re.fullmatch(summary,line)]
+    if owner_receipts[:-1] != required or not re.fullmatch(summary,owner_receipts[-1]) or owner.wait(timeout=vm.remaining(4)):
         raise ValueError("active owner result incomplete")
-    vm.emit(expected.decode())
+    for receipt in required:
+        vm.emit(receipt.decode())
     peer_port = None
     confirmed = summaries = 0
     for line in peer:
-        match = re.fullmatch(rf"PAIR_STREAM case={scenario} peer=10\.77\.0\.2:([0-9]+) stream=4 credit_slot=0".encode(),line)
+        match = re.fullmatch(rf"PAIR_STREAM case={scenario} peer={re.escape(client_ip)}:([0-9]+) stream=4 credit_slot=0".encode(),line)
         if match:
             if peer_port is not None: raise ValueError("duplicate stream receipt")
             peer_port=int(match[1])
@@ -365,13 +396,68 @@ def execute_active_pair(vm, case):
         summaries += bool(re.fullmatch(summary,line))
     if not peer_port or confirmed!=1 or summaries!=1 or server.wait(timeout=vm.remaining(4)):
         raise ValueError("active peer result incomplete")
-    vm.emit(f"pair_verified case={scenario} client=10.77.0.2:{peer_port} server=10.77.0.1:{port} stream=4 credit_slot=0")
+    vm.emit(f"pair_verified case={scenario} client={client_ip}:{peer_port} server={server_ip}:{port} stream=4 credit_slot=0")
     def verify_socket(role, used):
+        if loopback:
+            return check_loopback_socket(used)
         command = f"rows=$(ss -Huan 'sport = :{used}') && test -z \"$rows\""
         vm.checked(vm.run(vm.ssh(role, command), 12), role + " UDP postflight failed")
     with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(verify_socket, ("client", "server"), (peer_port, port)))
     vm.emit("both_application_sockets_absent")
+
+
+def check_loopback_socket(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("127.0.0.1", port))
+
+
+def finish_bound_pair(vm, scenario, owner, owner_rows, server, peer_rows, first_port, server_ip="10.77.0.1", client_ip="10.77.0.2"):
+    summary = rb"test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in [0-9.]+s"
+    ports = []
+    peer_port = first_port
+    client_port = None
+    credits = 0
+    saw_summary = False
+    for line in peer_rows:
+        if line.startswith(b"PAIR_PRIVATE "):
+            if len(ports) != 1 or peer_port is not None:
+                raise ValueError("unexpected second peer")
+            data, peer_port = peer_handoff(line, server_ip)
+            vm.write(owner, data + b"\n")
+            owner.stdin.close()
+        elif line == b"STAGE4_SATURATION_PEER epoch=1 distinct_slots=64":
+            if ports or scenario != "saturation":
+                raise ValueError("unexpected saturation evidence")
+            credits += 1
+        elif line.startswith(b"PAIR_BOUND_STREAM "):
+            match = re.fullmatch(rf"PAIR_BOUND_STREAM peer={re.escape(client_ip)}:([0-9]+) stream=4 credit_slot=0".encode(), line)
+            if not match or client_port is not None or not 1 <= int(match[1]) <= 65535:
+                raise ValueError("invalid peer observation")
+            client_port = int(match[1])
+        elif line == b"STAGE4_QUIC_APPLICATION_PASS requests=1 payload_match=true socket_released=true fixture_authority=true":
+            if client_port is None or peer_port is None:
+                raise ValueError("unbound cleanup")
+            ports.append((client_port, peer_port))
+            client_port = peer_port = None
+        elif re.fullmatch(summary, line):
+            saw_summary = True
+    if len(ports) != 2 or credits != int(scenario == "saturation") or not saw_summary or server.wait(timeout=vm.remaining(4)):
+        raise ValueError("incomplete bounded peer evidence")
+    evidence = b"STAGE4_BOUND_PASS pending=4 streams=8 credits=64" if scenario == "saturation" else b"STAGE4_OUTAGE_PASS fresh=1 stale_rejected=1 blocked_read_deadline=exact"
+    completion = f"PAIR_BOUND_OWNER sessions=2 owned=0 case={scenario}".encode()
+    retained = [row for row in owner_rows if row in (evidence, completion) or re.fullmatch(summary, row)]
+    if len(retained) != 3 or retained[:2] != [evidence, completion] or owner.wait(timeout=vm.remaining(4)):
+        raise ValueError("incomplete bounded owner evidence")
+    for role, used in zip(("client", "server"), zip(*ports)):
+        for port in sorted(set(used)):
+            if server_ip == "127.0.0.1":
+                check_loopback_socket(port)
+                continue
+            command = f"rows=$(ss -Huan 'sport = :{port}') && test -z \"$rows\""
+            vm.checked(vm.run(vm.ssh(role, command), 12), role + " UDP postflight failed")
+    vm.emit(evidence.decode())
+    vm.emit("both_sessions_application_sockets_absent")
 
 
 def execute_tests(driver, manifest):
@@ -407,7 +493,7 @@ def execute_tests(driver, manifest):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts", type=Path, required=True)
-    parser.add_argument("--case", choices=CASES, required=True)
+    parser.add_argument("--case", choices=CASES + PAIR_CASES, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
     args = parser.parse_args()
     raise SystemExit(0 if local(args.artifacts.resolve(), args.case, args.evidence) else 1)

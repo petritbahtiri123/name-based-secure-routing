@@ -90,14 +90,21 @@ fn stage4_pair_quic_server() {
     let case = std::env::var("NBSR_PAIR_CASE").unwrap();
     assert!(matches!(
         case.as_str(),
-        "disconnect" | "r2-controller" | "r2-normal" | "r2-emergency"
+        "disconnect" | "r2-controller" | "r2-normal" | "r2-emergency" | "saturation" | "outage"
     ));
     tokio::runtime::Runtime::new().unwrap().block_on(async {
-        let pki = wire::pki_with_client_key(None);
-        let trial = stage4_quic::Trial::bind(&pki, Some(&case));
-        println!("PAIR_PRIVATE {}", trial.input(&pki));
-        std::io::stdout().flush().unwrap();
-        trial.finish().await;
+        let sessions = if matches!(case.as_str(), "saturation" | "outage") {
+            2
+        } else {
+            1
+        };
+        for _ in 0..sessions {
+            let pki = wire::pki_with_client_key(None);
+            let trial = stage4_quic::Trial::bind(&pki, Some(&case));
+            println!("PAIR_PRIVATE {}", trial.input(&pki));
+            std::io::stdout().flush().unwrap();
+            trial.finish().await;
+        }
     });
 }
 
@@ -105,7 +112,9 @@ fn stage4_pair_quic_server() {
 #[ignore = "explicit Stage 4 pair"]
 fn stage4_pair_quic_owner() {
     let case = std::env::var("NBSR_PAIR_CASE").unwrap();
-    if case == "disconnect" {
+    if matches!(case.as_str(), "saturation" | "outage") {
+        stage4::run();
+    } else if case == "disconnect" {
         composed::run_case("allow", false);
     } else {
         composed::run_active_r2(&case);

@@ -37,6 +37,15 @@ type DevelopmentOwnedChannel struct {
 }
 
 func NewDevelopmentOwnedChannel(ctx context.Context, c OwnedChannelConfig, clock session.Clock) (*DevelopmentOwnedChannel, error) {
+	return newDevelopmentOwnedChannel(ctx, c, clock, defaultMaxStreams, defaultMaxPending)
+}
+
+// NewDevelopmentSaturationChannel selects the bounded Stage 4 fixture profile.
+func NewDevelopmentSaturationChannel(ctx context.Context, c OwnedChannelConfig, clock session.Clock) (*DevelopmentOwnedChannel, error) {
+	return newDevelopmentOwnedChannel(ctx, c, clock, 8, 4)
+}
+
+func newDevelopmentOwnedChannel(ctx context.Context, c OwnedChannelConfig, clock session.Clock, maxStreams, maxPending int) (*DevelopmentOwnedChannel, error) {
 	if clock == nil || c.Now == 0 || clock.NowUnix() != c.Now {
 		return nil, session.ErrInvalidSession
 	}
@@ -44,7 +53,7 @@ func NewDevelopmentOwnedChannel(ctx context.Context, c OwnedChannelConfig, clock
 	// these synthetic credentials a window spanning wall and logical time;
 	// registration and application permission deadlines remain unchanged.
 	wall := uint64(time.Now().Unix())
-	channel, err := newOwnedChannel(ctx, c, clock, min(c.Now, wall)-1, max(c.ExpiresAt, wall+60))
+	channel, err := newOwnedChannel(ctx, c, clock, min(c.Now, wall)-1, max(c.ExpiresAt, wall+60), maxStreams, maxPending)
 	if err != nil {
 		return nil, err
 	}

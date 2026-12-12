@@ -513,3 +513,27 @@ receipts, bounded phases and strict host/resource/hash checks. It does not touch
 Lab 8765 or benchmark processes. Cleanup deletes only exact owned staging files;
 missing worker completion or unexpected entries leave cleanup unconfirmed.
 A local split-process PASS is not two-host evidence or production readiness.
+
+### Stage 4 saturation and source-outage pair fixtures
+
+The Stage 4 runner also accepts `pair-saturation`, `pair-outage` and
+`pair-outage-r2-{controller,normal,emergency}` (one suffix per invocation).
+The saturation fixture selects four pending admissions and eight active streams
+on the existing manager. Its QUIC peer checks all 64 credit slots in epoch one.
+The outage is an explicitly injected application-side source withdrawal. Native
+registration and signed R2 verification use the existing development authority.
+The stale outage targets the prior session. Recovery of a withdrawn source
+requires a fresh registration, and explicit revocation remains latched.
+
+For an offline Linux rehearsal, supply the verified Linux executable directory
+and a new evidence directory to the existing runner:
+
+```sh
+python3 -B interop/nbsr-go-peer/connector/vm_pair_stage4.py --case pair-saturation --artifacts "$ARTIFACTS" --evidence "$NEW_EVIDENCE"
+```
+
+Repeat with each selected case and a new evidence directory. Loopback checks use
+the same two Rust worker entry points, Go workers, TLS and receipt parser as the
+pair profile. The remote launcher pins the client/server addresses separately.
+For each case, the normal `vm_pair.py --stage4-case CASE` manifest gate applies.
+Use `--run-vm` only for a separately authorized two-host trial.

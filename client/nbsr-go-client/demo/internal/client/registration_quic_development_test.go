@@ -70,6 +70,10 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 	var opens int
 	var readStarted chan struct{}
 	var activeWire *observedReplyWire
+	outage := os.Getenv("NBSR_STAGE4_TEMPORARY_OUTAGE_FIXTURE") == "1"
+	saturation := os.Getenv("NBSR_STAGE4_SATURATION_FIXTURE") == "1"
+	var extraOpened chan struct{}
+	var previous session.DevelopmentRegistrationFixture
 	sessions := 2
 	for attempt := uint64(1); attempt <= uint64(sessions); attempt++ {
 		var input struct {
@@ -104,10 +108,18 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 				if e != nil {
 					return nil, 0, e
 				}
+				if extraOpened != nil {
+					extraOpened <- struct{}{}
+					return s, uint64(s.StreamID()), nil
+				}
 				activeWire = &observedReplyWire{ApplicationStream: s, started: &readStarted}
 				return activeWire, uint64(s.StreamID()), nil
 			}}
-			owner, err = streamclient.NewDevelopmentOwnedChannel(ctx, cfg, clock)
+			create := streamclient.NewDevelopmentOwnedChannel
+			if saturation {
+				create = streamclient.NewDevelopmentSaturationChannel
+			}
+			owner, err = create(ctx, cfg, clock)
 		} else {
 			err = owner.Reopen()
 		}
@@ -121,6 +133,14 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 		permission := session.DevelopmentWorkPermissionFixture{Profile: "fixture-profile", RegisteredService: input.Registration.Service, ServiceDigest: input.Mapping.Digest, Expires: input.Now + 30, RequestDeadline: input.Now + 40, CompletionGrace: 6}
 		if err := owner.Bind(input.Registration, input.Mapping, permission); err != nil {
 			t.Fatal(err)
+		}
+		if (saturation && (outage || input.R2 || input.Disconnect)) || (outage && input.Disconnect) {
+			t.Fatal("incompatible Stage 4 fixture selection")
+		}
+		if outage && attempt == 2 {
+			if err := owner.Work.WithdrawForSourceOutage(previous, input.Now-1); !errors.Is(err, session.ErrDevelopmentRegistration) {
+				t.Fatal("stale outage accepted on fresh registration")
+			}
 		}
 		stream, err := owner.Open(ctx)
 		if err != nil {
@@ -142,6 +162,21 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 			}
 		}
 		readReply(payload[:1])
+		if saturation && attempt == 1 {
+			extraOpened = make(chan struct{}, 64)
+			checkSaturation(t, ctx, owner, stream, extraOpened, &opens)
+			extraOpened = nil
+		}
+		if outage {
+			// Named application-side source fixture, delivered while the lease is still valid.
+			previous = input.Registration
+			if err := owner.Work.WithdrawForSourceOutage(previous, input.Now); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := owner.Open(ctx); !errors.Is(err, session.ErrDevelopmentRegistration) || opens != before+1 {
+				t.Fatal("temporary outage admitted new work")
+			}
+		}
 		fmt.Printf("STAGE4_WORK_REGISTERED session=%d streams=1\n", attempt)
 		if input.Disconnect {
 			sessions = 1
@@ -223,7 +258,11 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 			if loss.Expired {
 				readReply(payload[1:])
 			} else {
-				clock.advance(clock.now + 5)
+				deadline := input.Registration.Expires + permission.CompletionGrace
+				if outage {
+					deadline = input.Now + permission.CompletionGrace
+				}
+				clock.advance(deadline - 1)
 				readReply(payload[1 : len(payload)-1])
 				readStarted = make(chan struct{})
 				readDone := make(chan error, 1)
@@ -253,7 +292,7 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 				}
 				var last [1]byte
 				if n, err := stream.Read(last[:]); n != 0 || !errors.Is(err, session.ErrStreamClosed) {
-					t.Fatalf("response at expiry + 6: got %d bytes, err %v", n, err)
+					t.Fatalf("response at logical deadline %d: got %d bytes, err %v", clock.now, n, err)
 				}
 				if injectCloseFailure {
 					checkExplicitCloseRetry(t, owner, stream, activeWire, clock)
@@ -269,6 +308,25 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 		if err := owner.Retire(); err != nil {
 			t.Fatal(err)
 		}
+		if outage && input.R2 {
+			// Try the same shape of successor accepted after a temporary outage.
+			// These candidate fields are a negative fixture, never an issued permit.
+			if err := owner.Reopen(); err != nil {
+				t.Fatal(err)
+			}
+			candidate := input.Registration
+			candidate.Generation++
+			candidate.Session[0] ^= 1
+			if err := owner.Bind(candidate, input.Mapping, permission); !errors.Is(err, session.ErrDevelopmentRegistration) {
+				t.Fatal("source recovery erased verified R2 denial")
+			}
+			if err := owner.Retire(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if outage && input.R2 {
+			fmt.Println("STAGE4_OUTAGE_R2_PASS successor_rejected=true")
+		}
 		if _, err := stream.Write(payload); err == nil {
 			t.Fatal("retired stream writable")
 		}
@@ -281,7 +339,11 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 		fmt.Printf("STAGE4_WORK_CLEANED session=%d streams=0 pending=0\n", attempt)
 	}
 	// Retire already released the last channel; the owner keeps no application work.
-	if opens != sessions {
+	expectedOpens := sessions
+	if saturation {
+		expectedOpens += 63
+	}
+	if opens != expectedOpens {
 		t.Fatal("unexpected application opens")
 	}
 	if err := owner.Finish(); err != nil {
@@ -296,7 +358,81 @@ func TestDevelopmentRegistrationNativeProcess(t *testing.T) {
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatal("fixture PKI remains")
 	}
+	if saturation {
+		fmt.Println("STAGE4_BOUND_PASS pending=4 streams=8 credits=64")
+	}
+	if outage && sessions == 2 {
+		fmt.Println("STAGE4_OUTAGE_PASS fresh=1 stale_rejected=1 blocked_read_deadline=exact")
+	}
 	fmt.Printf("STAGE4_WORK_PASS sessions=%d application_wire=quic authority_handoff=private_fixture_ipc owned=0\n", sessions)
+}
+
+// Keep the primary credited stream active across all three admission boundaries.
+func checkSaturation(t *testing.T, ctx context.Context, owner *streamclient.DevelopmentOwnedChannel, primary *session.ApplicationStream, opened <-chan struct{}, opens *int) {
+	t.Helper()
+	type result struct {
+		stream *session.ApplicationStream
+		err    error
+	}
+	done := make(chan result, 4)
+	reject := func(want error, pending, active int) {
+		t.Helper()
+		before := owner.Usage()
+		calls := *opens
+		if before.PendingAdmissions != pending || before.ApplicationStreams != active {
+			t.Fatalf("unexpected saturation usage: %+v", before)
+		}
+		if _, err := owner.Open(ctx); !errors.Is(err, want) || owner.Usage() != before || *opens != calls {
+			t.Fatalf("excess admission changed ownership or opened wire: %v", err)
+		}
+	}
+	for i := 0; i < 4; i++ {
+		go func() { s, err := owner.Open(ctx); done <- result{s, err} }()
+		select {
+		case <-opened:
+		case <-ctx.Done():
+			t.Fatal("pending admission did not open wire")
+		}
+	}
+	reject(session.ErrStreamCapacity, 4, 1)
+	if _, err := primary.Write([]byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	var held []*session.ApplicationStream
+	for i := 0; i < 4; i++ {
+		select {
+		case r := <-done:
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			held = append(held, r.stream)
+		case <-ctx.Done():
+			t.Fatal("pending admission did not complete")
+		}
+	}
+	open := func() *session.ApplicationStream {
+		t.Helper()
+		s, err := owner.Open(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	for len(held) < 7 {
+		held = append(held, open())
+	}
+	reject(session.ErrStreamCapacity, 0, 8)
+	for _, s := range held {
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 8; i < session.StreamCreditCount; i++ {
+		if err := open().Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reject(session.ErrCreditExhausted, 0, 1)
 }
 
 func checkExplicitCloseRetry(t *testing.T, owner *streamclient.DevelopmentOwnedChannel, stream *session.ApplicationStream, activeWire *observedReplyWire, clock *stage4Clock) {

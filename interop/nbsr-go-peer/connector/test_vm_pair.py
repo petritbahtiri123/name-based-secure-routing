@@ -17,6 +17,38 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 class VmPairTests(unittest.TestCase):
+    def test_two_session_peer_requires_complete_evidence_and_socket_cleanup(self):
+        complete = b"test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.01s"
+        receipt = b"STAGE4_BOUND_PASS pending=4 streams=8 credits=64"
+        handoff = b'PAIR_PRIVATE {"Endpoint":"10.77.0.1:4568","CA":[1],"Cert":[2],"Key":[3]}'
+        peer = [
+            b"STAGE4_SATURATION_PEER epoch=1 distinct_slots=64",
+            b"PAIR_BOUND_STREAM peer=10.77.0.2:5001 stream=4 credit_slot=0",
+            b"STAGE4_QUIC_APPLICATION_PASS requests=1 payload_match=true socket_released=true fixture_authority=true",
+            handoff,
+            b"PAIR_BOUND_STREAM peer=10.77.0.2:5002 stream=4 credit_slot=0",
+            b"STAGE4_QUIC_APPLICATION_PASS requests=1 payload_match=true socket_released=true fixture_authority=true",
+            complete,
+        ]
+        owner_rows = [receipt, b"PAIR_BOUND_OWNER sessions=2 owned=0 case=saturation", complete]
+        for removed in [None, *range(len(peer))]:
+            with self.subTest(removed=removed):
+                driver = Mock()
+                owner, server = Mock(), Mock()
+                owner.wait.return_value = server.wait.return_value = 0
+                rows = [row for index,row in enumerate(peer) if index != removed]
+                args = (driver, "saturation", owner, iter(owner_rows), server, iter(rows), 4567)
+                if removed is not None:
+                    with self.assertRaises(ValueError):
+                        vm.stage4.finish_bound_pair(*args)
+                    driver.emit.assert_not_called()
+                else:
+                    vm.stage4.finish_bound_pair(*args)
+                    self.assertEqual(driver.checked.call_count, 4)
+                    self.assertEqual(driver.write.call_count, 1)
+                    self.assertIn("both_sessions_application_sockets_absent",str(driver.emit.call_args_list))
+                    self.assertNotIn("PAIR_PRIVATE",str(driver.emit.call_args_list))
+
     def test_stage4_manifest_detects_binary_drift(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

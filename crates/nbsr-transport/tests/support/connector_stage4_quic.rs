@@ -5,6 +5,13 @@ use std::{sync::Arc, time::Duration};
 #[path = "../../src/stream_credit.rs"]
 #[allow(dead_code)]
 mod credit;
+pub(crate) fn pair_hosts() -> (&'static str, &'static str) {
+    if std::env::var("NBSR_STAGE4_PAIR_LOCAL").as_deref() == Ok("1") {
+        ("127.0.0.1", "127.0.0.1")
+    } else {
+        ("10.77.0.1", "10.77.0.2")
+    }
+}
 pub struct Trial {
     endpoint: quinn::Endpoint,
     socket: std::net::SocketAddr,
@@ -43,16 +50,24 @@ impl Trial {
             quinn::crypto::rustls::QuicServerConfig::try_from(tls).unwrap(),
         ));
         let mut transport = quinn::TransportConfig::default();
-        transport.max_concurrent_bidi_streams(2u32.into());
+        let bounds_pair = matches!(vm_case.as_deref(), Some("saturation" | "outage"));
+        let saturation = vm_case.as_deref() == Some("saturation")
+            || vm_case.is_none()
+                && std::env::var("NBSR_STAGE4_SATURATION_FIXTURE").as_deref() == Ok("1");
+        transport.max_concurrent_bidi_streams(if saturation { 65u32 } else { 2u32 }.into());
         transport.max_concurrent_uni_streams(0u32.into());
         transport.max_idle_timeout(Some(Duration::from_secs(5).try_into().unwrap()));
         config.transport_config(Arc::new(transport));
         let bind = if vm_case.is_some() {
-            "10.77.0.1:0"
+            pair_hosts().0
         } else {
-            "127.0.0.1:0"
+            "127.0.0.1"
         };
-        let endpoint = quinn::Endpoint::server(config, bind.parse().unwrap()).unwrap();
+        let endpoint = quinn::Endpoint::server(
+            config,
+            (bind.parse::<std::net::IpAddr>().unwrap(), 0).into(),
+        )
+        .unwrap();
         let socket = endpoint.local_addr().unwrap();
         let acceptor = endpoint.clone();
         let cert = p.client.clone();
@@ -63,7 +78,7 @@ impl Trial {
             .await
             .unwrap();
             if vm_case.is_some() {
-                assert_eq!(conn.remote_address().ip().to_string(), "10.77.0.2");
+                assert_eq!(conn.remote_address().ip().to_string(), pair_hosts().1);
             }
             let peer = conn
                 .peer_identity()
@@ -99,7 +114,8 @@ impl Trial {
             let payload = b"stage4-loopback-payload";
             let mut received = vec![0; payload.len()];
             recv.read_exact(&mut received).await.unwrap();
-            if let Some(case) = vm_case {
+            let mut saturation_inputs = Vec::new();
+            if let Some(case) = vm_case.as_ref().filter(|_| !bounds_pair) {
                 assert_eq!(&received, payload);
                 send.write_all(&received[..1]).await.unwrap();
                 if case == "disconnect" {
@@ -124,13 +140,23 @@ impl Trial {
                 assert_eq!(&received, payload);
                 send.write_all(&received).await.unwrap();
                 send.finish().unwrap();
+                if saturation {
+                    saturation_inputs = serve_saturation(&conn, &mut recv, context).await;
+                }
             }
-            // No second stream is accepted in this one-request fixture. A denied local
+            if bounds_pair {
+                println!(
+                    "PAIR_BOUND_STREAM peer={} stream=4 credit_slot=0",
+                    conn.remote_address()
+                );
+            }
+            // No additional stream is accepted in this one-request fixture. A denied local
             // attempt must never reach the peer; race the close against any extra stream.
             tokio::select! {
              _=conn.closed()=>{},
              extra=conn.accept_bi()=>{assert!(extra.is_err(),"unexpected application stream");}
             }
+            drop(saturation_inputs);
             drop(control_send);
             drop(control_recv);
         });
@@ -175,4 +201,50 @@ impl Trial {
             "STAGE4_QUIC_APPLICATION_PASS requests=1 payload_match=true socket_released=true fixture_authority=true"
         );
     }
+}
+
+async fn serve_saturation(
+    conn: &quinn::Connection,
+    primary: &mut quinn::RecvStream,
+    context: credit::StreamCreditContext,
+) -> Vec<quinn::RecvStream> {
+    let mut inputs = Vec::new();
+    let mut pending = Vec::new();
+    for slot in 1..64u8 {
+        let (mut send, mut recv) = conn.accept_bi().await.unwrap();
+        let id = u64::from(send.id());
+        assert_eq!(id, 4 * (u64::from(slot) + 1));
+        let body = wire::read_frame(&mut recv).await.unwrap();
+        assert!(body.len() < 64);
+        let mut frame = vec![body.len() as u8];
+        frame.extend(body);
+        let preface = credit::decode_stream_credit_preface(
+            &frame,
+            credit::StreamCreditContext {
+                quic_stream_id: id,
+                ..context
+            },
+        )
+        .unwrap();
+        assert_eq!(preface.credit_epoch, 1);
+        assert_eq!(preface.credit_slot, slot);
+        inputs.push(recv); // Retain receive halves until peer cleanup; dropping one sends STOP_SENDING.
+        if slot <= 4 {
+            pending.push(send);
+            if slot == 4 {
+                let mut trigger = [0];
+                primary.read_exact(&mut trigger).await.unwrap();
+                assert_eq!(trigger, [1]);
+                for mut reply in pending.drain(..) {
+                    reply.write_all(&[0]).await.unwrap();
+                    reply.finish().unwrap();
+                }
+            }
+        } else {
+            send.write_all(&[0]).await.unwrap();
+            send.finish().unwrap();
+        }
+    }
+    println!("STAGE4_SATURATION_PEER epoch=1 distinct_slots=64");
+    inputs
 }

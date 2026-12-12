@@ -1,5 +1,7 @@
 # Connector Stage 4 local acceptance plan
 
+**Current decision: CLOSED for the Connector development profile.** See the [final two-VM closure review](#final-two-vm-closure-review). Earlier entries retain their status at the time of each trial.
+
 > Execute sequentially in the existing worktree using `superpowers:executing-plans`.
 > Approved for local implementation; local reconnect results are recorded below.
 > Local development conformance is complete; authenticated runtime application-work integration remains outside this receipt.
@@ -1499,3 +1501,40 @@ The matrix covers these S4-04/S4-07 cases. Stage 4 remains open for the other
 acceptance boundaries, including S4-05 saturation and S4-06 outage/recovery.
 [Results, binary hashes and independent cleanup](../../reviews/2026-12-11-stage4-two-vm-active-stream.json) |
 [Artifacts and reproduction](C:/Users/bajra/Documents/Codex/2026-12-11/r2-quic-vm-00b18f3b/REPRODUCE.md).
+
+### S4-05 and S4-06 local pair rehearsal
+
+The same Stage 4 pair runner executed five cases over loopback in isolated
+Linux containers. The native registration verifier, Go work owner and QUIC
+application peer ran as separate processes with development authority.
+
+| Case | Required and observed result |
+| --- | --- |
+| S4-05 saturation | While the first response was active, the fifth pending admission and ninth active stream were refused without another wire open or change in ownership. The peer verified slots 0 through 63 on distinct QUIC streams. Admission 65 was refused without a wire open. |
+| S4-06 temporary outage | An injected source withdrawal before lease expiry refused new work. The first response completed. Fresh verified registration admitted work again. A stale withdrawal targeting the previous registration was rejected. On the second stream the last read blocked one tick before the outage grace deadline and was interrupted at the deadline. |
+| Outage plus R2 controller, normal, emergency | The three native verified fixture effects retained their semantics during outage. After retirement, rebinding a named fresh-shaped candidate on the same manager was rejected in all three cases. |
+
+All five rehearsals required both supervised workers to exit zero and checked
+application UDP socket release. An initial saturation run exposed a responder
+dropping receive handles early. The retained failure and successful rerun are
+listed in the [local evidence record](../../reviews/2026-12-11-stage4-local-bounds.json).
+The remaining two-host gate is these five cases with recorded preflight,
+verified binaries, worker exits, UDP postflight and staging cleanup on both
+hosts. Existing two-host reconnect and active-stream receipts remain applicable.
+Stage 4 stays open pending the two-host results and formal evidence review.
+
+
+### Final two-VM closure review
+
+**Stage 4 is closed for the Connector development profile.** All five final cases passed with the same Go and Rust executables used in the local pair rehearsal. The source identity is base `d8f12bbeff73df363fb61c17f62a7991fc9a347c` plus the retained working-tree input inventory. The [closure record](../../reviews/2026-12-11-stage4-two-vm-closure.json) binds the executable hashes, manifests, individual results and independent postflight.
+
+| Gate | Accepted evidence |
+| --- | --- |
+| S4-01 / S4-02 / S4-03 | Retained native and two-VM reconnect results cover expiry, fresh verified registration and refusal of old authority. The deterministic local regressions cover old proof/session/ACCEPT and the exact retry budget. |
+| S4-04 / S4-07 | The earlier [active-stream pair runs](../../reviews/2026-12-11-stage4-two-vm-active-stream.json) cover peer disconnect and R2. In the final outage matrix, controller and normal termination retained the credited stream after an injected close failure until explicit retry. Emergency denied new work while the active response completed. All three rejected a replacement candidate after revocation. |
+| S4-05 | The remote QUIC peer verified 64 distinct credit slots in one epoch. Attempts beyond four pending admissions, eight active streams and 64 credits were rejected. The owner checked for extra opens and accounting changes. |
+| S4-06 | A named source withdrawal preceded lease expiry. The first response finished, fresh verified registration restored admission, and the prior session's stale withdrawal was rejected. The blocked read on the second stream ended at its exact logical deadline. |
+
+One initial saturation attempt timed out during transfer before worker startup. Both staging directories were removed. The five successful runs reused verified compressed copies in a task-owned transfer directory on each VM. Each trial independently checked the unpacked binary hashes, both workers exited zero, and the runner checked the application UDP ports and staging cleanup. A final independent SSH check on each host confirmed absence of all six trial roots, task working directories and seven recorded UDP ports per host. Both transfer directories were also removed and independently checked.
+
+The development profile uses signed fixture authority, private local IPC and an injected application-side source withdrawal. Production commissioning, B2B readiness and Stage 5 private-origin relay remain outside this decision.

@@ -136,11 +136,14 @@ func (c *ownedWireChannel) RefillStreamCredits(ctx context.Context, epoch uint64
 	return c.refill(ctx, epoch)
 }
 
+const defaultMaxStreams = 64
+const defaultMaxPending = 16
+
 func NewOwnedChannel(ctx context.Context, c OwnedChannelConfig) (*OwnedChannel, error) {
-	return newOwnedChannel(ctx, c, fixedClock{c.Now}, c.Now-1, c.ExpiresAt)
+	return newOwnedChannel(ctx, c, fixedClock{c.Now}, c.Now-1, c.ExpiresAt, defaultMaxStreams, defaultMaxPending)
 }
 
-func newOwnedChannel(ctx context.Context, c OwnedChannelConfig, clock session.Clock, credentialStart, credentialEnd uint64) (*OwnedChannel, error) {
+func newOwnedChannel(ctx context.Context, c OwnedChannelConfig, clock session.Clock, credentialStart, credentialEnd uint64, maxStreams, maxPending int) (*OwnedChannel, error) {
 	if ctx == nil || c.Open == nil || c.TSGeneration == 0 || c.ChannelGeneration == 0 || c.AuthorityGeneration == 0 || c.Now >= c.ExpiresAt || c.ChannelID == ([16]byte{}) {
 		return nil, session.ErrInvalidSession
 	}
@@ -153,7 +156,7 @@ func newOwnedChannel(ctx context.Context, c OwnedChannelConfig, clock session.Cl
 	}
 	gate := &fixedGate{generation: authority.AuthorityGeneration(c.AuthorityGeneration), expires: c.ExpiresAt, grant: corestate.RouteGrantDigest(c.RouteGrantDigest), valid: true}
 	wireChannel := &ownedWireChannel{id: corestate.ChannelID(c.ChannelID), generation: c.ChannelGeneration, profile: c.Profile, open: c.Open, refill: c.Refill}
-	limits := session.Limits{MaxReuseKeys: 1, MaxSessions: 2, MaxChannels: 2, MaxPendingSessions: 1, MaxPendingChannels: 1, MaxWaitersPerChannel: 1, MaxStreams: 64, MaxPendingAdmissions: 16, MaxReuseKeyBytes: 512, MaxServiceIdentityBytes: 256, MaxStateBytes: 64 * 1024, MaxRotationWaiters: 1, MaxRecoveryAttempts: 2, DrainTimeout: 30 * time.Second, RecoveryBackoff: 100 * time.Millisecond}
+	limits := session.Limits{MaxReuseKeys: 1, MaxSessions: 2, MaxChannels: 2, MaxPendingSessions: 1, MaxPendingChannels: 1, MaxWaitersPerChannel: 1, MaxStreams: maxStreams, MaxPendingAdmissions: maxPending, MaxReuseKeyBytes: 512, MaxServiceIdentityBytes: 256, MaxStateBytes: 64 * 1024, MaxRotationWaiters: 1, MaxRecoveryAttempts: 2, DrainTimeout: 30 * time.Second, RecoveryBackoff: 100 * time.Millisecond}
 	manager, err := session.NewManagerWithBarrier(limits, clock, gate, registry, ownedConnector{}, ownedOpener{wireChannel})
 	if err != nil {
 		return nil, err
@@ -225,6 +228,7 @@ type wireAdapter struct {
 func (wire *wireAdapter) Read(value []byte) (int, error)  { return wire.wire.Read(value) }
 func (wire *wireAdapter) Write(value []byte) (int, error) { return wire.wire.Write(value) }
 func (wire *wireAdapter) Close() error                    { return wire.wire.Close() }
+
 // QUIC Close sends FIN only. Interrupt any pending receive before releasing
 // its registration ownership. Full-close wires without deadlines use Close.
 func (wire *wireAdapter) InterruptRead() error {
@@ -234,4 +238,4 @@ func (wire *wireAdapter) InterruptRead() error {
 	return nil
 }
 
-func (wire *wireAdapter) StreamID() corestate.StreamID    { return wire.id }
+func (wire *wireAdapter) StreamID() corestate.StreamID { return wire.id }

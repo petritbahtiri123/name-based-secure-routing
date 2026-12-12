@@ -30,6 +30,14 @@ pub(crate) fn run_composed(p2d: bool) {
         std::env::var("NBSR_STAGE4_OUTPUT").as_deref(),
         Err(_) | Ok("text") | Ok("json")
     ));
+    let pair_bounds = matches!(
+        std::env::var("NBSR_PAIR_CASE").as_deref(),
+        Ok("saturation" | "outage")
+    );
+    if pair_bounds {
+        assert!(!p2d && std::env::var_os("NBSR_STAGE4_SPLIT").is_none());
+        assert!(std::env::var_os("NBSR_STAGE4_QUIC_WORK_TEST").is_some());
+    }
     let split = std::env::var_os("NBSR_STAGE4_SPLIT").is_some();
     let split_vm = std::env::var("NBSR_STAGE4_SPLIT").as_deref() == Ok("vm");
     assert!(
@@ -97,11 +105,20 @@ pub(crate) fn run_composed(p2d: bool) {
                 let mut line=String::new();output.read_line(&mut line).unwrap();
                 assert_eq!(line.trim(),format!("STAGE4_REGISTERED session={attempt}"));
                 phase(if attempt==1 {"REGISTERED"} else {"FRESH_REGISTRATION_VERIFIED"});
-                let application=if application_wire=="quic" {Some(crate::stage4_quic::Trial::start(&pki))}else{None};
+                let application=if application_wire=="quic" && !pair_bounds {Some(crate::stage4_quic::Trial::start(&pki))}else{None};
                 if let Some(work)=work.as_mut() {
                     let owned=gateway.owner.as_ref().unwrap();
                     let mut observation=serde_json::json!({"Now":current,"Mapping":{"Name":provider.verified_service_name().name(),"Service":provider.verified_service_name().service(),"Digest":provider.verified_service_name().digest()},"Registration":{"Session":owned.binding.session,"Generation":owned.generation,"Service":owned.binding.service,"Expires":owned.expires,"Eligible":owned.eligible}});
                     if let Some(application)=application.as_ref(){observation["Quic"]=application.input(&pki);}
+                    if pair_bounds {
+                        let mut handoff=String::new();
+                        std::io::stdin().read_line(&mut handoff).unwrap();
+                        let remote: serde_json::Value=serde_json::from_str(&handoff).expect("private peer handoff");
+                        let addr: std::net::SocketAddr=remote["Endpoint"].as_str().unwrap().parse().unwrap();
+                        assert_eq!(addr.ip().to_string(),crate::stage4_quic::pair_hosts().0);
+                        assert!(addr.port()>=1024);
+                        observation["Quic"]=remote;
+                    }
                     work.send(observation);
                     work.expect(&format!("STAGE4_WORK_REGISTERED session={attempt} streams=1"));
                 }
@@ -160,8 +177,20 @@ pub(crate) fn run_composed(p2d: bool) {
                 assert!(gateway.owner.is_none());
             }
             if let Some(mut work)=work {
+                for (flag, receipt) in [
+                    ("NBSR_STAGE4_SATURATION_FIXTURE", "STAGE4_BOUND_PASS pending=4 streams=8 credits=64"),
+                    ("NBSR_STAGE4_TEMPORARY_OUTAGE_FIXTURE", "STAGE4_OUTAGE_PASS fresh=1 stale_rejected=1 blocked_read_deadline=exact"),
+                ] {
+                    if std::env::var(flag).as_deref()==Ok("1") {
+                        work.expect(receipt);
+                        println!("{receipt}");
+                    }
+                }
                 work.expect(&format!("STAGE4_WORK_PASS sessions=2 application_wire={application_wire} authority_handoff=private_fixture_ipc owned=0"));
                 work.finish().await;
+                if pair_bounds {
+                    println!("PAIR_BOUND_OWNER sessions=2 owned=0 case={}", std::env::var("NBSR_PAIR_CASE").unwrap());
+                }
                 println!("STAGE4_NATIVE_WORK_PASS sessions=2 native_registration=true application_wire={application_wire} authority_handoff=private_fixture_ipc owned=0");
             }
             drop(input);

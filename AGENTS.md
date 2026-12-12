@@ -751,3 +751,10 @@ The credited application stream crosses the VM network. Keep the private
 handoff out of evidence. Check the two worker exits, both UDP ports and both
 staging roots. A peer-issued QUIC connection close with an application error
 tests remote disconnect; keep silent network loss and host failure separate.
+
+The Stage 4 saturation and outage pair profiles use the same runner. For a local
+two-process rehearsal use the loopback invocation in
+`interop/nbsr-go-peer/connector/README.md`. Keep the 4-pending/8-stream fixture
+limits separate from client defaults. Require all 64 peer credit slots, the
+exact active-work deadline, rejected stale outage and retained signed R2 effects
+in their respective cases. Retain the worker exit and UDP cleanup receipts.
