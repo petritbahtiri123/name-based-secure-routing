@@ -83,6 +83,15 @@ func (server *Server) accept(ctx context.Context, admit func(context.Context, re
 		release()
 		return adapter.CapturedFlow{}, err
 	}
+	// The legacy capture API acknowledges the local proxy handshake.
+	// Service admission must instead succeed before acknowledging CONNECT.
+	if admit == nil {
+		if _, err := connection.Write(success); err != nil {
+			_ = connection.Close()
+			release()
+			return adapter.CapturedFlow{}, err
+		}
+	}
 	flowContext, err := server.correlator.Bind(target)
 	if err != nil {
 		_ = connection.Close()
@@ -101,7 +110,7 @@ func (server *Server) accept(ctx context.Context, admit func(context.Context, re
 			err = handshake.Err()
 		}
 	}
-	if err == nil {
+	if err == nil && admit != nil {
 		_, err = connection.Write(success)
 	}
 	if err == nil {
