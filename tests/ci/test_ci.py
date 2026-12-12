@@ -265,6 +265,7 @@ def test_connector_offline_suites_are_selected():
     core = command_groups("python-core")[0].argv
     for name in ("control_model", "federation_model", "registration_authority_offline", "authority_timer_offline"):
         assert f"tests/test_connector_{name}.py" in core
+    assert "deploy/single-instance/test_package.py" in core
     assert "deploy/single-instance/test_validate_config.py" in core
     rust = next(c for c in command_groups("rust") if c.name == "rust-connector")
     for target in ("connector_control", "connector_registration", "connector_loopback"):

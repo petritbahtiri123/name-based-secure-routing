@@ -52,6 +52,7 @@ def command_groups(profile: str) -> list[Command]:
     if profile == "python-core":
         return [Command("python-core", (py, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/ci",
                                        *(f"tests/{name}.py" for name in CORE_TESTS),
+                                       "deploy/single-instance/test_package.py",
                                        "deploy/single-instance/test_validate_config.py",
                                        "tests/security/test_adversarial_campaign.py",
                                        "tests/test_wp6_continuity_snapshot.py::test_snapshot_encoding_is_canonical_stable_and_round_trips",

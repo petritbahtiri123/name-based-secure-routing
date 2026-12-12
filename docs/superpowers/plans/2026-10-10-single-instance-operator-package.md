@@ -900,7 +900,20 @@ and scoped persistent mounts. No build, pull or credential generation on startup
 
 ### 8. Accept and document the reproducible local package
 
-**Depends on:** 7; **status:** planned; **finish line A**. Deliver a single-host
+[Local two-cycle evidence](../../reviews/2026-12-12-stage8-cycles.json)
+covers fresh disposable starts, application network isolation and cleanup.
+[Local acceptance](../../reviews/2026-12-12-stage8-local.json) adds four
+interruptions, repeated teardown and independent cleanup checks. Go tests
+cover wrong name, expiration, saturation, on-disk identity and configuration
+rollback with a retained fixture floor. Hosted checks for the changed sources
+remain open. No persistent deployment or second image version was tested.
+
+[Follow-up acceptance](../../reviews/2026-12-12-stage8-kvm.json) records
+the corrected connector pin, Docker Desktop and isolated Ubuntu KVM trials,
+including the earlier intermittent failure. Use check8 for this revision.
+The VM ran all four roles on one host with a public fixture controller.
+
+**Depends on:** 7; **status:** in progress; **finish line A**. Deliver a single-host
 runbook and automated acceptance recipe alongside the package: prerequisites,
 check-config, supplied credentials/images, start, readiness, one request, stop,
 restart, compatible rollback and uninstall. Record ownership before execution;

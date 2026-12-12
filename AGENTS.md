@@ -833,3 +833,19 @@ For isolated guest checks retain both matrices, per-project postflight
 and a verified off-guest receipt before disposal. Compare grant hashes over
 decoded wire bytes on both sides. A hash of hex text is a different value.
 Readiness events and 5/15-second test limits apply only to this fixture.
+
+## Stage 8 two-cycle checks
+
+Run the offline package and config tests together with the original Git vectors.
+The python-core profile includes both suites. The opt-in cycles and accept commands in
+deploy/single-instance/README.md require an authorized local Docker trial.
+Keep owner records ahead of creation, preserve failed receipts, and require
+a live listener plus routed success when checking direct network isolation.
+Use the Go HTTP runtime fixture for configuration rollback and enrollment
+version checks. Keep the retained test floor separate from deployment state.
+The accept path also verifies repeated teardown and bounded fault handling.
+Disposable projects cannot prove a durable restart or image rollback.
+Use check8 with the separately pinned development connector for cycles and
+accept. Preserve the Stage 7 check/trial artifacts and the original receipts.
+A normal remote QUIC close can precede context cancellation. Always wait for
+connection termination before advancing registration or releasing ownership.

@@ -1,0 +1,161 @@
+{
+  "scope": "Stage 8 local development acceptance. The base SHA alone does not identify the pending changes.",
+  "base": "041370d7745459758bd42c78e11c73c38615fb5b",
+  "dirty": true,
+  "reproduction": "deploy/single-instance/README.md#stage-8-local-acceptance",
+  "inputs": {
+    "image": "nbsr-stage7-development@sha256:e4389520dce8fbce90b9e515ff1b2865b6bd2206c6571df6df4f7bfd6d64b194",
+    "compose_sha256": "7afb3946d4b9c9760ea27eb3cf99f4e8b274b5bdf306652c93b0954cc9c736dc",
+    "offline_config_sha256": "34731e8fbbe91dad683db995c8501c0c975766193e961540d1c74c25d2a7f2af",
+    "sources_sha256": {
+      "deploy/single-instance/package.py": "79deb2096e1e4c9cad7abaab224c5062f6c4f522dc04f1673fec816d728e74e4",
+      "deploy/single-instance/validate_config.py": "f528a5509c9976ebd9e7c745b8e3211f76d7c5efec72f0fcf9e169b3f4601e83",
+      "deploy/single-instance/supervisor.py": "9858498d8e84d8e50cb3c8f5c2d1610924fbf6121d08ae06fe5601d37df661b5",
+      "interop/nbsr-go-peer/connector/stage5_local.py": "0647a956a9228c19afdee6f51ce2bf0cc6d562ca2986e139b720865bf026a9ff",
+      "interop/nbsr-go-peer/connector/vm_pair.py": "69ae30ef99e88f37b3e30e2b4c59290081c8954add497782216041a20eed4f85",
+      "interop/nbsr-go-peer/connector/vm_pair_stage4.py": "96618b7fa50108d7a588bab13cfda09ae2d9bb0d425b2cd687fad91d4361f3e3",
+      "interop/nbsr-go-peer/connector/vm_pair_stage5.py": "8a196a4d4cfc5561cc17605080b04f97dbc8fda60c43a35795c96850b3f0c003",
+      "scripts/stage6_local_current.py": "b4cd403c4cb2332e6e7cd98bcea816f915d921802c13fd45aaea8697a4174e1f",
+      "docs/reviews/2026-12-12-stage6-live.json": "673d0814bbc194f3b5ccf019c1a68751385cbe248a2434ac918c2687db80d191",
+      "docs/reviews/2026-12-12-stage7-closure.json": "8c194b73c179bbd5fa22e4c4734cc39634b5d37730e266b341974efab06e0210",
+      "crates/nbsr-transport/tests/fixtures/connector_registered_r2_native.json": "54a5f7d9de850315a92bb5b14c933501e2078b2f7baf9fb6eabaec2fdc7b29e2"
+    }
+  },
+  "artifacts": "Same as 2026-12-12-stage8-cycles.json, verified against every owner and trial receipt.",
+  "changed_code_sha256": {
+    "client/nbsr-go-client/internal/authority/runtime_test.go": "7c1c15ffeccae364c23e04096a6a67ee8f6c5b37cdd894d766523028a449d482",
+    "deploy/single-instance/package.py": "79deb2096e1e4c9cad7abaab224c5062f6c4f522dc04f1673fec816d728e74e4",
+    "deploy/single-instance/test_package.py": "440fb4729a0949a7e21d657ab91e64920954ca16fed9aed06715640183594d87",
+    "scripts/ci/check.py": "bb9e802fd601c9425f4babd47671aab8ef8466494603a162664c48598e2a8f20",
+    "tests/ci/test_ci.py": "3842d4037b681ec2a55c10437380c3f55ef14833acdafc5361fc2da8e07ee78c"
+  },
+  "trials": [
+    {
+      "trial": "1",
+      "owner_sha256": "ff29a0cbf02a79605eccc58e34a70e185a83693c3d21d58f31b3d72cd1856602",
+      "receipt_sha256": "9718820fc551b6fab77d1e748a569a17a11809fe3e0cb0b94d7882578719576e",
+      "phase": "matrix_passed",
+      "seconds": 11.643,
+      "http": {
+        "allow": 200,
+        "controller": 403,
+        "normal": 403,
+        "emergency": 403
+      },
+      "direct_origin": "ENETUNREACH",
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      }
+    },
+    {
+      "trial": "startup",
+      "owner_sha256": "d239446cae1c4abd4df1ffa8b17699355f5d4220926bb3963850fa6af45e1843",
+      "receipt_sha256": "183755de149ed640e10d076e1eef2373ce1e0ec3f98701a0b14263a921ce3f3b",
+      "phase": "startup_interrupted",
+      "seconds": 4.902,
+      "started_roles": [
+        "origin"
+      ]
+    },
+    {
+      "trial": "silent",
+      "owner_sha256": "5b4c269cd409e6f06e3b1915c66cfe01bf70b03f182ca48bafa565a162bd2365",
+      "receipt_sha256": "9b7b77c0bb295fd05fca4c8632fa60b0a3e6279948d065e0f027d67f84ad43b2",
+      "phase": "interruption_verified",
+      "seconds": 11.827,
+      "direct_origin": "ENETUNREACH",
+      "failed_while_silent": [
+        "application"
+      ],
+      "final_origin_requests": 1,
+      "client_success": false,
+      "withdraw_seconds": 3.52648,
+      "producers_stopped_seconds": 3.99586,
+      "joined_seconds": 4.54237,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 1,
+        "application": 1
+      }
+    },
+    {
+      "trial": "tunnel",
+      "owner_sha256": "a5929ff5b658347ae7fea681c5d38059f507fa72e3d7d0deee2d4d20b97ad8ea",
+      "receipt_sha256": "e5376eb240b474d4afdddef9f62ff4477382406e600d39ecbd43133d1c507a20",
+      "phase": "interruption_verified",
+      "seconds": 9.741,
+      "direct_origin": "ENETUNREACH",
+      "connector_transport_detached": true,
+      "final_origin_requests": 1,
+      "client_success": false,
+      "withdraw_seconds": 0.19309,
+      "producers_stopped_seconds": 0.65774,
+      "joined_seconds": 1.2474,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      }
+    },
+    {
+      "trial": "gateway",
+      "owner_sha256": "d4ebf674df9e92d84069a164a42097705ebfb178d81a1abc307853d3e02e1dee",
+      "receipt_sha256": "443ccc758291c1671e90a80ea85f4eb10e65de4aa6ef8be0d40d5dada4f65e1f",
+      "phase": "interruption_verified",
+      "seconds": 9.988,
+      "direct_origin": "ENETUNREACH",
+      "final_origin_requests": 1,
+      "client_success": false,
+      "withdraw_seconds": 0.2677,
+      "producers_stopped_seconds": 0.75694,
+      "joined_seconds": 1.32252,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 137,
+        "application": 0
+      }
+    },
+    {
+      "trial": "2",
+      "owner_sha256": "13fff73b765546a86723f8bfdcb236a7cdc6668ba407eaf6b296b1c80aff931e",
+      "receipt_sha256": "15d2f66e477b7c161ab914193a33c013b6c84eea2544053803e649b12c51375c",
+      "phase": "matrix_passed",
+      "seconds": 12.154,
+      "http": {
+        "allow": 200,
+        "controller": 403,
+        "normal": 403,
+        "emergency": 403
+      },
+      "direct_origin": "ENETUNREACH",
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      }
+    }
+  ],
+  "distinct_grants": 11,
+  "cleanup": "Double Compose down on six projects. Independent label queries found no remaining containers, networks or volumes. A separate test file, internal network and volume survived teardown and were removed by their owner.",
+  "component_tests": [
+    "TestServiceProxyAdmission/wrong-name rejects before opening a stream.",
+    "TestStage6GatewayGrantBinding expires a signed route and rejects revival after clock rollback.",
+    "TestDevelopmentRegistrationConfiguredAdmissionBounds covers pending and active saturation with a test wire.",
+    "TestStage8ConfigRollback reopens file identity after an incompatible verifier fails. Restoring the prior config requires signed HTTP/2 ACP freshness and a higher fixture floor. A lower floor is rejected.",
+    "TestStage8IncompatibleEnrollmentVersion rejects an integrity-signed future state without rewriting it or contacting ACP."
+  ],
+  "verification": "258 Python tests passed in an isolated Git snapshot with the pending sources. Go authority, adapter/proxy and session packages passed, including focused race tests and go vet.",
+  "earlier_attempts": [
+    "Sparse worktree lacked original vectors. Partial snapshots also lacked workflow and fixture inputs. The final snapshot used Git originals.",
+    "A zero cursor did not advance the fixture floor. The rollback test now sends the retained generation and checkpoint.",
+    "Automatic Docker pool allocation failed before the canary trial. A non-overlapping explicit internal subnet was used for the canary."
+  ],
+  "limits": "The tunnel check observes Docker detach and explicitly drains. It does not measure silent packet loss. The direct TCP check runs inside the application namespace. Wrong name, expiry, saturation and config rollback are Go tests, not added Compose requests. The checkpoint verifier and independent retained floor store are fixtures. No power-loss durability, image downgrade, production installation or hosted result for this patch."
+}

@@ -46,10 +46,16 @@ def read_input(path, limit=64 << 20):
     return data
 
 
-def prepare(artifacts, root):
+def stage8_pins(previous):
+    # Preserve the Stage 6/7 inventories. Only the development connector changed.
+    require(previous["go-connector"] == "afafa25c7ec4c1da372ffd7af49f8839162dc189e0c725420dbfcebecc11897c")
+    return {**previous, "go-connector": "2c1a022ce4e1b1e246fff25a589fd8a17faa7582ad34c12e0f318e628b2fe866"}
+
+
+def prepare(artifacts, root, stage8=False):
     # Only the reviewed executable/public input inventory crosses into the sandbox.
     record = json.loads(read_input(ROOT / "docs/reviews/2026-12-12-stage6-live.json"))
-    pins = record["artifacts"]
+    pins = stage8_pins(record["artifacts"]) if stage8 else record["artifacts"]
     require(record["profile"] == pair.LIVE and set(pins) == {f for _, names in ROLES.values() for f in names})
     hashes = {}
     for role, (_, files) in ROLES.items():
@@ -120,6 +126,16 @@ if not select.select([fd], [], [], 2)[0]:
     raise SystemExit(2)
 print('child-exited')
 """
+
+
+class StartupInterrupted(Exception):
+    """The isolated origin started, but no producer was launched."""
+
+
+def verify_client_failure(queue):
+    # Require EOF and complete capture. A timed-out reader is not proof of denial.
+    for line in pair.vm.each(queue, 2):
+        require(not line.startswith((b"S7_CLIENT status=200", b"S6_CLIENT_PASS")))
 
 
 class InterruptionVerified(Exception):
@@ -193,6 +209,22 @@ class Lifecycle:
             result = self.docker("exec", self.ids[role], "python3", "-I", "-c", INTERRUPT_CHILD, target)
             require(result == "child-exited")
             self.withdraw("child_exit")
+        elif target == "silent":
+            # Do not answer or inject a process fault. Wait for the peer deadline.
+            require(self.stop.wait(DRAIN_SECONDS))
+            require(self.origin.poll() is None)
+            require(self.report["readiness"][-1]["reason"] == "role_exit")
+            failed = [k for k, (p, _) in self.workers.items() if p.poll() not in (None, 0)]
+            require(failed)
+            self.report["failed_while_silent"] = failed
+        elif target == "tunnel":
+            network = self.report["project"] + "_transport"
+            self.docker("network", "disconnect", network, self.ids["connector"])
+            attached = self.docker("inspect", "--format", "{{json .NetworkSettings.Networks}}",
+                                   self.ids["connector"])
+            require(set(json.loads(attached)) == {self.report["project"] + "_origin"})
+            self.report["connector_transport_detached"] = True
+            self.withdraw("transport_detached")
         elif target == "stop":
             self.withdraw("stop_requested")
         else:
@@ -200,7 +232,7 @@ class Lifecycle:
             require(self.workers[target][0].wait(timeout=2) != 0)
             require(self.stop.wait(1))
         require(not self.report["ready"] and self.report["readiness"][-1]["reason"] in
-                ("role_exit", "child_exit", "stop_requested"))
+                ("role_exit", "child_exit", "stop_requested", "transport_detached"))
         self.report["withdraw_seconds"] = time.monotonic() - self.started
         require(self.report["withdraw_seconds"] <= DRAIN_SECONDS)
         # Stop producers before reading final sink counters. Never replay.
@@ -209,6 +241,9 @@ class Lifecycle:
         for name in roles:
             self.workers[name][0].wait(timeout=2)
         self.report["producers_stopped_seconds"] = time.monotonic() - self.started
+        if target in ("silent", "tunnel", "gateway"):
+            verify_client_failure(self.workers["application"][1])
+            self.report["client_success"] = False
         if target != "origin":
             pair.vm.write(self.origin, b"cancel\n")
             require(self.sink() == f"S5_SINK allow 1 1 {pair.fixture.PORT}".encode())
@@ -224,7 +259,7 @@ class Lifecycle:
         require(self.report["producers_stopped_seconds"] <= DRAIN_SECONDS)
 
 
-def execute(artifacts, trial, report, fault=None):
+def execute(artifacts, trial, report, fault=None, *, before_create=None, check8=False):
     from scripts.stage6_local_current import render
 
     vm = pair.vm
@@ -247,11 +282,13 @@ def execute(artifacts, trial, report, fault=None):
 
         def inventory():
             label = "label=com.docker.compose.project=" + project
+            if before_create:
+                require(not docker("volume", "ls", "-q", "--filter", label))
             return dict(containers=len(docker("ps", "-aq", "--filter", label).splitlines()),
                         networks=len(docker("network", "ls", "-q", "--filter", label).splitlines()))
 
         report["phase"] = "inputs"
-        pins = prepare(artifacts, root)
+        pins = prepare(artifacts, root, check8 or before_create is not None)
         supervisor = sha256(read_input(HERE / "supervisor.py").replace(b"\r\n", b"\n")).hexdigest()
         report.update(sha256=pins, compose_sha256=COMPOSE_SHA, supervisor_sha256=supervisor)
         report["phase"] = "preflight"
@@ -275,6 +312,8 @@ def execute(artifacts, trial, report, fault=None):
         report["phase"] = "preflight_passed"
         if not trial:
             return
+        if before_create:
+            before_create(report)
         try:
             report["phase"] = "startup"
             docker(*compose, "create", "--no-build", "--pull", "never")
@@ -315,8 +354,20 @@ def execute(artifacts, trial, report, fault=None):
                         expected = [supervisor + "  /opt/supervisor.py", *(pins[f] + "  " + f for f in files)]
                         require(observed.splitlines() == expected)
                     report["mounted_inputs_verified"] = True
+                    if before_create:
+                        # Lifecycle.begin has already consumed S7_LISTEN. The following
+                        # allowed request must reach this same listener via the Connector.
+                        report["direct_origin"] = check_origin_isolation(docker, ids["application"])
                 return render(int(time.time()))
 
+            if fault == "startup":
+                origin, queue = launch("origin")
+                require(pair.s4.next_receipt(queue) == b"S7_LISTEN allow")
+                require(origin.poll() is None and not report["ready"])
+                for role in ("application", "gateway", "connector"):
+                    require(docker("inspect", "--format", "{{.State.Status}}", ids[role]) == "created")
+                report.update(interruption=fault, started_roles=["origin"], phase="startup_interrupted")
+                raise StartupInterrupted
             workers = {role: launch(role) for role in ROLES}
             lifecycle = Lifecycle(report, workers, ids, docker, fault)
             try:
@@ -348,11 +399,17 @@ def execute(artifacts, trial, report, fault=None):
                           phase="interruption_verified" if fault else "matrix_passed")
             if fault:
                 lifecycle.check_deadline()
+        except StartupInterrupted:
+            require(fault == "startup")
         finally:
             vm.CLEANING = True
             # Even a failed attach must not prevent teardown of the owned project.
             try:
                 docker(*compose, "down", "--timeout", "3")
+                if before_create:
+                    require(not any(inventory().values()))
+                    docker(*compose, "down", "--timeout", "3")
+                    report["repeat_down"] = True
             finally:
                 for child in vm.processes:
                     if child.poll() is None:
@@ -365,19 +422,145 @@ def execute(artifacts, trial, report, fault=None):
     report.update(cleanup_confirmed=True, seconds=round(time.monotonic() - start, 3))
 
 
+def check_origin_isolation(docker, application):
+    # Only the pinned development endpoint, from the verified application namespace.
+    code = """
+import errno, socket, sys
+with socket.socket() as sock:
+    sock.settimeout(2)
+    result = sock.connect_ex((sys.argv[1], int(sys.argv[2])))
+    print(errno.errorcode.get(result, "unexpected"))
+"""
+    outcome = docker("exec", application, "python3", "-I", "-c", code,
+                     pair.fixture.ORIGIN, str(pair.fixture.PORT))
+    require(outcome == "ENETUNREACH")
+    return outcome
+
+
+def cycle_inputs(config):
+    raw = read_input(config, offline.MAX_CONFIG_BYTES)
+    offline.validate_bytes(raw)
+    sources = [
+        Path(__file__), HERE / "validate_config.py", HERE / "supervisor.py",
+        CONNECTOR / WORKER, CONNECTOR / "vm_pair.py", CONNECTOR / "vm_pair_stage4.py",
+        CONNECTOR / "vm_pair_stage5.py", ROOT / "scripts/stage6_local_current.py",
+        ROOT / "docs/reviews/2026-12-12-stage6-live.json",
+        ROOT / "docs/reviews/2026-12-12-stage7-closure.json",
+        ROOT / "crates/nbsr-transport/tests/fixtures/connector_registered_r2_native.json",
+    ]
+    return dict(offline_config_sha256=sha256(raw).hexdigest(),
+                sources_sha256={p.relative_to(ROOT).as_posix(): sha256(read_input(p)).hexdigest()
+                                for p in sources})
+
+
+FAULTS = ("startup", "silent", "tunnel", "gateway")
+
+
+def verify_interruption(report, fault):
+    require(report["interruption"] == fault and not report["ready"])
+    if fault == "startup":
+        require(report["phase"] == "startup_interrupted" and report["started_roles"] == ["origin"])
+        require(not report["cases"] and not report.get("readiness") and not report.get("epochs"))
+        return
+    require(report["phase"] == "interruption_verified" and report["pending_request"] is True)
+    require(report["final_origin_requests"] == 1 and report["client_success"] is False)
+    require(0 <= report["withdraw_seconds"] <= report["producers_stopped_seconds"] <= DRAIN_SECONDS)
+    require(report["producers_stopped_seconds"] <= report["joined_seconds"] <= STOP_SECONDS)
+    require(len(report["epochs"]) == 1 and report["epochs"][0]["case"] == "allow")
+    reason = "transport_detached" if fault == "tunnel" else "role_exit"
+    require(report["readiness"] == [dict(ready=False, reason="startup"),
+                                    dict(ready=True, reason="authenticated_stream"),
+                                    dict(ready=False, reason=reason)])
+    if fault == "tunnel":
+        require(report["connector_transport_detached"] is True)
+    if fault == "gateway":
+        require(report["exit_codes"]["gateway"] == 137)
+    if fault == "silent":
+        require(any(report["exit_codes"][name] != 0 for name in report["failed_while_silent"]))
+
+
+def cycles(artifacts, config, output, *, faults=False):
+    """Run two disposable matrices, optionally with interruption trials between them."""
+    output.mkdir(mode=0o700)
+    inputs = cycle_inputs(config)
+    record = json.loads(read_input(ROOT / "docs/reviews/2026-12-12-stage7-closure.json"))
+    require(record["image"] == IMAGE and record["profile"] == pair.LIVE)
+    projects, grants = set(), set()
+
+    def before_create(report):
+        require(cycle_inputs(config) == inputs)
+        require(report["sha256"] == stage8_pins(record["artifacts_sha256"]))
+        require(report["compose_sha256"] == record["sources_sha256"]["deploy/single-instance/compose.yaml"])
+        require(report["supervisor_sha256"] == record["sources_sha256"]["deploy/single-instance/supervisor.py"])
+        require(report["project"] not in projects)
+        projects.add(report["project"])
+        with (output / f"owner-{index}.json").open("x", encoding="utf-8") as owner:
+            json.dump(dict(project=report["project"], roles=sorted(ROLES), networks=["transport", "origin"],
+                           image=IMAGE, compose_sha256=COMPOSE_SHA, artifacts=report["sha256"], **inputs), owner,
+                      indent=2)
+            owner.flush()
+            os.fsync(owner.fileno())
+
+    plan = (1, *FAULTS, 2) if faults else (1, 2)
+    for number, index in enumerate(plan, 1):
+        fault = index if index in FAULTS else None
+        report = dict(phase="inputs", passed=False, ready=False)
+        with (output / f"cycle-{index}.json").open("x", encoding="utf-8") as receipt:
+            try:
+                execute(artifacts, True, report, fault=fault, before_create=before_create)
+                require(len(projects) == number and report["project"] in projects)
+                require(not report["ready"] and report["cleanup_confirmed"] and report["repeat_down"])
+                require(report["remaining"] == dict(containers=0, networks=0, attach_clients=0))
+                if fault != "startup":
+                    require(report["mounted_inputs_verified"] and report["direct_origin"] == "ENETUNREACH")
+                if fault:
+                    verify_interruption(report, fault)
+                else:
+                    require(report["phase"] == "matrix_passed" and report["workers_exit_zero"])
+                    pair.check_matrix(report)
+                    reasons = ["startup", "authenticated_stream", "released"] + ["authenticated_stream", "revoked"] * 3
+                    require(report["readiness"] == [dict(reason=k, ready=k == "authenticated_stream") for k in reasons])
+                for entry in report.get("epochs", []):
+                    require(entry["grant_sha256"] not in grants)
+                    grants.add(entry["grant_sha256"])
+                require(cycle_inputs(config) == inputs)
+                require(all(p.poll() is not None for p in pair.vm.processes))
+                pair.vm.processes.clear()
+                report["passed"] = True
+            except Exception as exc:
+                report["error"] = type(exc).__name__
+                raise
+            finally:
+                json.dump(report, receipt, indent=2)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("action", choices=("check", "trial"))
+    parser.add_argument("action", choices=("check", "check8", "trial", "cycles", "accept"))
+    parser.add_argument("--config", type=Path)
     parser.add_argument("--interrupt", choices=(*ROLES, *CHILDREN, "stop"))
     parser.add_argument("--artifacts", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
     args = parser.parse_args()
     if args.interrupt and args.action != "trial":
         parser.error("interrupt requires a disposable trial")
+    if (args.action in ("cycles", "accept")) != (args.config is not None):
+        parser.error("--config is required only for cycles and accept")
+    if args.action in ("cycles", "accept"):
+        try:
+            cycles(args.artifacts.absolute(), args.config.absolute(), args.evidence.absolute(),
+                   faults=args.action == "accept")
+        except Exception as exc:
+            print(json.dumps(dict(passed=False, ready=False, error=type(exc).__name__)))
+            return 2
+        print(json.dumps(dict(passed=True, ready=False, completed_cycles=2,
+                              interruptions=list(FAULTS) if args.action == "accept" else [])))
+        return 0
     report = dict(phase="input", passed=False, ready=False)
     with args.evidence.open("x", encoding="utf-8") as output:
         try:
-            execute(args.artifacts.absolute(), args.action == "trial", report, args.interrupt)
+            execute(args.artifacts.absolute(), args.action == "trial", report, args.interrupt,
+                    check8=args.action == "check8")
             report["passed"] = True
         except Exception as exc:
             report["error"] = type(exc).__name__

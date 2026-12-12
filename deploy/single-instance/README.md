@@ -147,3 +147,121 @@ Require passed, cleanup_confirmed, four zero exit PIDs and zero remaining
 containers, networks and attach clients for every trial. Check docker ps -a
 and docker network ls with --filter label=com.docker.compose.project=<project>
 from the receipt. Preserve failed receipts and never clean unrelated projects.
+
+## Stage 8 two-cycle development check
+
+Reuse the Stage 7 prerequisites and run the offline validator first. Keep
+the original artifacts intact for `check` and `trial`. For `check8`, `cycles`
+and `accept`, set $ARTIFACTS to a separate copy with only go-connector replaced.
+The Stage 8 pin covers the development worker that handles a normal peer close
+before QUIC publishes connection cancellation. The caller still requires
+confirmed shutdown. See [VM evidence](../../docs/reviews/2026-12-12-stage8-kvm.json).
+
+Reproduce the Linux worker with Go 1.26.5 and cached dependencies in a clean
+LF checkout. Run in a disposable shell from interop/nbsr-go-peer with an
+absolute path to the separate copy. Return to the repository root for preflight.
+
+```sh
+GOPROXY=off GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go test -c -mod=readonly -p 2 -tags connector_development -trimpath -buildvcs=false -ldflags "-s -w" -o "$ARTIFACTS/go-connector" ./connector
+```
+
+Choose a new directory under an existing local evidence parent. The runner
+refuses to overwrite a previous run.
+
+```powershell
+python -B deploy/single-instance/package.py check8 --artifacts "$ARTIFACTS" --evidence "$OUT/check8.json"
+if ($LASTEXITCODE) { throw "Stage 8 preflight failed" }
+$RUN = Join-Path $OUT "cycles"
+python -B deploy/single-instance/package.py cycles --artifacts "$ARTIFACTS" --config deploy/single-instance/config.example.json --evidence "$RUN"
+if ($LASTEXITCODE) { throw "two-cycle check failed" }
+```
+
+The config is an offline validation input. Its references are never resolved.
+The pinned Compose file and public fixtures supply the actual runtime settings.
+Once the origin listens, a Python TCP check in the application container must
+return `ENETUNREACH` before the Connector reaches that listener. A refusal,
+timeout or missing receipt fails the trial. This checks network isolation in
+the application namespace. The client binary itself uses the routed path.
+Each cycle records the project and input hashes in `owner-N.json` before
+container creation. Keep both owner records and both `cycle-N.json` receipts.
+A failure can leave a partial set. Check the label from each owner record
+using the Stage 7 postflight commands before considering any cleanup.
+
+Require two distinct projects, the same source and configuration hashes,
+eight distinct freshly issued grants, both complete matrices, and confirmed
+teardown before the next start. Each cycle has the Stage 7 limits. These
+disposable cycles do not exercise persistent identity, rollback or uninstall.
+
+See the [two-cycle evidence](../../docs/reviews/2026-12-12-stage8-cycles.json).
+
+## Stage 8 local acceptance
+
+Run in a clean local checkout with the Stage 7 prerequisites above. Use the
+repository Python environment, the Go version in the client module and cached
+dependencies. Keep the original Git vectors and test fixtures materialized.
+Use an existing local evidence parent and a **new** child directory per run.
+No production identity, pilot credentials or externally reachable service is
+needed. Do not build, pull or change network settings to bypass a failed check.
+
+Use the Stage 8 artifact copy above and set $OUT from the repository root. Run the component
+checks first. They cover proxy wrong-name rejection, signed grant expiry,
+pending and active saturation, persisted restart and configuration rollback.
+
+```powershell
+python -B -m pytest -q -p no:cacheprovider deploy/single-instance/test_package.py deploy/single-instance/test_validate_config.py tests/ci/test_ci.py
+if ($LASTEXITCODE) { throw "package checks failed" }
+Push-Location client/nbsr-go-client
+try {
+    go test -mod=readonly -p 2 -tags connector_development -count=1 -parallel=2 -timeout=75s ./internal/authority ./internal/adapter/proxy ./internal/session
+    if ($LASTEXITCODE) { throw "client checks failed" }
+} finally { Pop-Location }
+```
+
+For an authorized local Docker run, use the following instead of running
+cycles separately. Budget each project independently under the Stage 7 limits.
+
+```powershell
+$cfg = "deploy/single-instance/config.example.json"
+$run = Join-Path $OUT "accept"
+python -B deploy/single-instance/validate_config.py $cfg
+if ($LASTEXITCODE) { throw "invalid offline config" }
+python -B deploy/single-instance/package.py check8 --artifacts "$ARTIFACTS" --evidence "$OUT/preflight.json"
+if ($LASTEXITCODE) { throw "preflight failed" }
+python -B deploy/single-instance/package.py accept --artifacts "$ARTIFACTS" --config $cfg --evidence "$run"
+if ($LASTEXITCODE) { throw "inspect partial receipts before retry" }
+```
+
+The runner starts and tears down a separate project for each row. Inspect
+`owner-<row>.json` and `cycle-<row>.json` together. Keep negative receipts.
+
+| Row | Required observation |
+| --- | --- |
+| 1 | One HTTP 200, three verified R2 denials, no direct route to the listening origin |
+| startup | Only the origin starts. All three producers remain in created state and readiness stays false |
+| silent | Withhold the response. A peer fails while the origin remains alive |
+| tunnel | Detach the Connector transport network. Confirm its origin network remains, then drain explicitly |
+| gateway | Kill the verified gateway container and require exit 137 without OOM |
+| 2 | Repeat row 1 with fresh authority after cleanup |
+
+For each pending-request interruption require one origin request, no client
+success receipt and bounded withdrawal, producer stop and join. The tunnel
+check covers an observed detach. It does not bound undetected packet loss.
+
+Stop and uninstall here mean removing the disposable Compose resources.
+Each project runs down twice with no volume purge. Check the project label
+from the owner record against containers, networks and volumes after exit.
+Never remove a resource on a name match alone. Preserve evidence and any
+external identity or floor store. If cleanup is uncertain, stop and reconcile
+ownership before retrying in a fresh directory.
+
+The Go rollback test deliberately rejects a candidate checkpoint verifier,
+reopens the same on-disk enrollment and restores the previous HTTP runtime
+configuration. It requires new signed ACP freshness before acquiring authority.
+An independently retained in-memory floor rejects regression. A separate
+test rejects an integrity-signed future enrollment version before ACP.
+This proves configuration rollback in the fixture. The Compose projects
+do not share a persistent installation or test a second image version.
+
+See the [local results](../../docs/reviews/2026-12-12-stage8-local.json).
+The extra cleanup check used separately owned disposable resources and
+verified their survival before their owner removed them.

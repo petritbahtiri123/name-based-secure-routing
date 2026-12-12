@@ -1,8 +1,10 @@
 package authority
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync"
@@ -71,7 +73,8 @@ func TestClientRuntimeRequiresFreshnessBeforeReadyAndAfterRestart(t *testing.T) 
 	}
 }
 
-func TestClientRuntimeRealHTTP2EnrollmentFreshnessAcquireRenewAndRestart(t *testing.T) {
+func httpRestartFixture(t *testing.T) (*sourceOperatorRuntimeFixture, *httptest.Server, HTTPRuntimeConfig, FreshnessRequest) {
+	t.Helper()
 	fixture := newSourceOperatorRuntimeFixture(t, filepath.Join(idempotencyTestRoot(t), "idempotency.cbor"), nil)
 	device := copyDeviceIdentity(fixture.request.Device)
 	device.CredentialGeneration = fixture.requestSigner.KeyRef().Generation
@@ -82,7 +85,7 @@ func TestClientRuntimeRealHTTP2EnrollmentFreshnessAcquireRenewAndRestart(t *test
 	fixture.enrollment.decision = EnrollmentDecision{Status: EnrollmentStatusAccepted, DeviceIdentity: &device}
 	server := newHTTP2TLSServer(t, fixture.runtime.ServeHTTP)
 	server.StartTLS()
-	defer server.Close()
+	t.Cleanup(server.Close)
 	enrollmentRequest := fixture.enrollmentRequest()
 	enrollmentPurpose, _ := EnrollmentResultSigningPurpose()
 	enrollmentIssuers, err := NewStaticIssuerResolver([]IssuerRecord{{
@@ -108,6 +111,15 @@ func TestClientRuntimeRealHTTP2EnrollmentFreshnessAcquireRenewAndRestart(t *test
 		EnrollmentIssuers: enrollmentIssuers, EnrollmentStore: store,
 		Floors: NewMemoryGenerationFloorStore(1024), Checkpoints: runtimeCheckpointVerifier{}, Observer: noopObserver{},
 	}
+	freshness := FreshnessRequest{SourceOperator: fixture.request.Key.SourceOperator, Profile: fixture.request.Key.Profile,
+		DeviceID: device.ID, DeviceGeneration: device.CredentialGeneration, DeadlineUnix: fixture.now.Load() + 30}
+	return fixture, server, config, freshness
+}
+
+func TestClientRuntimeRealHTTP2EnrollmentFreshnessAcquireRenewAndRestart(t *testing.T) {
+	fixture, server, config, freshness := httpRestartFixture(t)
+	store := config.EnrollmentStore.(*FileEnrollmentStateStore)
+	enrollmentRequest := fixture.enrollmentRequest()
 	untrusted := config
 	untrusted.Provider.TLSConfig = config.Provider.TLSConfig.Clone()
 	untrusted.Provider.TLSConfig.RootCAs = nil
@@ -118,8 +130,6 @@ func TestClientRuntimeRealHTTP2EnrollmentFreshnessAcquireRenewAndRestart(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	freshness := FreshnessRequest{SourceOperator: fixture.request.Key.SourceOperator, Profile: fixture.request.Key.Profile,
-		DeviceID: device.ID, DeviceGeneration: device.CredentialGeneration, DeadlineUnix: fixture.now.Load() + 30}
 	if err := client.StartInitial(context.Background(), enrollmentRequest, freshness); err != nil {
 		t.Fatalf("start initial: %#v", err)
 	}
@@ -441,4 +451,162 @@ func runtimeTestIdentity() identity.DeviceIdentity {
 func runtimeFreshnessRequest(device identity.DeviceIdentity, now uint64) FreshnessRequest {
 	return FreshnessRequest{SourceOperator: device.SourceOperatorID, Profile: "profile", DeviceID: device.ID,
 		DeviceGeneration: device.CredentialGeneration, AfterGeneration: 0, DeadlineUnix: now + 30}
+}
+
+// Stage 8 exercises a development configuration rollback using the existing
+// signed HTTP/2 fixture. The independent floor store outlives each runtime.
+// The checkpoint verifier and retained floor store are test doubles.
+func TestStage8ConfigRollback(t *testing.T) {
+	fixture, _, config, fresh := httpRestartFixture(t)
+	ctx := context.Background()
+	initial, err := NewHTTPClientRuntime(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer initial.Close()
+	if err := initial.StartInitial(ctx, fixture.enrollmentRequest(), fresh); err != nil {
+		t.Fatal(err)
+	}
+	if !initial.Ready() {
+		t.Fatal("initial runtime not ready")
+	}
+	if err := initial.Close(); err != nil {
+		t.Fatal(err)
+	}
+	root := config.EnrollmentStore.(*FileEnrollmentStateStore).paths.Root
+	readIdentity := func() []byte {
+		b, err := os.ReadFile(filepath.Join(root, enrollmentStateFileName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	enrolled := readIdentity()
+	floor := func() SignedGenerationFloor {
+		f, err := config.Floors.Load(ctx, fresh.SourceOperator, fresh.Profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	first := floor()
+	fresh.AfterGeneration, fresh.AfterCheckpoint = first.Generation, first.Checkpoint
+	reopen := func(c HTTPRuntimeConfig) *ClientRuntime {
+		store, err := newFileEnrollmentStateStoreForTest(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		device, found, err := store.Load(ctx)
+		if err != nil || !found || device != fixture.request.Device {
+			t.Fatal("identity changed")
+		}
+		c.EnrollmentStore = store
+		client, err := NewHTTPClientRuntime(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { client.Close() })
+		if client.Ready() {
+			t.Fatal("stored identity restored live authority")
+		}
+		return client
+	}
+
+	// Simulate an incompatible verifier in the upgrade. A genuine signed
+	// freshness response still cannot pass a failing checkpoint verifier.
+	upgrade := config
+	rejected := false
+	upgrade.Checkpoints = runtimeTestFreshnessVerifierFunc(func(context.Context, ProviderFreshness, FreshnessRequest, uint64) (CheckpointClaims, error) {
+		rejected = true
+		return CheckpointClaims{}, ErrInvalidAuthority
+	})
+	candidate := reopen(upgrade)
+	if err := candidate.StartPersisted(ctx, fresh); err == nil || !rejected || candidate.Ready() {
+		t.Fatal("upgrade did not fail closed")
+	}
+	if _, err := candidate.Acquire(ctx, fixture.request); !errors.Is(err, ErrNotReady) {
+		t.Fatal("attempted use after failed upgrade", err)
+	}
+	if err := candidate.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !sameSignedGenerationFloor(first, floor()) || !bytes.Equal(enrolled, readIdentity()) {
+		t.Fatal("upgrade changed protected state")
+	}
+
+	// Returning to the compatible configuration must require another ACP exchange.
+	previous := reopen(config)
+	before := len(fixture.authority.operations())
+	if err := previous.StartPersisted(ctx, fresh); err != nil || !previous.Ready() {
+		t.Fatal("compatible restart", err)
+	}
+	ops := fixture.authority.operations()
+	if len(ops) != before+1 || ops[before] != ACPOperationFreshness {
+		t.Fatal("missing fresh ACP")
+	}
+	higher := floor()
+	if higher.Generation <= first.Generation {
+		t.Fatal("no floor advance")
+	}
+	if err := config.Floors.StoreHigher(ctx, first); !errors.Is(err, ErrFloorInvalid) {
+		t.Fatal("old floor accepted", err)
+	}
+	if _, err := previous.Acquire(ctx, fixture.request); err != nil {
+		t.Fatal("acquire after rollback", err)
+	}
+	if err := previous.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !sameSignedGenerationFloor(higher, floor()) || !bytes.Equal(enrolled, readIdentity()) {
+		t.Fatal("rollback changed floor or identity")
+	}
+}
+
+func TestStage8IncompatibleEnrollmentVersion(t *testing.T) {
+	fixture, _, config, fresh := httpRestartFixture(t)
+	ctx := context.Background()
+	store := config.EnrollmentStore.(*FileEnrollmentStateStore)
+	if err := store.Store(ctx, fixture.request.Device); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(store.paths.Root, enrollmentStateFileName)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := decodeCBORExact(raw, defaultCBORLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := decoded.(map[uint64]any)
+	delete(fields, enrollmentStateEnvelopeFieldSignature)
+	fields[enrollmentStateEnvelopeFieldVersion] = uint64(enrollmentStateEnvelopeVersion) + 1
+	unsigned, err := encodeCBOR(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	material, err := loadEnrollmentStateIntegrityMaterial(store.integrityKeyPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields[enrollmentStateEnvelopeFieldSignature] = material.signEnrollmentStateIntegrity(unsigned)
+	future, err := encodeCBOR(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, future, 0600); err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewHTTPClientRuntime(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if err = client.StartPersisted(ctx, fresh); err == nil || client.Ready() || len(fixture.authority.operations()) != 0 {
+		t.Fatal("incompatible version did not block startup")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(after, future) {
+		t.Fatal("incompatible state changed")
+	}
 }

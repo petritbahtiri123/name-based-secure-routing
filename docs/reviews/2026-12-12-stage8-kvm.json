@@ -1,0 +1,179 @@
+{
+  "scope": "Stage 8 development only. Disposable single-host projects with fixture authority. No pilot, production, durable upgrade or second-image claim.",
+  "base": "041370d7745459758bd42c78e11c73c38615fb5b",
+  "run": "s8-1797111347486",
+  "revision": "Pending sources over base. Build the replacement worker per deploy/single-instance/README.md using Go 1.26.5. Two builds matched.",
+  "previous": "2026-12-12-stage8-local.json",
+  "stage7_inventory": "2026-12-12-stage7-closure.json",
+  "go_connector_sha256": "2c1a022ce4e1b1e246fff25a589fd8a17faa7582ad34c12e0f318e628b2fe866",
+  "go_test_source_lf_sha256": "f6b36e8b3c21576e71e6127effe6d4ced2616aa13df78c5b8c18f1b6cbff4456",
+  "package_sha256": "263ad933b89b40e20eed739e780924257d1e6dc382f7b62887f84d3bb6f7646c",
+  "config_sha256": "34731e8fbbe91dad683db995c8501c0c975766193e961540d1c74c25d2a7f2af",
+  "image": "nbsr-stage7-development@sha256:e4389520dce8fbce90b9e515ff1b2865b6bd2206c6571df6df4f7bfd6d64b194",
+  "compose_sha256": "7afb3946d4b9c9760ea27eb3cf99f4e8b274b5bdf306652c93b0954cc9c736dc",
+  "attempts": [
+    "1 inventory command failed before package tests. Corrected Docker network listing.",
+    "2 and 3 failed during the second matrix and before gateway interruption respectively. 4 failed during the first session under tracing. No unique root cause proved for each.",
+    "5 through 9 diagnostic only. 6 failed at the Go receipt. 9 completed accept but failed during an additional matrix with origin dispatch timeout at session 2. Earlier successes did not erase these failures.",
+    "10 removed diagnostic wrappers and ran check8, accept and cycles with the replacement worker. The VM inventory included previous test source files as inert inputs. Python tests ran separately on Windows."
+  ],
+  "regression": "TestOriginPeerClosedBeforeContextCancellation failed on the old context-only decision and passed after recognizing remote application close code zero. The existing connection Done deadline remains mandatory.",
+  "environment": {
+    "kernel": "6.8.0-147-generic",
+    "engine": "Docker version 29.9.3, build 5457199",
+    "compose": "Docker Compose version v2.40.3"
+  },
+  "vm": "Ubuntu 24.04 KVM, 2 vCPUs, 4096 MiB, no external NIC. The Windows controller supplied public development fixtures over virtio serial via a guest bridge. Matched 19 epoch/grant digests to receipts.",
+  "guest_input_manifest_sha256": "fe264b7cb66e6080ed632ad42f17cf9c22d8dc65a8e0caba6b80300025872c77",
+  "guest_inputs": {
+    "./authority.test": "456d12563a318f279ee4d84fe78496a133a2f594e50bec1793f4ed7b135ad84d",
+    "./bridge/scripts/stage6_local_current.py": "9b1163e198f6b241e0fbf54cca1cec39618579cbe08c7030269769f39b678b53",
+    "./guest.py": "4ab9f6ecbdc36e3c16d4bf30cc940c2233aad2260cee4488681d4c5ba66e5f3c",
+    "./proxy.test": "7ad3e0877f64452f623ec0bd521e266c7aaa08b14cfa4a3bca6dcf64f966e618",
+    "./session.test": "ecfef97f7fa5ba3bfe3592270b6831423d785b851ee3d6155db992d73e553c15"
+  },
+  "components": {
+    "authority": {
+      "exit": 0,
+      "passed": [
+        "TestRestartRejectsFloorRollbackAndRequiresFreshnessAfterEachLoad",
+        "TestStage6LiveInputs",
+        "TestStage6GatewayGrantBinding"
+      ],
+      "skipped": 0
+    },
+    "proxy": {
+      "exit": 0,
+      "passed": [
+        "TestServiceProxyAdmission",
+        "TestServiceProxyAdmission/allow",
+        "TestServiceProxyAdmission/wrong-name",
+        "TestServiceProxyAdmission/wrong-port",
+        "TestServiceProxyAdmission/revoked",
+        "TestServiceProxyAdmission/stale",
+        "TestServiceProxyAdmission/lost-readiness",
+        "TestServiceProxyAdmission/mapping-expired"
+      ],
+      "skipped": 0
+    },
+    "session": {
+      "exit": 0,
+      "passed": [
+        "TestDevelopmentRegistrationConfiguredAdmissionBounds",
+        "TestDevelopmentRegistrationConfiguredAdmissionBounds/pending",
+        "TestDevelopmentRegistrationConfiguredAdmissionBounds/active"
+      ],
+      "skipped": 0
+    }
+  },
+  "windows": "File-backed configuration rollback and incompatible enrollment version passed on Windows. Connector package, race and vet passed with original Git vectors after sparse input failures. Python package, config and CI suites passed 259 tests.",
+  "results": "VM 1 and 2 plus again-1 and again-2, Desktop local-1 and local-2. Each returned 200 with one origin request, then controller, normal and emergency revocation returned 403 with zero connections and denied restart. Direct origin ENETUNREACH. Both platforms verified interrupted startup, silent origin, detached tunnel and gateway loss.",
+  "cleanup": "All 14 projects confirmed repeated teardown and zero remaining resources. Guest inventory matched before shutdown. Result disk hash verified after power down. Host workspace removed after confirming no users or mounts.",
+  "host_cleanup": {
+    "workspace": "s8-1797111347486",
+    "open_user_processes_before": 0,
+    "open_user_processes_after": 0,
+    "workspace_absent": true,
+    "verified_at": 1797113043,
+    "free_bytes": 400386686976
+  },
+  "vm_console_sha256": "b460654e4b70d1e53b830c5a1e51e1d6fe871d8a177544a038c1a0d363b904d3",
+  "trial_disk_sha256": {
+    "1": "2daeb1f36095b44b318410b3f4e8b5d989dcc7bb023d1426c492dab0a3053e74",
+    "2": "dc831de9664edb11b9f5397bf1abf19d1eb3cfc25a48297b8fc26c7d340cc801",
+    "3": "f7158fa6b02c636a76b6b8e462021b330dd492e77ca630437525451628fb5759",
+    "4": "ab0df8d5db2fa2405531dc490102b943c224da36a9436a3f6092d69c7858fc3b",
+    "5": "0c3ede2ea9bbc5abaa38f5705e421141bfa3b72b480125d14666d1bdb9b252b6",
+    "6": "ebc642b5381fc87e59283b4a009e77dd54f1b296ff55abb2cba7f0c2c9a24579",
+    "7": "a5dc7df043c518ff4b6d7a3ced3c970e51d26d3d21ca5f7f93ae68b8373b9e38",
+    "8": "a00bf47606cc6b703c068a12f80a0902e59c0374db54f0b9a068505309d3dcfe",
+    "9": "d3999db9f043cb5cccf4ea5692c631f9b5bfdcb90cc4081b2c5792286efe87a0",
+    "10": "0bf221ae57bd46608b2bd666f22418c84a297325f5c689232494bb8ba5f82dbc"
+  },
+  "receipts": [
+    {
+      "case": "1",
+      "sha256": "a0726367ed3113b7114722e041acff854db09aef22281a52475a8bb1c488a3ae",
+      "owner_sha256": "bfd68d2a383609e8608309a1b12fef4469f44f151ac41a6e59cbfc818b389fdb",
+      "seconds": 13.004
+    },
+    {
+      "case": "startup",
+      "sha256": "eef5ec35f76eb9c1de719917c8c252a0a66499295028540f3e475d72cfac2ee0",
+      "owner_sha256": "a48ad0983a5700c54080b3a7a4de9471acf25456ce240119b906d681115c94af",
+      "seconds": 2.575
+    },
+    {
+      "case": "silent",
+      "sha256": "7c81e3273ff25a1240a01310a80468d93aabaa33c9d21d6bf2c51e8cb43c955b",
+      "owner_sha256": "3b0552aabf1ebd15e712a06214f4cfb976f393f9cb64513e49ca2aba2a80ca37",
+      "seconds": 7.77
+    },
+    {
+      "case": "tunnel",
+      "sha256": "445501c6f2c949697082f277eb31c6c8101d684229d6eb3afefdba0e01cd76b5",
+      "owner_sha256": "6cbcc272886a265711d1ff273a71cbf2204698fa777de065364d8940e8fcd431",
+      "seconds": 4.536
+    },
+    {
+      "case": "gateway",
+      "sha256": "ebe96ae4676aaffaaabe282f213da5d7c83dbefef873bf81a5f4648ab90234b0",
+      "owner_sha256": "fc7a4ac0cf753415eea5af0b788b596b002f7f99d4f97a763568fb9cfba1d62c",
+      "seconds": 4.743
+    },
+    {
+      "case": "2",
+      "sha256": "09354ceccc05b8383b9086d816ab8a3bc6db34fd608016d52de256f28888056d",
+      "owner_sha256": "271cfc7ee55ac1117f5e26d7b658bf950465584081acf8fcc8bd3f421ebf99e3",
+      "seconds": 8.423
+    },
+    {
+      "case": "again-1",
+      "sha256": "1351a97493ab1e8c697c69e1a6160bc174e20f432e225acdf36545f54fbeed7f",
+      "owner_sha256": "b81c87b92219a01b6f61cb5431192a25ee5ef0fb825ada41364f5dadd6bf3a5c",
+      "seconds": 8.636
+    },
+    {
+      "case": "again-2",
+      "sha256": "29c8e084e33b0d29cbc4f70427e073efbe06cc49f28636116b10da6dc35309e3",
+      "owner_sha256": "8f316fcb9cde6e31bfc49a8a8ee64f35d6d66d30078ed2d629c2be1f0d5cd749",
+      "seconds": 8.171
+    },
+    {
+      "case": "local-1",
+      "sha256": "27b08b1695220b20fcefe8f05d1321d7b425617cc302fec531247ae579c4aa30",
+      "owner_sha256": "44b92efc04d2dc27205b5396145a911e0a63116d16b03e81f381d56071f83c0c",
+      "seconds": 11.783
+    },
+    {
+      "case": "local-startup",
+      "sha256": "3e64ac6861f1eb0c8c9ed3a42139f85845dd71aac44ef37b95d8d1617e0392f9",
+      "owner_sha256": "db34f6f8b8e31ee408685c237f107482a8b35b4045fdb54792ff418ab1e600e9",
+      "seconds": 5.049
+    },
+    {
+      "case": "local-silent",
+      "sha256": "0671c070bebfc6806ede31360a068b897e6f39f0685c98b33868c97b33431eff",
+      "owner_sha256": "4c2579bf8d1af1149d258d5994561b43c4f4d8db156321235226b63b7e9f99af",
+      "seconds": 11.904
+    },
+    {
+      "case": "local-tunnel",
+      "sha256": "7a455f2c1d23f8306cf301d7fedc1790181074dcb84b5cf5e3a8f5425a2262d7",
+      "owner_sha256": "005055140cd221385a6b3db2e4eef993c4d114a6cf48732d20c52791ef6fba87",
+      "seconds": 10.493
+    },
+    {
+      "case": "local-gateway",
+      "sha256": "32e1182b82f43ff9d955f324087f1452ab63447295d7d4a8afa3c870b464ca11",
+      "owner_sha256": "d34fd40f26861c97e279858a1a40d607ce9bea413c952f7346b89842cf8c4325",
+      "seconds": 8.812
+    },
+    {
+      "case": "local-2",
+      "sha256": "4f490dd707f94c57ed2a1cde88c354ada5ffa913f0838af39b4765c83ded0953",
+      "owner_sha256": "2c2122a2e73841f8942b5e167ff769b050d43aff36cade8ee9f0edfaf0d9a672",
+      "seconds": 12.027
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "scope": "Stage 8 first local development slice only. Two fresh Docker Desktop projects on Windows. No durable restart, rollback, uninstall or production authority.",
+  "base": "041370d7745459758bd42c78e11c73c38615fb5b",
+  "dirty": true,
+  "reproduction": "deploy/single-instance/README.md#stage-8-two-cycle-development-check",
+  "offline_config": "deploy/single-instance/config.example.json",
+  "image": "nbsr-stage7-development@sha256:e4389520dce8fbce90b9e515ff1b2865b6bd2206c6571df6df4f7bfd6d64b194",
+  "compose_sha256": "7afb3946d4b9c9760ea27eb3cf99f4e8b274b5bdf306652c93b0954cc9c736dc",
+  "offline_config_sha256": "34731e8fbbe91dad683db995c8501c0c975766193e961540d1c74c25d2a7f2af",
+  "sources_sha256": {
+    "deploy/single-instance/package.py": "9112b14a05a582f133682a28bc12c609036a8d0066656d08db2845ce65511b5b",
+    "deploy/single-instance/validate_config.py": "f528a5509c9976ebd9e7c745b8e3211f76d7c5efec72f0fcf9e169b3f4601e83",
+    "deploy/single-instance/supervisor.py": "9858498d8e84d8e50cb3c8f5c2d1610924fbf6121d08ae06fe5601d37df661b5",
+    "interop/nbsr-go-peer/connector/stage5_local.py": "0647a956a9228c19afdee6f51ce2bf0cc6d562ca2986e139b720865bf026a9ff",
+    "interop/nbsr-go-peer/connector/vm_pair.py": "69ae30ef99e88f37b3e30e2b4c59290081c8954add497782216041a20eed4f85",
+    "interop/nbsr-go-peer/connector/vm_pair_stage4.py": "96618b7fa50108d7a588bab13cfda09ae2d9bb0d425b2cd687fad91d4361f3e3",
+    "interop/nbsr-go-peer/connector/vm_pair_stage5.py": "8a196a4d4cfc5561cc17605080b04f97dbc8fda60c43a35795c96850b3f0c003",
+    "scripts/stage6_local_current.py": "b4cd403c4cb2332e6e7cd98bcea816f915d921802c13fd45aaea8697a4174e1f",
+    "docs/reviews/2026-12-12-stage6-live.json": "673d0814bbc194f3b5ccf019c1a68751385cbe248a2434ac918c2687db80d191",
+    "docs/reviews/2026-12-12-stage7-closure.json": "8c194b73c179bbd5fa22e4c4734cc39634b5d37730e266b341974efab06e0210",
+    "crates/nbsr-transport/tests/fixtures/connector_registered_r2_native.json": "54a5f7d9de850315a92bb5b14c933501e2078b2f7baf9fb6eabaec2fdc7b29e2"
+  },
+  "artifacts": {
+    "stage5_local.py": "0647a956a9228c19afdee6f51ce2bf0cc6d562ca2986e139b720865bf026a9ff",
+    "go-connector": "afafa25c7ec4c1da372ffd7af49f8839162dc189e0c725420dbfcebecc11897c",
+    "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+    "rust-stage3-live": "0b81db892938a7ad88dd314fc60a9a1a286da179e7cf601f0b172f43e65ad274",
+    "connector_gateway_route_development.json": "4d8f1aa64a19eab7f9dc694d39ee7c169785dd88c3abddc1310e728a4fe92811",
+    "go-stage6": "d9a18fff2fc855b7d73036ad603ba264b03db4fab444462cbfa6a4bbb77508bf",
+    "nbsr-client": "daa204ada46ae0f044f884c98b9c41d14c58abea77fe3b2327ca58858967adc1",
+    "nbsr-operator": "0ee5e031f4e639d9cc7532546d5e2380e419a07cc0abe40feaa104a5709ccfb1",
+    "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+    "route-grant-sign1.cose": "fbb7f3d48699fca2eedd7b2f331613c81edccfdcd5f2348726bde8aa022fa56f",
+    "test-only-route-grant-ed25519-public.hex": "40d359139cfd8af4ff3ebfbf9c8845468ca7876582189c11d3293b832f660632",
+    "test-only-session-ed25519-seed.hex": "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a"
+  },
+  "results": [
+    {
+      "project": "nbsr-s7-110e30d53442",
+      "seconds": 11.43,
+      "direct_origin": "ENETUNREACH",
+      "cases": [
+        {
+          "case": "allow",
+          "response": 200,
+          "connections": 1,
+          "origin_requests": 1
+        },
+        {
+          "case": "controller",
+          "response": 403,
+          "connections": 0,
+          "origin_requests": 0
+        },
+        {
+          "case": "normal",
+          "response": 403,
+          "connections": 0,
+          "origin_requests": 0
+        },
+        {
+          "case": "emergency",
+          "response": 403,
+          "connections": 0,
+          "origin_requests": 0
+        }
+      ],
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "owner_sha256": "259d022c41e9229ed882524c052ff3af52d082b31d8027e64e4c4cff1fbaba80",
+      "receipt_sha256": "f270bdda99325eec5d1eb30b26c0c25e58438da0d04df810c2c2a991047939b1"
+    },
+    {
+      "project": "nbsr-s7-0da81036c08f",
+      "seconds": 11.534,
+      "direct_origin": "ENETUNREACH",
+      "cases": [
+        {
+          "case": "allow",
+          "response": 200,
+          "connections": 1,
+          "origin_requests": 1
+        },
+        {
+          "case": "controller",
+          "response": 403,
+          "connections": 0,
+          "origin_requests": 0
+        },
+        {
+          "case": "normal",
+          "response": 403,
+          "connections": 0,
+          "origin_requests": 0
+        },
+        {
+          "case": "emergency",
+          "response": 403,
+          "connections": 0,
+          "origin_requests": 0
+        }
+      ],
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "owner_sha256": "2550781a4236e2fe11b0941a48d45e062e4241a13167417921058a5af2b82727",
+      "receipt_sha256": "5369bf2f146ebcdb0e1f110a6f2a487f464da01443dfa8501ace5a718a752d82"
+    }
+  ],
+  "distinct_grants": 8,
+  "postflight": "Independent project label queries returned no containers, networks or volumes on either project.",
+  "validation": "Sparse checkout initially failed 8 checks on missing Git inputs. Isolated source snapshot with pending changes and original fixtures passed 444 tests across package, config and CI contracts. One Windows open-file replacement test skipped by the OS guard. Hosted CI covers only the base commit."
+}

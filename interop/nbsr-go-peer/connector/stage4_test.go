@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 	"os/exec"
 	"testing"
 	"time"
+
+	quic "github.com/quic-go/quic-go"
 )
 
 // Private supervisor IPC coordinates logical time and cleanup. It is not authority.
@@ -175,13 +178,35 @@ func TestStage5Scope(t *testing.T) {
 
 // A single server-initiated stream on this exact outbound fixture connection.
 // FIN delimits one bounded request. No retry or target is supplied by the peer.
+// quic-go can wake AcceptStream before it cancels the connection context.
+// The caller still waits for Done before expiry, cleanup or another session.
+func originPeerClosed(conn context.Context, err error) bool {
+	var closed *quic.ApplicationError
+	if errors.As(err, &closed) {
+		return closed.Remote && closed.ErrorCode == 0
+	}
+	return conn.Err() != nil && errors.Is(err, context.Canceled)
+}
+
+func TestOriginPeerClosedBeforeContextCancellation(t *testing.T) {
+	ctx := context.Background()
+	if !originPeerClosed(ctx, &quic.ApplicationError{Remote: true}) {
+		t.Fatal("normal peer close misreported as dispatch timeout")
+	}
+	for _, err := range []error{context.DeadlineExceeded, &quic.ApplicationError{}, &quic.ApplicationError{Remote: true, ErrorCode: 1}} {
+		if originPeerClosed(ctx, err) {
+			t.Fatal("unexpected stream failure accepted before shutdown")
+		}
+	}
+}
+
 func serveOriginOnce(t *testing.T, p *loopPeer, c *Coordinator) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(p.conn.Context(), 5*time.Second)
 	defer cancel()
 	stream, err := p.conn.AcceptStream(ctx)
 	if err != nil {
-		if p.conn.Context().Err() != nil {
+		if originPeerClosed(p.conn.Context(), err) {
 			return
 		}
 		t.Fatal("origin dispatch timeout")
