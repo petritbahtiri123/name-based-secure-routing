@@ -30,6 +30,25 @@ pub(crate) fn run_composed(p2d: bool) {
         std::env::var("NBSR_STAGE4_OUTPUT").as_deref(),
         Err(_) | Ok("text") | Ok("json")
     ));
+    let relay = std::env::var("NBSR_STAGE5_CASE").ok();
+    if let Some(case) = relay.as_deref() {
+        assert!(matches!(
+            case,
+            "stale"
+                | "wrong-grant"
+                | "allow"
+                | "wrong-host"
+                | "wrong-port"
+                | "wrong-method"
+                | "wrong-path"
+                | "oversized"
+                | "incomplete"
+                | "non-200"
+                | "disconnect"
+                | "stall"
+        ));
+        assert!(p2d && std::env::var_os("NBSR_STAGE4_SPLIT").is_none());
+    }
     let pair_bounds = matches!(
         std::env::var("NBSR_PAIR_CASE").as_deref(),
         Ok("saturation" | "outage")
@@ -123,18 +142,29 @@ pub(crate) fn run_composed(p2d: bool) {
                     work.expect(&format!("STAGE4_WORK_REGISTERED session={attempt} streams=1"));
                 }
                 if p2d {
-                    crate::connector_p2d::run_wire(provider, &mut gateway, |_, _| {}, true).await;
+                    if let Some(case)=relay.as_deref() {
+                        if case!="stale" && attempt == (if case=="disconnect" {1} else {2}) {
+                            crate::connector_p2d::relay_wire(provider,&mut gateway,&connection,case,|_,_|{}).await;
+                        }
+                    } else {
+                        crate::connector_p2d::run_wire(provider, &mut gateway, |_, _| {}, true).await;
+                    }
                     if attempt==1 {
-                        crate::connector_p2d::run_wire(provider, &mut gateway, |p, _| {
-                            // Lose the registration transport before advancing the lease clock.
-                            // Cleanup does not invalidate the owner until after this denial.
-                            connection.close(quinn::VarInt::from_u32(0),b"");
-                            phase("DISCONNECTED");
+                        let expire = |p: &mut genesis_provider::GenesisAuthority<'_>, _: &mut owner::Gateway| {
+                            if relay.as_deref()!=Some("stale") {
+                                connection.close(quinn::VarInt::from_u32(0),b"");
+                                phase("DISCONNECTED");
+                            }
                             monotonic.set(500_010);
                             p.install_initial_time(commissioned_fixture::reconnect_time(time_trust,now*1_000_000+500_000,500_010,1)).unwrap();
                             monotonic.set(1_000_010);
                             p.install_initial_time(commissioned_fixture::reconnect_time(time_trust,(now+1)*1_000_000,1_000_010,2)).unwrap();
-                        }, false).await;
+                        };
+                        if relay.as_deref()==Some("stale") {
+                            crate::connector_p2d::relay_wire(provider,&mut gateway,&connection,"stale",expire).await;
+                        } else {
+                            crate::connector_p2d::run_wire(provider,&mut gateway,expire,false).await;
+                        }
                         assert!(!gateway.owner.as_ref().unwrap().eligible);
                     }
                 }
@@ -208,7 +238,8 @@ pub(crate) fn run_composed(p2d: bool) {
                 }
             }}).await.expect("gateway socket released");
             phase("CLEANED");
-            if p2d { println!("STAGE4_COMPOSED_P2D_PASS registration_wire=go-rust application_wire=rust-quinn fixture_sources=true sessions=2 delivered=2 denied_p2d=1 denied_unregistered_route=2 owned=0 socket_released=true"); }
+            if let Some(case)=relay {println!("STAGE5_FINISHED case={case} owned=0 socket_released=true");}
+            else if p2d { println!("STAGE4_COMPOSED_P2D_PASS registration_wire=go-rust application_wire=rust-quinn fixture_sources=true sessions=2 delivered=2 denied_p2d=1 denied_unregistered_route=2 owned=0 socket_released=true"); }
             println!("STAGE4_CONTROL_PASS sessions=2 expired_registration_rejected=true fresh_native_authority=true fixture_sources=true real_tls_exporter=true owner_count=0 socket_released=true");
         });
     });

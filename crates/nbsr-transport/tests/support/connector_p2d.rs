@@ -76,6 +76,7 @@ pub(crate) async fn run_wire(
         allow,
         true,
         false,
+        None,
     )
     .await;
 }
@@ -86,7 +87,7 @@ pub(crate) async fn run_unregistered_wire(
     gateway: &mut owner::Gateway,
 ) {
     assert!(gateway.owner.is_none());
-    run_wire_inner(provider, gateway, |_, _| false, false, false, false).await;
+    run_wire_inner(provider, gateway, |_, _| false, false, false, false, None).await;
 }
 #[allow(dead_code)]
 pub(crate) async fn active_response(
@@ -94,8 +95,32 @@ pub(crate) async fn active_response(
     gateway: &mut owner::Gateway,
     terminate: impl FnOnce(&mut genesis_provider::GenesisAuthority<'_>, &mut owner::Gateway) -> bool,
 ) {
-    run_wire_inner(provider, gateway, terminate, true, true, true).await;
+    run_wire_inner(provider, gateway, terminate, true, true, true, None).await;
 }
+#[allow(dead_code)]
+pub(crate) async fn relay_wire(
+    provider: &mut genesis_provider::GenesisAuthority<'_>,
+    gateway: &mut owner::Gateway,
+    connection: &quinn::Connection,
+    case: &str,
+    change: impl FnOnce(&mut genesis_provider::GenesisAuthority<'_>, &mut owner::Gateway),
+) {
+    assert_eq!(provider.verified_service_name().name(), "service.example");
+    run_wire_inner(
+        provider,
+        gateway,
+        |p, g| {
+            change(p, g);
+            false
+        },
+        case != "stale",
+        true,
+        false,
+        Some((connection, case)),
+    )
+    .await;
+}
+
 async fn run_wire_inner(
     provider: &mut genesis_provider::GenesisAuthority<'_>,
     gateway: &mut owner::Gateway,
@@ -103,6 +128,7 @@ async fn run_wire_inner(
     allow: bool,
     registered: bool,
     active: bool,
+    relay: Option<(&quinn::Connection, &str)>,
 ) {
     #[cfg(feature = "connector-conformance")]
     if std::env::var_os("NBSR_STAGE4_SPLIT").is_some() {
@@ -131,7 +157,13 @@ async fn run_wire_inner(
     let hello = sc.receive_envelope(CoreV02Limits::default()).await.unwrap();
     s.confirm_edge_hello(&hello).unwrap();
     d.confirm_edge_hello(&envelope("edge_hello")).unwrap();
-    sc.send_envelope(&envelope("route_open")).await.unwrap();
+    let wrong_grant = matches!(relay, Some((_, "wrong-grant")));
+    let opening = envelope(if wrong_grant {
+        "wrong_name_route_open"
+    } else {
+        "route_open"
+    });
+    sc.send_envelope(&opening).await.unwrap();
     let route = dc.receive_envelope(CoreV02Limits::default()).await.unwrap();
     // Exact native service mapping is checked by the same adapter as the component suite.
     let (policy, issuers) = gateway_admission::policy();
@@ -164,6 +196,19 @@ async fn run_wire_inner(
         &gateway.owner.as_ref().unwrap().binding.gateway,
     )
     .unwrap();
+    if wrong_grant {
+        assert_eq!(
+            mapping
+                .admit_session(provider, gateway, &route.encode(), &mut d)
+                .err(),
+            Some("signed application service mapping")
+        );
+        assert_eq!(mapping.candidates(), 0);
+        drop((sc, dc, s, d));
+        close_pair(listener, source, destination, addr).await;
+        println!("STAGE5_GRANT_REJECTED dispatch=0");
+        return;
+    }
     let channel = mapping
         .admit_session(provider, gateway, &route.encode(), &mut d)
         .unwrap();
@@ -232,12 +277,59 @@ async fn run_wire_inner(
     if allow {
         let mut recv = recv.unwrap();
         let mut send = send.unwrap();
-        let bytes = b"stage4-native-hello-p2d";
+        let bytes: &[u8] = match relay {
+            None => b"stage4-native-hello-p2d",
+            Some((_, "wrong-host")) => b"GET / HTTP/1.1\r\nHost: other.example:8080\r\n\r\n",
+            Some((_, "wrong-port")) => b"GET / HTTP/1.1\r\nHost: service.example:8081\r\n\r\n",
+            Some((_, "wrong-method")) => b"POST / HTTP/1.1\r\nHost: service.example:8080\r\n\r\n",
+            Some((_, "wrong-path")) => b"GET /other HTTP/1.1\r\nHost: service.example:8080\r\n\r\n",
+            Some(_) => b"GET / HTTP/1.1\r\nHost: service.example:8080\r\n\r\n",
+        };
         let (sent, received) = tokio::join!(send.send_payload(bytes), recv.receive_payload());
         sent.unwrap();
-        assert_eq!(received.unwrap(), bytes);
+        let request = received.unwrap();
+        assert_eq!(request, bytes);
         delivered += 1;
         send.wait_for_send_ack().await.unwrap();
+        if let Some((connection, case)) = relay {
+            let (mut outbound, mut inbound) = connection.open_bi().await.unwrap();
+            // Recheck the owner after waiting for QUIC capacity, before dispatch.
+            {
+                let mut held = native.borrow_mut();
+                let (provider, gateway) = &mut *held;
+                provider
+                    .application_admission(gateway, Some(&expected), |_| Ok(()))
+                    .unwrap();
+            }
+            outbound.write_all(&request).await.unwrap();
+            outbound.finish().unwrap();
+            if case == "disconnect" {
+                // The local sink signals after reading the complete request.
+                tokio::time::timeout(Duration::from_secs(2), async {
+                    while !std::path::Path::new("origin-received").exists() {
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                })
+                .await
+                .unwrap();
+                connection.close(0u32.into(), b"");
+                assert!(inbound.read_to_end(4096).await.is_err());
+            } else {
+                let reply = inbound.read_to_end(4096).await.unwrap();
+                if case == "allow" {
+                    let (sent, read) =
+                        tokio::join!(recv.send_payload(&reply), send.receive_payload());
+                    sent.unwrap();
+                    assert_eq!(
+                        read.unwrap(),
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK"
+                    );
+                    recv.wait_for_send_ack().await.unwrap();
+                } else {
+                    assert!(reply.is_empty());
+                }
+            }
+        }
         if active {
             let reply = b"stage4-active-response";
             let mut response = recv.begin_owned_send(reply.to_vec()).unwrap();
@@ -278,6 +370,13 @@ async fn run_wire_inner(
                     .is_ok()
             }));
         }
+        if relay.is_some() {
+            let after = d.inspect(|s| s.stream_credit_snapshot(channel.channel_id).unwrap());
+            assert_eq!(after.remaining_credits + 1, before.remaining_credits);
+            assert_eq!(after.current_epoch, before.current_epoch);
+            assert_eq!(after.pending_refill, None);
+            assert_eq!(after.draining_epoch, None);
+        }
     } else {
         assert!(recv.is_err());
         assert!(send.is_err());
@@ -294,6 +393,14 @@ async fn run_wire_inner(
     drop(s);
     drop(d);
     close_pair(listener, source, destination, addr).await;
+    if let Some((connection, case)) = relay {
+        if case == "stale" {
+            assert!(connection.close_reason().is_none());
+            println!("STAGE5_EXPIRED connected=true dispatch=0");
+        } else {
+            println!("STAGE5_RELAY case={case} stream_released=true");
+        }
+    }
     println!("STAGE4_NATIVE_P2D allow={allow} delivered={delivered} socket_released=true");
 }
 async fn close_pair(

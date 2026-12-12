@@ -758,3 +758,12 @@ two-process rehearsal use the loopback invocation in
 limits separate from client defaults. Require all 64 peer credit slots, the
 exact active-work deadline, rejected stale outage and retained signed R2 effects
 in their respective cases. Retain the worker exit and UDP cleanup receipts.
+
+## Connector Stage 5 local relay
+
+For the opt-in single-request origin adapter and the isolated QUIC/TCP
+matrix, follow `deploy/isp-federation-poc/PRIVATE_ORIGIN_FIXTURE.md`.
+Run the standalone Go files explicitly. Keep the backend target on the
+origin side. Judge denial and replay from the TCP sink counts, including
+when the adapter reports a failed completion. This development fixture
+uses an internal Docker network, private test PKI and logical lease time.

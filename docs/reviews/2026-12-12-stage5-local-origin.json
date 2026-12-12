@@ -1,0 +1,178 @@
+{
+  "scope": "Stage 5 local development fixture, one Linux container, real QUIC and private IPv4 TCP, signed test authority",
+  "base_commit": "c5eaa21cf35b0202d72089c996a648c08504df6d",
+  "dirty_input_sha256": {
+    "crates/nbsr-connector-stage3/tests/connector_stage3_live.rs": "04031dcecd49d5746949e3e9f11f75ff934fced7172cf4de8cfa2977e3c18f48",
+    "crates/nbsr-transport/tests/support/connector_p2d.rs": "3f926076408732944042ff3efa0829fbf2b7c08ef7440fddd9b1167592805411",
+    "crates/nbsr-transport/tests/support/connector_stage4_live.rs": "3c2853a04de321d871cb855c9c9f073a1deff819123dcfa1fafcec1ee4679c70",
+    "deploy/isp-federation-poc/origin-connector/main.go": "b1d130e85c643e9b802d2c18f7b5c819ed81f607c2ea5afcbf901cc2812f1ce9",
+    "deploy/isp-federation-poc/origin-connector/main_test.go": "d18cba9dd7456d45bc53c305b38badb6d054917b0539295d914a13033c37f18c",
+    "interop/nbsr-go-peer/connector/stage4_test.go": "2cf8e795a80d29601b2dada960511e42cf0a869144785125440eb679bbf613ce",
+    "interop/nbsr-go-peer/connector/stage5_local.py": "c42abf496a96471dd0ad077f44fb154948c4ece1bdc7b268d6a4e2d20be78880"
+  },
+  "binary_sha256": {
+    "go-connector": "ebb1da63c5ffde85acdd7590228b5512ffd42c2656e387dc8ee9af1de7ee0191",
+    "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+    "rust-stage3-live": "84574e3a28d3d153e50c97ed545fdefce35107bf0860033064db222d753f3e5d"
+  },
+  "initial_probe": "Existing adapter rejected the new Host before DNS. The first v2 test build lacked parseOriginConfig and runConfigured.",
+  "cases": [
+    {
+      "case": "allow",
+      "origin_requests": 1,
+      "connections": 1,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    },
+    {
+      "case": "wrong-host",
+      "origin_requests": 0,
+      "connections": 0,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    },
+    {
+      "case": "wrong-port",
+      "origin_requests": 0,
+      "connections": 0,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    },
+    {
+      "case": "wrong-method",
+      "origin_requests": 0,
+      "connections": 0,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    },
+    {
+      "case": "wrong-path",
+      "origin_requests": 0,
+      "connections": 0,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    },
+    {
+      "case": "wrong-grant",
+      "origin_requests": 0,
+      "connections": 0,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    },
+    {
+      "case": "stale",
+      "origin_requests": 0,
+      "connections": 0,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    },
+    {
+      "case": "oversized",
+      "origin_requests": 1,
+      "connections": 1,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    },
+    {
+      "case": "incomplete",
+      "origin_requests": 1,
+      "connections": 1,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    },
+    {
+      "case": "non-200",
+      "origin_requests": 1,
+      "connections": 1,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    },
+    {
+      "case": "stall",
+      "origin_requests": 1,
+      "connections": 1,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    },
+    {
+      "case": "disconnect",
+      "origin_requests": 1,
+      "connections": 1,
+      "worker_exit": 0,
+      "socket_released": true,
+      "fixture_removed": true
+    }
+  ],
+  "checks": {
+    "adapter_tests": 6,
+    "native_registration_and_gateway": 12,
+    "opt_in_hello_p2d": 2,
+    "stage4_live_regressions": 2,
+    "go_race": [
+      "origin-connector",
+      "connector"
+    ],
+    "go_vet": [
+      "origin-connector"
+    ]
+  },
+  "log_sha256": {
+    "unit": "113791cd9e4659739b1ebc60918eae1eb0eab18a7ecf0edfec7d39ed547bdbf5",
+    "vet-final": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "connector-race": "27c6dde32efd2caf29abe42ac8be44d91734973d67cae4aa29bc2384ed6187ed",
+    "race": "f0c8357825273087af3c576db0bbe4f2412424b3f2c36b611ca5e623e499f234",
+    "rust-final": "9ba9fa15415052e7292fecd9b49edff3fb691541f3750d549713d1a7172aaaf0",
+    "backend-second": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "worker-second": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-tests": "6d5ae743c66f126e4036f14ead56c961febf9743b17c6e26b3370c231e11fa10",
+    "p2d-opt-in": "710109371f5f73fc5197456fab09bdd557231714c413116d6745f1a9c52ee04d",
+    "stage4-regression": "12cf9aa5e4be9bd8033fa89c4c3eae8b68dd49ae9894cd62c80b6414ab31ba4e",
+    "trial-final": "127f86159e6bc72484d427b378282a45b9f5669cbf2c1bb937d06291a7fd1eef",
+    "probe": "672aec7e3395d97a68317caa9669f9355511e27f09017452ffbef85c52ccdf9b",
+    "red": "e93a19159e8cbb69f1952f971394a15cbaac1d45b223b468c738c3918a6564f7",
+    "green": "96b7555d73ea75d52cb4cd0d5a4133d3f665ce8d6b956b676bcfde56e58dee3a"
+  },
+  "network_removed": true,
+  "production_readiness": "NOT_ESTABLISHED",
+  "framing_review": {
+    "previous_adapter_sha256": "e93370db27646f2b1fcf06b7cd5cd42722a873a20789233c48bfe31729eff1bb",
+    "results": {
+      "red": {
+        "exit": 1,
+        "log_sha256": "2ac017bd7a93f9a44c12be3066b0a85d990db9959d6d5e056c7b06ced05086f3"
+      },
+      "green": {
+        "exit": 0,
+        "log_sha256": "792d32ae753e8d7eb910ce33d07de3aac3bbab33b8f2bf92d4389cd29a3295ed"
+      },
+      "race": {
+        "exit": 0,
+        "log_sha256": "2c69f8518bad9cae1c37773e5ebb5512337cf833fc4daeb446d22f2681170474"
+      },
+      "vet": {
+        "exit": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "backend-review": {
+        "exit": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "trial-review": {
+        "exit": 0,
+        "log_sha256": "f00ac2d13dacaa8a3fbedd6a51d3856e2b614856bf44b0e57e79a0f0c75f9337"
+      }
+    },
+    "network_removed": true
+  }
+}

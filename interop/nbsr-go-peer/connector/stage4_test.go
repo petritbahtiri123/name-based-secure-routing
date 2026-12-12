@@ -3,10 +3,16 @@
 package connector
 
 import (
+	"bufio"
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
+	"os/exec"
 	"testing"
 	"time"
 )
@@ -61,6 +67,12 @@ func runStage4Reconnect(t *testing.T, decoder *json.Decoder, cfg loopConfig, now
 			t.Fatal("fixture lease")
 		}
 		fmt.Printf("STAGE4_REGISTERED session=%d\n", attempt)
+		if os.Getenv("NBSR_STAGE5_CASE") != "" {
+			if remote {
+				t.Fatal("local relay only")
+			}
+			serveOriginOnce(t, p, c)
+		}
 		select {
 		case <-p.conn.Context().Done():
 		case <-time.After(5 * time.Second):
@@ -140,5 +152,70 @@ func TestStage4SplitScope(t *testing.T) {
 		if (err == nil) != row.want {
 			t.Fatalf("scope %q %q: %v", row.mode, row.endpoint, err)
 		}
+	}
+}
+
+// A single server-initiated stream on this exact outbound fixture connection.
+// FIN delimits one bounded request. No retry or target is supplied by the peer.
+func serveOriginOnce(t *testing.T, p *loopPeer, c *Coordinator) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(p.conn.Context(), 5*time.Second)
+	defer cancel()
+	stream, err := p.conn.AcceptStream(ctx)
+	if err != nil {
+		if p.conn.Context().Err() != nil {
+			return
+		}
+		t.Fatal("origin dispatch timeout")
+	}
+	if stream.StreamID() != 1 || stream.SetDeadline(time.Now().Add(4*time.Second)) != nil {
+		t.Fatal("origin stream")
+	}
+	defer stream.CancelRead(0)
+	raw, err := io.ReadAll(io.LimitReader(stream, 4097))
+	owner := c.Owner()
+	if err != nil || len(raw) == 0 || len(raw) > 4096 || owner == nil || !owner.Eligible {
+		t.Fatal("invalid relay dispatch")
+	}
+	// Match the independently authorized presentation name even if the
+	// adapter was accidentally configured for some other virtual host.
+	request, err := http.ReadRequest(bufio.NewReader(bytes.NewReader(raw)))
+	if err != nil {
+		t.Fatal("invalid fixture request")
+	}
+	request.Body.Close()
+	if request.Host != "service.example:8080" {
+		if stream.Close() != nil {
+			t.Fatal("relay rejection")
+		}
+		return
+	}
+	cmd := exec.CommandContext(ctx, "./origin-connector")
+	cmd.Env = []string{}
+	cmd.Stdin = bytes.NewReader(raw)
+	var response, receipt bytes.Buffer
+	cmd.Stdout = &response
+	cmd.Stderr = &receipt
+	err = cmd.Run()
+	if ctx.Err() != nil {
+		if os.Getenv("NBSR_STAGE5_CASE") != "disconnect" || p.conn.Context().Err() == nil {
+			t.Fatal("unconfirmed relay cancellation")
+		}
+		return
+	}
+	if err != nil {
+		if receipt.String() != "NBSR_DEMO_BACKEND_COMPLETE requests=0 status=failed\n" || response.Len() != 0 {
+			t.Fatal("unexpected adapter error")
+		}
+	} else {
+		if receipt.String() != "NBSR_DEMO_BACKEND_COMPLETE requests=1 status=ok\n" || response.Len() == 0 || response.Len() > 4096 {
+			t.Fatal("invalid adapter output")
+		}
+		if _, err := stream.Write(response.Bytes()); err != nil {
+			t.Fatal("relay response")
+		}
+	}
+	if stream.Close() != nil {
+		t.Fatal("relay FIN")
 	}
 }

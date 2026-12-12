@@ -31,6 +31,14 @@ mod transport_support;
 #[test]
 #[ignore = "requires local sockets, temporary test PKI and prebuilt Go worker"]
 fn native_go_rust_registered_p2d_reconnect() {
+    assert!(std::env::var_os("NBSR_STAGE5_CASE").is_none());
+    stage4::run_composed(true);
+}
+
+#[test]
+#[ignore = "Stage 5 local origin, temporary PKI and prebuilt Go workers"]
+fn native_go_rust_private_origin() {
+    assert!(std::env::var("NBSR_STAGE5_CASE").is_ok());
     stage4::run_composed(true);
 }
 

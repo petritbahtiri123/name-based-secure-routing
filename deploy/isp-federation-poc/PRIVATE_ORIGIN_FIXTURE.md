@@ -41,3 +41,63 @@ Do not start this fragment alongside a separate full PoC project and assume thei
 The unchanged Go demo-client readiness has capitalized fields `Schema`, `Proxy`, `SyntheticIP`, `State`, with schema `nbsr-demo-client-ready-v1`. Its endpoint-only TCP adapter projection must be derived from `Proxy` after validating `State=ready`. The Go runtime CLI supports `--config`, `--bootstrap`, `--ready`, `--runtime-root`, `--build-root`; it enforces existing root-containment validation, so arbitrary container paths must not be guessed. The authority supports `--listen`, `--runtime`, `--client-bootstrap`, `--runtime-admission` and remains loopback-only.
 
 Remaining integration code must produce valid contained runtime artifacts, the exact hashed Origin Connector backend map, federation admission preflight and digest correlation, and an endpoint-only Rust readiness copy. It must enforce ordered startup before adapters/workload, all seven services' exact network membership, four direct-origin denial probes, failure/recovery scenarios, and full cleanup. These are implementation work, not external blockers. The demo-only build parent now selects fixed `/opt/nbsr-build/nbsr-demo` on Linux while retaining the existing Windows hierarchy and containment/hash guards; Windows config tests pass, Linux-only tests still require actual Linux execution. No frozen runtime or authority change is implied by this handoff.
+
+## Stage 5 development relay
+
+The Go adapter reads at most 1024 bytes from `origin-config.json` in its working
+directory. The existing two-field `nbsr-isp-origin-config-v1` fixture still
+selects `private-origin:8080` for `service-a.nbsr.test:8080`. To select one
+private backend explicitly, use exactly these five fields on the origin side.
+
+```json
+{
+  "schema": "nbsr-origin-config-v2",
+  "private_cidr": "10.42.0.0/24",
+  "service_authority": "reports.private.example:8080",
+  "origin_host": "reports-backend",
+  "origin_port": 9000
+}
+```
+
+Use lowercase DNS names and an integer backend port from 1 through 65535.
+The adapter accepts exactly one IPv4 answer inside the canonical RFC 1918
+prefix and dials that literal once. It preserves the presentation Host and
+the bytes of a bodyless `GET /`. Both messages are limited to 4096 bytes.
+Only complete HTTP 200 responses pass. The adapter uses a three-second
+deadline. Its stderr marker counts successful completions. Count requests
+at the origin itself when testing failure or disconnect.
+
+### Reproduce the local matrix
+
+Run the following from the repository root with provisioned caches and a
+new absolute output directory in `ARTIFACTS`. Use Linux amd64 binaries and
+the existing bounded build supervisor. The live test inventory comes from
+Cargo's `compiler-artifact` record for the integration target.
+
+```sh
+go test -mod=readonly -p=2 -timeout=30s deploy/isp-federation-poc/origin-connector/main.go deploy/isp-federation-poc/origin-connector/main_test.go
+go build -p 2 -mod=readonly -o "$ARTIFACTS/origin-connector" deploy/isp-federation-poc/origin-connector/main.go
+go -C interop/nbsr-go-peer test -p 2 -mod=readonly -tags connector_development -c -o "$ARTIFACTS/go-connector" ./connector
+cargo test --locked --offline --release --jobs 1 --manifest-path crates/nbsr-connector-stage3/Cargo.toml --features connector-storage-fixture,connector-conformance --test connector_stage3_live --no-run --message-format=json
+```
+
+Copy the emitted executable to `$ARTIFACTS/rust-stage3-live`. Mount the
+directory read-only at `/artifacts` and the repository read-only at `/src`
+in a disposable Linux container with Python 3, a lowercase hostname and a
+dedicated internal Docker network with a private IPv4 address. Publish no
+ports. Run the following in that container.
+
+```sh
+python3 -B /src/interop/nbsr-go-peer/connector/stage5_local.py
+```
+
+The harness selects the signed development service `service.example:8080`.
+The Rust gateway admits HELLO, RouteGrant/PoP and credited application traffic.
+A server-initiated bidirectional stream on the registered outbound QUIC
+connection carries one request and response, delimited by FIN. This framing
+is local to the development test. The Go worker launches the adapter in a
+fresh directory with the test origin configuration. A TCP listener counts
+connections and checks the exact request. The disconnect fixture signals
+receipt before the gateway closes the connection and exercises a fresh
+registration to check for replay. Remove the disposable container and its
+dedicated network after the run. See the [local results](../../docs/reviews/2026-12-12-stage5-local-origin.json).
