@@ -99,7 +99,7 @@ def checked(result, msg):
     return result.stdout
 
 
-def stage(role, expected_hashes):
+def stage(role, expected_hashes, *, compress=False):
     files = FILES[role]
     for name in files:
         if hashlib.sha256((HERE / name).read_bytes()).hexdigest() != expected_hashes[name]:
@@ -109,7 +109,7 @@ def stage(role, expected_hashes):
     check = f"""test "$(hostname -s)" = {role} && ip -o -4 addr show dev eth1 | grep -Fq " {ip}/24 " """
     checked(run(ssh(role, check + f" && umask 077 && mkdir -m 700 -- {ROOT}")), role + " identity or exclusive staging check failed")
     created.add(role)
-    packed = "go-work" in FILES["client"]
+    packed = compress or "go-work" in FILES["client"]
     if packed:
         import lzma
         for name in files:

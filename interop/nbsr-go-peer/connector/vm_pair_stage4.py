@@ -311,10 +311,10 @@ def check(repo, artifacts, case):
     return expected
 
 
-def preflight(driver, roles=("client", "server")):
+def preflight(driver, roles=("client", "server"), *, prerequisite="true"):
     for role in roles:
         command = "test \"$(uname -m)\" = x86_64 && test \"$(id -u)\" = 1001 && awk '/MemAvailable:/ {if ($2 < 1048576) exit 1; found=1} END {if (!found) exit 1}' /proc/meminfo && df -Pk /tmp | awk 'NR==2 {if ($4 < 1048576) exit 1; found=1} END {if (!found) exit 1}'"
-        driver.checked(driver.run(driver.ssh(role, command), 10), role + " resource preflight failed")
+        driver.checked(driver.run(driver.ssh(role, prerequisite + " && " + command), 12), role + " resource preflight failed")
         driver.emit(role + " resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024")
 
 
@@ -390,7 +390,8 @@ def execute_active_pair(vm, case, *, local_artifacts=None):
     for line in peer:
         match = re.fullmatch(rf"PAIR_STREAM case={scenario} peer={re.escape(client_ip)}:([0-9]+) stream=4 credit_slot=0".encode(),line)
         if match:
-            if peer_port is not None: raise ValueError("duplicate stream receipt")
+            if peer_port is not None:
+                raise ValueError("duplicate stream receipt")
             peer_port=int(match[1])
         confirmed += line==b"STAGE4_QUIC_APPLICATION_PASS requests=1 payload_match=true socket_released=true fixture_authority=true"
         summaries += bool(re.fullmatch(summary,line))

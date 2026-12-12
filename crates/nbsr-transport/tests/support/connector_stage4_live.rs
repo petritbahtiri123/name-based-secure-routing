@@ -49,6 +49,11 @@ pub(crate) fn run_composed(p2d: bool) {
         ));
         assert!(p2d && std::env::var_os("NBSR_STAGE4_SPLIT").is_none());
     }
+    let relay_pair = std::env::var_os("NBSR_STAGE5_PAIR");
+    if let Some(mode) = &relay_pair {
+        assert!(relay.is_some() && (mode == "vm" || mode == "local"));
+        assert!(std::env::var_os("NBSR_CONNECTOR_GO_TEST").is_none());
+    }
     let pair_bounds = matches!(
         std::env::var("NBSR_PAIR_CASE").as_deref(),
         Ok("saturation" | "outage")
@@ -57,13 +62,14 @@ pub(crate) fn run_composed(p2d: bool) {
         assert!(!p2d && std::env::var_os("NBSR_STAGE4_SPLIT").is_none());
         assert!(std::env::var_os("NBSR_STAGE4_QUIC_WORK_TEST").is_some());
     }
-    let split = std::env::var_os("NBSR_STAGE4_SPLIT").is_some();
-    let split_vm = std::env::var("NBSR_STAGE4_SPLIT").as_deref() == Ok("vm");
+    let split = std::env::var_os("NBSR_STAGE4_SPLIT").is_some() || relay_pair.is_some();
+    let split_vm = std::env::var("NBSR_STAGE4_SPLIT").as_deref() == Ok("vm")
+        || relay_pair.as_ref().is_some_and(|mode| mode == "vm");
     assert!(
         std::env::var_os("NBSR_STAGE3_TWO_VM").is_none(),
         "legacy remote profile forbidden"
     );
-    if split {
+    if split && relay_pair.is_none() {
         assert!(
             p2d && matches!(
                 std::env::var("NBSR_STAGE4_SPLIT").as_deref(),

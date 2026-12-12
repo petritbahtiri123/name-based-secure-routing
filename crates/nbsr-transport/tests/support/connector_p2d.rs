@@ -304,14 +304,27 @@ async fn run_wire_inner(
             outbound.write_all(&request).await.unwrap();
             outbound.finish().unwrap();
             if case == "disconnect" {
-                // The local sink signals after reading the complete request.
-                tokio::time::timeout(Duration::from_secs(2), async {
-                    while !std::path::Path::new("origin-received").exists() {
-                        tokio::time::sleep(Duration::from_millis(5)).await;
-                    }
-                })
-                .await
-                .unwrap();
+                // Only the sink signals after reading the complete request.
+                if std::env::var_os("NBSR_STAGE5_PAIR").is_some() {
+                    use std::io::{BufRead, Read, Write};
+                    println!("S5_ORIGIN_READ");
+                    std::io::stdout().flush().unwrap();
+                    let mut receipt = String::new();
+                    std::io::stdin()
+                        .lock()
+                        .take(64)
+                        .read_line(&mut receipt)
+                        .unwrap();
+                    assert_eq!(receipt, "S5_ORIGIN_RECEIVED\n");
+                } else {
+                    tokio::time::timeout(Duration::from_secs(2), async {
+                        while !std::path::Path::new("origin-received").exists() {
+                            tokio::time::sleep(Duration::from_millis(5)).await;
+                        }
+                    })
+                    .await
+                    .unwrap();
+                }
                 connection.close(0u32.into(), b"");
                 assert!(inbound.read_to_end(4096).await.is_err());
             } else {

@@ -1,0 +1,296 @@
+{
+  "base": "7dd38f5f0147b9fd2e51d11988a29396830dc811",
+  "date": "2026-12-12",
+  "dirty": true,
+  "patch_sha256": "9016098f16b6fa3978fba293a8e9dac7a202fd23e8a452326cb2f35c912e39fe",
+  "source_sha256": {
+    "AGENTS.md": "ce7f5e382ec139c2cb75aeaa98cbf719119b4ff655b73f01dd5d2c851d53ee57",
+    "crates/nbsr-transport/tests/support/connector_p2d.rs": "9143bf9042c8e646c2dd140eb26c17b1a7e6d9067e6272ec3dc475b8a19cd9f3",
+    "crates/nbsr-transport/tests/support/connector_stage4_live.rs": "4c0107827080346b157cdf5ccf917504bde044c816a2eff6452457ddb047dc5e",
+    "deploy/isp-federation-poc/PRIVATE_ORIGIN_FIXTURE.md": "e81d20548670c72c0b43cea7bcdfb9a79392b77691e931ce2f7d258b9f0594c1",
+    "interop/nbsr-go-peer/connector/stage4_test.go": "52c74d58c6d9ae600562bd0734e7ec986f182af2a8a2d12a188a8d9b1b7e9bde",
+    "interop/nbsr-go-peer/connector/stage5_local.py": "dcf5c5eb2b994677b28c2c85657006546d5cbebf38972baddae1a237af2e73de",
+    "interop/nbsr-go-peer/connector/vm_pair.py": "26c8096ccf209e041156703fbe91f0c6d60804182394c456a5b479a67f2b217d",
+    "interop/nbsr-go-peer/connector/vm_pair_stage4.py": "15700953746cc289728aedee09c41c86589fc3286ea232b884a3112bccb17090",
+    "interop/nbsr-go-peer/connector/vm_pair_stage5.py": "887a453b56562724882133718d2b38a705753f37ce190bd2685a2404b6f2aa63"
+  },
+  "network_removed": true,
+  "profile": "Development fixture authority, cross-host Go/Rust QUIC registration and relay, Rust-local HELLO/P2D, client-local TCP origin",
+  "attempts": [
+    "local1 marker accounting failed",
+    "local2 passed",
+    "vm1 client hostname resolution failed, residual storage fixture removed after exit and absence verified",
+    "local3 passed",
+    "vm2 10 cases before timeout, both roots removed",
+    "local4 passed",
+    "vm3 passed"
+  ],
+  "local": {
+    "profile": "stage5-private-origin-pair-v1",
+    "mode": "local",
+    "sha256": {
+      "go-connector": "b12f808a8139e08728b2e3f7c26cfbeade17040a34a3bf5e780cf7fc96fc3fc4",
+      "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+      "stage5_local.py": "dcf5c5eb2b994677b28c2c85657006546d5cbebf38972baddae1a237af2e73de",
+      "rust-stage3-live": "e36a702a1105e32129242b69405883b19f0bdcc64b2ff8d2339e60048c397b43"
+    },
+    "runner": "887a453b56562724882133718d2b38a705753f37ce190bd2685a2404b6f2aa63",
+    "helpers": [
+      "26c8096ccf209e041156703fbe91f0c6d60804182394c456a5b479a67f2b217d",
+      "15700953746cc289728aedee09c41c86589fc3286ea232b884a3112bccb17090"
+    ],
+    "cases": [
+      {
+        "case": "allow",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "wrong-host",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "wrong-port",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "wrong-method",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "wrong-path",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "wrong-grant",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "stale",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "oversized",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "incomplete",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "non-200",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "stall",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "disconnect",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": true,
+        "client_udp_releases": 2
+      }
+    ],
+    "tag": "nbsr-connector-stage5-02f9c4fedeef",
+    "events": [
+      "PASS allow",
+      "PASS wrong-host",
+      "PASS wrong-port",
+      "PASS wrong-method",
+      "PASS wrong-path",
+      "PASS wrong-grant",
+      "PASS stale",
+      "PASS oversized",
+      "PASS incomplete",
+      "PASS non-200",
+      "PASS stall",
+      "PASS disconnect"
+    ],
+    "passed": true,
+    "workers_exit_zero": true,
+    "removed": [],
+    "seconds": 13.358568751000007
+  },
+  "vm": {
+    "profile": "stage5-private-origin-pair-v1",
+    "mode": "vm",
+    "sha256": {
+      "go-connector": "b12f808a8139e08728b2e3f7c26cfbeade17040a34a3bf5e780cf7fc96fc3fc4",
+      "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+      "stage5_local.py": "dcf5c5eb2b994677b28c2c85657006546d5cbebf38972baddae1a237af2e73de",
+      "rust-stage3-live": "e36a702a1105e32129242b69405883b19f0bdcc64b2ff8d2339e60048c397b43"
+    },
+    "runner": "887a453b56562724882133718d2b38a705753f37ce190bd2685a2404b6f2aa63",
+    "helpers": [
+      "26c8096ccf209e041156703fbe91f0c6d60804182394c456a5b479a67f2b217d",
+      "15700953746cc289728aedee09c41c86589fc3286ea232b884a3112bccb17090"
+    ],
+    "cases": [
+      {
+        "case": "allow",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "wrong-host",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "wrong-port",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "wrong-method",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "wrong-path",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "wrong-grant",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "stale",
+        "origin_requests": 0,
+        "connections": 0,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "oversized",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "incomplete",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "non-200",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "stall",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2
+      },
+      {
+        "case": "disconnect",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": true,
+        "client_udp_releases": 2
+      }
+    ],
+    "tag": "nbsr-connector-stage5-1f0ab013cd66",
+    "events": [
+      "server resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+      "server identity_verified",
+      "client resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+      "client identity_verified",
+      "server staged_sha256_verified",
+      "client staged_sha256_verified",
+      "PASS allow",
+      "PASS wrong-host",
+      "PASS wrong-port",
+      "PASS wrong-method",
+      "PASS wrong-path",
+      "PASS wrong-grant",
+      "PASS stale",
+      "PASS oversized",
+      "PASS incomplete",
+      "PASS non-200",
+      "PASS stall",
+      "PASS disconnect",
+      "server sockets_absent",
+      "client sockets_absent",
+      "server staging_removed",
+      "client staging_removed"
+    ],
+    "passed": true,
+    "workers_exit_zero": true,
+    "removed": [
+      "client",
+      "server"
+    ],
+    "seconds": 103.30060819999198
+  },
+  "records": {
+    "results\\local1.json": "2a470fc6864715e32928c3bb5ae9b7b98a416838f343730409d21b5edf918eea",
+    "results\\local2.json": "fe6a3ecdb9bf8975917286be2af651c52d03e5c25d9ac2690adbbdbf8cb934f2",
+    "results\\local3.json": "7742c31bd5c7a6f489e661f0e410fff3d03699cee1407318812ea46f5b1a5c47",
+    "results\\local4.json": "c3bb51392f9559eaae78b81bf59f1a47046bfa7781df7adc4e6afc53c50e2fcd",
+    "results\\vm1-cleanup.json": "ada854502e97b2ce0cc7c8944cabe584831135de915168f5f4e62eadf09d8fac",
+    "results\\vm1.json": "93b6926c08570fbaf42f2cac16e94fee2370865d3ad83cf20cce90b3174c3855",
+    "results\\vm2.json": "7267beaeb468549d1d5782c03691e7f1fbf44c6d3c5f7f9ba11d3395b4081a34",
+    "results\\vm3.json": "f8a32dc193ac9761350fe024b3dfcfc62e15bc5a4c0fb8c2b1fc2750b62e0824",
+    "runner-tests.log": "ed261c3b38652f6146251ab756c5ef20b59a0d47d512533e024dc9bcd40cfca8",
+    "race.log": "8d21c3fbba42610c29df3035ecc726cb845472ef4fa63f185502797402cfe6e8",
+    "rust.json": "99fbc88ee641b6752ab95be2c13cecc8d65faff67c1bad1a26e3851c19f8a5d7",
+    "go-build.json": "3c615cc61f7e7836f16959b05dfcb7fd5a6f77bf464cd5ffd2b1a8c1b341f541",
+    "local-original.log": "a8161f7087ba93428504477e63722660bcf3444785ec8d36c0c2c8d41e65308f"
+  }
+}

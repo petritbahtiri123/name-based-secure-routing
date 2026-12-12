@@ -101,3 +101,67 @@ connections and checks the exact request. The disconnect fixture signals
 receipt before the gateway closes the connection and exercises a fresh
 registration to check for replay. Remove the disposable container and its
 dedicated network after the run. See the [local results](../../docs/reviews/2026-12-12-stage5-local-origin.json).
+
+### Split Stage 5 fixture
+
+Use the same Linux build commands above with the pair-aware sources. Copy
+the connector scripts `stage5_local.py`, `vm_pair.py` and `vm_pair_stage4.py`
+from `interop/nbsr-go-peer/connector/` next to the three executables
+without changing its bytes. In the internal container mount a fresh writable
+results directory at `/results`. Run the supervisor from the read-only source
+tree with Python 3.10 or later.
+
+```sh
+python3 -B /src/interop/nbsr-go-peer/connector/vm_pair_stage5.py --artifacts /artifacts --evidence /results/local.json
+```
+
+Only after separate authorization for the test pair, run from the controller
+at the repository root with the same files and a new evidence path.
+
+```sh
+python -B interop/nbsr-go-peer/connector/vm_pair_stage5.py --artifacts "$ARTIFACTS" --verified-local "$RESULTS/local.json" --evidence "$RESULTS/vm.json"
+```
+
+The controller checks the local matrix and file hashes, both host identities,
+resources and the client-side short name. It verifies SHA-256 after transfer.
+The Rust gateway runs HELLO/P2D locally. Registration and the private-origin
+request and response use the same cross-host QUIC connection to the Go worker.
+The adapter and temporary TCP sink both run on the client host. The sink
+reports exact request and connection counts. For disconnect the gateway waits
+for a receipt over supervisor IPC before closing QUIC. A new registration
+must cause no replay. The test uses fixture authority and logical lease time.
+
+Require both worker exits, ownership and socket receipts, no remaining UDP
+bindings or TCP listeners on recorded ports and removal of both staging roots.
+Inspect retained evidence on failure. Never remove an unconfirmed worker's
+directory or assume a failed attempt cleaned up.
+
+### Stage 5 development acceptance, 2026-12-12
+
+The [retained pair evidence](../../docs/reviews/2026-12-12-stage5-two-vm-origin.json)
+records 12/12 local and 12/12 two-VM passes with identical artifact hashes
+and sink observations. The run used base `7dd38f5f0147b9fd2e51d11988a29396830dc811`
+plus the recorded working-tree patch. Source and patch hashes describe the
+trial before this acceptance note and a formatting-only line split in
+the Stage 4 helper. The records index hashes local logs. For a new run,
+generate fresh local evidence with the same helper bytes on both runs.
+
+| Cases | Observed result per case |
+| --- | --- |
+| allow | One TCP request and the exact HTTP 200 response at the application |
+| wrong-host, wrong-port, wrong-method, wrong-path, wrong-grant, stale | Zero TCP connections and zero origin requests |
+| oversized, incomplete, non-200, stall | One request, no response payload forwarded |
+| disconnect | One confirmed request before QUIC close, no replay on fresh registration |
+
+The first local supervisor missed unregistered receipts. The first VM run
+failed hostname resolution and required explicit removal of four fixture
+databases after process exit. Both roots were then confirmed absent. The
+second VM run reached ten passes before timeout and removed both roots.
+The final run used the verified short name and compressed transfer with
+post-decompression checks. It took 103.3 seconds including remote cleanup.
+Both workers exited successfully. Each case released two client UDP sockets.
+Both hosts confirmed socket checks and removal of their staging directories.
+
+This completes the single-request development matrix. Production authority,
+a separate network hop for HELLO/P2D and a separately hosted backend remain
+outside this evidence.

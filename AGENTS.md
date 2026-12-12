@@ -767,3 +767,9 @@ Run the standalone Go files explicitly. Keep the backend target on the
 origin side. Judge denial and replay from the TCP sink counts, including
 when the adapter reports a failed completion. This development fixture
 uses an internal Docker network, private test PKI and logical lease time.
+
+The opt-in Stage 5 pair supervisor is `interop/nbsr-go-peer/connector/vm_pair_stage5.py`.
+Follow the split fixture instructions in the same document. Keep the local
+matrix as the prerequisite and require separate VM authorization before using
+`--verified-local`. Preserve the private handoff and report cross-host relay
+separately from gateway-local HELLO/P2D and client-local origin TCP.

@@ -537,3 +537,12 @@ the same two Rust worker entry points, Go workers, TLS and receipt parser as the
 pair profile. The remote launcher pins the client/server addresses separately.
 For each case, the normal `vm_pair.py --stage4-case CASE` manifest gate applies.
 Use `--run-vm` only for a separately authorized two-host trial.
+
+### Stage 5 private-origin relay
+
+The [development matrix and reproduction steps](../../../deploy/isp-federation-poc/PRIVATE_ORIGIN_FIXTURE.md#split-stage-5-fixture)
+cover a single request over the registered QUIC connection. The
+[two-VM record](../../../docs/reviews/2026-12-12-stage5-two-vm-origin.json)
+includes the local prerequisite, binary hashes, sink counts and cleanup.
+For this supervisor, supplying `--verified-local` starts remote work and
+requires separate authorization.

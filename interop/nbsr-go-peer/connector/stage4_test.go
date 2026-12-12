@@ -68,8 +68,8 @@ func runStage4Reconnect(t *testing.T, decoder *json.Decoder, cfg loopConfig, now
 		}
 		fmt.Printf("STAGE4_REGISTERED session=%d\n", attempt)
 		if os.Getenv("NBSR_STAGE5_CASE") != "" {
-			if remote {
-				t.Fatal("local relay only")
+			if !stage5Scope(remote, os.Getenv("NBSR_STAGE5_PAIR"), os.Getenv("NBSR_STAGE4_SPLIT")) {
+				t.Fatal("invalid relay profile")
 			}
 			serveOriginOnce(t, p, c)
 		}
@@ -151,6 +151,24 @@ func TestStage4SplitScope(t *testing.T) {
 		_, err := stage4SplitScope(row.endpoint)
 		if (err == nil) != row.want {
 			t.Fatalf("scope %q %q: %v", row.mode, row.endpoint, err)
+		}
+	}
+}
+
+func stage5Scope(remote bool, pair, split string) bool {
+	return remote && pair == "vm" && split == "vm" ||
+		!remote && (pair == "local" && split == "local" || pair == "" && split == "")
+}
+
+func TestStage5Scope(t *testing.T) {
+	for _, remote := range []bool{true, false} {
+		for _, pair := range []string{"", "local", "vm", "unknown"} {
+			for _, split := range []string{"", "local", "vm", "unknown"} {
+				want := pair == split && (remote && pair == "vm" || !remote && (pair == "" || pair == "local"))
+				if stage5Scope(remote, pair, split) != want {
+					t.Fatal("unexpected relay scope", remote, pair, split)
+				}
+			}
 		}
 	}
 }
