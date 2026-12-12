@@ -123,6 +123,7 @@ def make_fixture(mode, *, count=None, enforcement=1, record_changes=None, **opti
     envelope[7] = {1:record[4],2:record[5],3:record.get(8)}
     # Preserve the caller's explicit event binding from the parent fixture.
     old = dec(package[4])
+    validation["now"] = context["validation"]["now"]
     envelope[8] = old[8]
     validation["expected_request_event_transition_id"] = old[8][2].hex()
     signature_context = oracle.expected_signature_context(envelope,group,oracle.capability_session_binding(validation))

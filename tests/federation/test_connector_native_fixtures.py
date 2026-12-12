@@ -75,7 +75,8 @@ def test_native_registered_r2_targets_the_actual_registered_kar_inventory():
 def test_native_currentness_retained_bytes_match_python():
     for name in ("connector_currentness_native.json", "connector_currentness_native_epoch.json"):
         j=json.loads((ROOT/name).read_text())
-        raw=lambda v:bytes.fromhex(v)
+        def raw(v):
+            return bytes.fromhex(v)
         def role(r,label):
             return SourceRole(label,raw(r["kid"]),Ed25519PublicKey.from_public_bytes(raw(r["key"])),r["not_before"],r["expires"])
         s=j["source"]
@@ -136,3 +137,25 @@ def test_native_r2_successor_has_fresh_exact_source_coverage():
             inputs["lower"],inputs["upper"],status_unavailable=False,retained_state=enc(state))
         assert dec(verified.state_bytes)==candidate
         assert len(candidate[3])==1
+
+
+def test_stage6_current_export_matches_original_signed_inputs():
+    from scripts.stage6_local_current import authority, render
+
+    original = json.loads((ROOT / "connector_bootstrap_native_epoch.json").read_bytes())
+    assert json.loads(json.dumps(authority(1750000100))) == original
+    epoch = json.loads(render(1750000100))
+    expected = json.loads((ROOT / "connector_bootstrap_native_r2_epoch.json").read_bytes())
+    # Publication successors are a separate retained replay test.
+    assert epoch["bootstrap"] == {k: v for k, v in expected.items() if k != "successors"}
+    assert epoch["route"] == json.loads((ROOT / "connector_gateway_route_development.json").read_bytes())
+    assert epoch["revocations"] == json.loads((ROOT / "connector_registered_r2_native.json").read_bytes())["rows"]
+    other = json.loads(render(1750000200))
+    body = dec(bytes.fromhex(other["bootstrap"]["registration"]))
+    assert other["bootstrap"]["pair"]["lower"] == other["route"]["now"] == 1750000200
+    for row, old in zip(other["revocations"], epoch["revocations"], strict=True):
+        assert row["wire"] != old["wire"]
+        assert dec(bytes.fromhex(row["trust"]["target"]))[3] == body[9]
+        if row["mode"] == 1:
+            assert row["trust"]["controller"]["target"] == row["trust"]["target"]
+        assert dec(bytes.fromhex(row["trust"]["dependency_inventory"])) == body[10]

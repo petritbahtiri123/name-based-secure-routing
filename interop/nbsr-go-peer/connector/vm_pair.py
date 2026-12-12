@@ -9,6 +9,7 @@ import re
 import uuid
 from pathlib import Path
 import queue
+import shlex
 import subprocess
 import threading
 import time
@@ -99,17 +100,39 @@ def checked(result, msg):
     return result.stdout
 
 
-def stage(role, expected_hashes, *, compress=False):
+# Only the fixed artifact list determines names and lengths. The xz stream
+# contains no paths. Never extract an archive or accept a partial transfer.
+RECEIVE_BUNDLE = """
+import json, lzma, sys
+with lzma.open(sys.stdin.buffer, 'rb') as src:
+    for name, size in json.loads(sys.argv[1]):
+        data = src.read(size)
+        if len(data) != size:
+            raise ValueError('short transfer')
+        with open(name, 'xb') as dst:
+            dst.write(data)
+    if src.read(1):
+        raise ValueError('extra bytes')
+"""
+
+
+def stage(role, expected_hashes, *, compress=False, bundle=None):
     files = FILES[role]
     for name in files:
         if hashlib.sha256((HERE / name).read_bytes()).hexdigest() != expected_hashes[name]:
             raise ValueError("artifact changed after validation")
+    if bundle is not None:
+        if compress or not files or any(not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", name) for name in files):
+            raise ValueError("invalid bundle selection")
+        manifest = [(name, (HERE / name).stat().st_size) for name in files]
+        if any(not 0 < size <= 64 << 20 for _, size in manifest) or sum(n for _, n in manifest) > 96 << 20:
+            raise ValueError("invalid bundle size")
     attempted.add(role)
     ip = HOSTS[role]
     check = f"""test "$(hostname -s)" = {role} && ip -o -4 addr show dev eth1 | grep -Fq " {ip}/24 " """
     checked(run(ssh(role, check + f" && umask 077 && mkdir -m 700 -- {ROOT}")), role + " identity or exclusive staging check failed")
     created.add(role)
-    packed = compress or "go-work" in FILES["client"]
+    packed = bundle is None and (compress or "go-work" in FILES["client"])
     if packed:
         import lzma
         for name in files:
@@ -117,7 +140,8 @@ def stage(role, expected_hashes, *, compress=False):
             if hashlib.sha256(lzma.decompress(item.read_bytes())).hexdigest() != expected_hashes[name]:
                 raise ValueError("packed executable mismatch")
     suffix = ".xz" if packed else ""
-    checked(run(["scp", *([] if packed else ["-C"]), *OPTS, *["./" + f + suffix for f in files], host(role) + ":" + ROOT + "/"], 65), role + " transfer failed")
+    if bundle is None:
+        checked(run(["scp", *([] if packed else ["-C"]), *OPTS, *["./" + f + suffix for f in files], host(role) + ":" + ROOT + "/"], 65), role + " transfer failed")
     # Pin the remote bytes to the validated manifest, even if local files change during SCP.
     hashes = [expected_hashes[f] + "  " + f for f in files]
     script = f"cd {ROOT} && printf '%s\\n' " + " ".join("'" + h + "'" for h in hashes) + " | sha256sum -c -"
@@ -130,7 +154,14 @@ def stage(role, expected_hashes, *, compress=False):
             script += " && chmod 700 rust-authority"
     if role == "server" and "request.cbor" in files:
         script += " && mkdir -p crates/nbsr-transport vectors/connector-registration-development-v1 && mv request.cbor vectors/connector-registration-development-v1/request.cbor"
-    checked(run(ssh(role, script)), role + " checksum/staging failed")
+    if bundle is not None:
+        receive = "python3 -B -c " + shlex.quote(RECEIVE_BUNDLE) + " " + shlex.quote(json.dumps(manifest))
+        command = f"cd {ROOT} && umask 077 && {receive} && {script}"
+        result = subprocess.run(ssh(role, command), input=bundle, cwd=HERE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, timeout=remaining(65))
+    else:
+        result = run(ssh(role, script))
+    checked(result, role + " checksum/staging failed")
     emit(role + " staged_sha256_verified")
 
 

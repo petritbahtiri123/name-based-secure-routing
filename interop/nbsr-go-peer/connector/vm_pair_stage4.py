@@ -42,7 +42,10 @@ def next_receipt(q):
     raise ValueError("worker EOF before receipt")
 
 
-def config(raw, kind, case, seq, remote):
+def config(raw, kind, case, seq, remote, *, local_epoch=None, signed_matrix=False):
+    if local_epoch is not None and ((remote and not signed_matrix) or case != CASES[0] or kind != "go" or type(local_epoch) is not int):
+        raise ValueError("invalid current registration scope")
+    start = 1750000100 if local_epoch is None else local_epoch
     if len(raw) > 128 * 1024:
         raise ValueError("fixture size")
     d = json.loads(raw)
@@ -55,14 +58,14 @@ def config(raw, kind, case, seq, remote):
             set(d) != {"seq", "endpoint", "registered", "allow", "material", "profile", "fixture"}
             or type(d["seq"]) is not int
             or d["seq"] != seq
-            or d["profile"] != "connector-stage4-split-v1"
+            or d["profile"] != ("connector-stage6-split-v2" if case == "stage6" else "connector-stage4-split-v1")
             or d["fixture"] is not True
         ):
             raise ValueError("application phase binding")
         expected = (
             [(False, False), (True, True), (True, False), (False, False), (True, True)]
             if case == CASES[0]
-            else [(True, True), (True, False)]
+            else [(True, True)] if case == "stage6" else [(True, True), (True, False)]
         )
         if (
             seq > len(expected)
@@ -78,7 +81,7 @@ def config(raw, kind, case, seq, remote):
         fields = {"Endpoint", "Case", "Now", "CA", "Cert", "Key", "ServerKey", "Request"}
         if case == CASES[0]:
             fields.add("PreviousCleanupSession")
-        if set(d) != fields or d["Case"] != case or type(d["Now"]) is not int or d["Now"] != 1750000100 + seq - 1:
+        if set(d) != fields or d["Case"] != case or type(d["Now"]) is not int or d["Now"] != start + seq - 1:
             raise ValueError("registration fixture binding")
         arrays = [d[k] for k in ("CA", "Cert", "Key", "ServerKey", "Request")]
         if case == CASES[0] and d["PreviousCleanupSession"] != [115] * 16:

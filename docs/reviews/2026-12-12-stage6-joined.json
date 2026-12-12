@@ -1,0 +1,215 @@
+{
+  "base": "da18b3285aa2bfee3e795e963abc1a2742c0a884",
+  "dirty_sources_sha256": {
+    "client/nbsr-go-client/cmd/nbsr-client/main.go": "4c5f9cc74fb5373163f4e6b408dce55f049f71ba20a7c72f0c559c69472438e1",
+    "client/nbsr-go-client/cmd/nbsr-operator/main.go": "da24af32c25b49aa423d8a958bace17a519ceb2c2e2ad8214b90e7f6a268afdb",
+    "client/nbsr-go-client/internal/adapter/proxy/service.go": "86cc8592ea4af64a233c25c7b075662f31d7f0e9cdd519c58f670a18a150ca9a",
+    "client/nbsr-go-client/internal/adapter/proxy/service_test.go": "c489e7b7ae920fc794f22a539ea4b7a1b76fb88cd3fe59ea6eaf055e2b323507",
+    "client/nbsr-go-client/internal/authority/runtime_current_test.go": "51046490e1953de7e47db7838c42044a31f71df9733c06920378d47d37b958b7",
+    "client/nbsr-go-client/internal/authority/runtime_deadline_test.go": "1dfaf4535bd6fb2d9664916eca2b73dcbb78a3e7b33fd2372267dc770e6e4a11",
+    "client/nbsr-go-client/internal/authority/runtime_http.go": "4bd5bfa788e26cf546840e2c3b1ec527ae5cb8cc8d8bf90d92bba05d4b04dfb8",
+    "client/nbsr-go-client/internal/authority/runtime_route.go": "6bd3ec91f94b963b69ecebeed1c63e6547c25c3f4ea1e1bcd3151384444e940a",
+    "client/nbsr-go-client/internal/authority/runtime_route_test.go": "1d5bad2305bc5b78ba47fe3adc85e993a3d6104ec6077548085c9f19debadd06",
+    "client/nbsr-go-client/internal/authority/runtime_stage6_development_test.go": "614b46f08824b23e523cdfc074ade35195d7fafeb91c50f8cd869056e0406d9f",
+    "client/nbsr-go-client/internal/stage6/disabled.go": "10ee721ad6d4711151998f571b66f5028025024515e4ed8a875ffec23eec62e3",
+    "client/nbsr-go-client/internal/stage6/launch.go": "7eb919ccc079367f6f30946a9514c81485b32aba9baabbfe5cfcad8bd4d11474",
+    "client/nbsr-go-client/internal/stage6/launch_linux.go": "2f012a4ddd6afe3f956ee295a6f106f49d251c3a58e1f34beacff69d4999d48a",
+    "client/nbsr-go-client/internal/stage6/launch_test.go": "c48309579c991edb494269fddca91761aaf6cdb990412288a0d5a01e57d6de7d",
+    "interop/nbsr-go-peer/wirepeer/stage6_development.go": "917f3bfba53cfc599f1fdf721c657951bc69b2a105e1b5b2cd16122623edd3fc",
+    "scripts/stage6_local_current.py": "8b3620db5c8f84ecc82a49c6b56432f9ba4358a6dec06f513dcbf625cb1c6ada",
+    "client/nbsr-go-client/internal/adapter/proxy/listener.go": "430d241442c832dc70aaf0aa9040dc2dfabd36b3f844f3c0ae3405437d8c6859",
+    "client/nbsr-go-client/internal/authority/restart.go": "bcd281d543a218130ffd7be863b276fbcf08828e6f85660488dbdab4a5994160",
+    "client/nbsr-go-client/internal/authority/runtime.go": "9d7d844e790523c4ff322d1dd8b0aa5f4a5a6f809d6dbfc3453048b1e376c7b4",
+    "client/nbsr-go-client/internal/authority/runtime_test.go": "d1604a2c6a3f4b501ccde9eff23d1dfdbe9664d0cd8827600adf6b994d18c8f9",
+    "client/nbsr-go-client/internal/resolution/runtime_binding.go": "c8356a011433c5ef7e248b3877ca72bc8876885e88eb90f818658ebd9a45b27d",
+    "crates/nbsr-connector-stage3/tests/connector_stage3_live.rs": "0e97964971ea4647251373d87d9101ab7ecd2ed2ef0d3ee1f6a6d1fe48d48969",
+    "crates/nbsr-transport/tests/support/connector_commissioned_fixture.rs": "7bbd7145555318ee7e19898dd0482bdbf9ce72ad1a94b499d545bca2e6ce0166",
+    "crates/nbsr-transport/tests/support/connector_gateway_admission.rs": "d9565f4de4203ff6897ceb2b25245771e867cce46155421b36f9dea0de32c736",
+    "crates/nbsr-transport/tests/support/connector_p2d.rs": "0af4e8e85f97596211f0201e0a7b4ec0b95f717855071990e49c9a5fc52b6a8f",
+    "crates/nbsr-transport/tests/support/connector_p2d_split.rs": "3ff1025e0a50822e5e42f604e5bb7bf7d8373e5b573f1aa47f2928c61543b491",
+    "interop/nbsr-go-peer/connector/stage4_test.go": "bcb20934495cf068db9beecb430b86dd50ca207d853d1be3806e6597b819ad7f",
+    "interop/nbsr-go-peer/connector/stage5_local.py": "28531cf99574b27a0a8ffedd4b955ea74f8a26455bdeff3e9209c64671752ff5",
+    "interop/nbsr-go-peer/connector/test_vm_pair.py": "71b1ee9188a580b6925677702c0b0aa3d7a848cd781f9b451fb86dcc7b36948c",
+    "interop/nbsr-go-peer/connector/vm_pair_stage4.py": "5e54d56a31de918654ca2a638b36b20b3e216c39d6ab08339600584c987b713c",
+    "interop/nbsr-go-peer/connector/vm_pair_stage5.py": "05f740ef20c6b26c8c88a2a728385cb97eba1781fbb7c12bd27fda38424d6ec3",
+    "scripts/check_connector_gateway_route_fixture.py": "8740f8de323bc87b3116e438fb35e21f72888155c51d6a016eeca06b9a9c50cc",
+    "scripts/revocation_inclusion_all_modes.py": "a378d087071b1f376b9a1579426fa16b9f7c0903af9d9f349d63b42e5bc00bb7",
+    "scripts/revocation_inclusion_v2.py": "10e8a8ce109daaa672a824fb7f993b8ba2ca80d9a0dd8c05fdf072df4b8017ce",
+    "tests/federation/test_connector_native_fixtures.py": "86395c70ecd6f4b5c0394e760ee2c43bb23fe82436c314d9d037519af4e58e0d"
+  },
+  "scope": "Local development only. Public test signers, wall-clock epoch, signed logical registration time steps, no VM.",
+  "profile": "stage6-local-current-v1",
+  "artifacts_sha256": {
+    "go-connector": "afafa25c7ec4c1da372ffd7af49f8839162dc189e0c725420dbfcebecc11897c",
+    "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+    "stage5_local.py": "28531cf99574b27a0a8ffedd4b955ea74f8a26455bdeff3e9209c64671752ff5",
+    "nbsr-client": "6dc2c7b79f4dd010061019dfb9acad2ba81c3d2c9e1ff65efc5b92e0055a2548",
+    "nbsr-operator": "7c71ad6e679968e54819e6f8f9746aa75672b00a1464d8c4eb72115a50cdf7bd",
+    "go-stage6": "0cc2cd72cfdecce906f6dff9971851e82629790b67f6f620cc61ad9984d9daee",
+    "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+    "route-grant-sign1.cose": "fbb7f3d48699fca2eedd7b2f331613c81edccfdcd5f2348726bde8aa022fa56f",
+    "test-only-route-grant-ed25519-public.hex": "40d359139cfd8af4ff3ebfbf9c8845468ca7876582189c11d3293b832f660632",
+    "test-only-session-ed25519-seed.hex": "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a",
+    "connector_gateway_route_development.json": "4d8f1aa64a19eab7f9dc694d39ee7c169785dd88c3abddc1310e728a4fe92811",
+    "rust-stage3-live": "f3775985a2dd9b7b32598e6e2211b02532ae88fe36ceae5cc56677349875d43e"
+  },
+  "helpers": [
+    "26c8096ccf209e041156703fbe91f0c6d60804182394c456a5b479a67f2b217d",
+    "5e54d56a31de918654ca2a638b36b20b3e216c39d6ab08339600584c987b713c"
+  ],
+  "epoch": 1797079380,
+  "epoch_sha256": "d372e4a259c9725e0c2135e5a4866bc68def82d4fcae835e3483f84b4aee0a8d",
+  "http_pairs": 3,
+  "case_per_pair": {
+    "case": "allow",
+    "origin_requests": 1,
+    "connections": 1,
+    "disconnect_confirmed": false,
+    "client_udp_releases": 2,
+    "application_quic": true,
+    "connector_quic": true,
+    "port": 8443,
+    "enrollment": "separate-fixture-http2",
+    "fresh_pop": true,
+    "restart_denied": true,
+    "stale_proof_rejected": true,
+    "response": 200,
+    "proxy_released": true
+  },
+  "replacement": {
+    "profile": "stage6-local-replacement-v1",
+    "mode": "local",
+    "passed": true,
+    "previous_credit_denied": true,
+    "new_session": true,
+    "new_channel": true,
+    "witness_removed": true
+  },
+  "native_controls": {
+    "expiry": "denied",
+    "reconnect": "delivered",
+    "signed_revocation_denied": [
+      "controller",
+      "normal",
+      "emergency"
+    ],
+    "delivered": 2,
+    "denied": 4,
+    "scope": "Rust HELLO/P2D and gateway, separate from HTTP"
+  },
+  "stale_epoch": "Rejected before launch",
+  "python_passed": 150,
+  "runner_passed": 48,
+  "rust_regression_passed": 6,
+  "stage5_passed": 12,
+  "prior_failures": {
+    "rust1": "missing SHA import",
+    "rust2": "digest format",
+    "neg1": "controller target still referenced old registration, corrected and regression tested"
+  },
+  "receipts_sha256": {
+    "allow": "76684c2a1f414de4ec6db3f10d5780e39fa3e65e70941bc2bf735b74e9dd6094",
+    "final": "7d2c388d852a9ca5dbd6c13946e9473548fe9cfd6e44ccdc1b696009119b3274",
+    "stage5": "1d38dd93c322de447e773ba5b3f25d96b207aa2f1fb7466b7d6aedbf910d1185",
+    "v4": "84e549936654b1f49503eba0ce2ec2a7387051dbd29a1726fd59849914b58586"
+  },
+  "supervised": {
+    "rust4": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 26.023,
+      "log_sha256": "dc4fcadad22e699c79c5002a723c4e43fb30adcecf15ef279abb1ed917c4b7cb"
+    },
+    "go1": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 5.042,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build-cli": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 1.009,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "race": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 35.593,
+      "log_sha256": "3eef611a0dadfb30a23ec4bb3a12544e44e48a78f16f6f1c6f34b55541a51fe6"
+    },
+    "vet": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 2.526,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "native": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 1.886,
+      "log_sha256": "d6af692faca5d8e024dc68a4d9805cd0712f4cbd238cc68c886fb351d622ce28"
+    },
+    "allow": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 2.647,
+      "log_sha256": "a61ad62d1a9acf263f1f3afd3c7da876ce7829970f262ae04e8ae7b6b97b09d1"
+    },
+    "final": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 4.429,
+      "log_sha256": "e6e6c9d5b7dcd8c7baab12ea81fb71b8775e316b165fa69d0588cd091386cb37"
+    },
+    "controls": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 2.923,
+      "log_sha256": "92fb59df5f51c8f36dc0f86325568e8c891b1763f9097a339fb44a3c79a87ade"
+    },
+    "reg": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 1.684,
+      "log_sha256": "cd5a6441785cabfd5601226fb64431968d43b75695b93ea7dfa4ab74090ce270"
+    },
+    "v4": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 2.668,
+      "log_sha256": "6aa77d58f91c9bd395016aec627e71e17bd3054585f1087cd05edfe1dd3294e6"
+    },
+    "stage5": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 18.198,
+      "log_sha256": "d0159ad9d16f7a0896c11a2d6f481a0e179e50eb30aa5529d029becd57ab5f7a"
+    },
+    "rust1": {
+      "exit": 101,
+      "cleanup": true,
+      "seconds": 33.023,
+      "log_sha256": "b5c3732072306da310778c48cd2a413bd544c582afd56c32a3aaaaac255e2ec5"
+    },
+    "rust2": {
+      "exit": 101,
+      "cleanup": true,
+      "seconds": 17.754,
+      "log_sha256": "558f3b6cba441bd8b9a2d89a546a9bff022c06a9c29ee1bd965b6149f4145d1e"
+    },
+    "neg1": {
+      "exit": 101,
+      "cleanup": true,
+      "seconds": 1.396,
+      "log_sha256": "86928bb49d64a276be39eb133e0720cdd6fd6cb7e455d5fa14ba1f736959932c"
+    },
+    "expired": {
+      "exit": 1,
+      "cleanup": true,
+      "seconds": 1.149,
+      "log_sha256": "6ad538ec44fd6930294eaa32dbeb74ec49980824675bc62ff04b3bd9c071af3e"
+    }
+  },
+  "local_cleanup": "Network removed and no matching containers"
+}

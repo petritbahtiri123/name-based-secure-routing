@@ -17,8 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "crates/nbsr-transport/tests/fixtures/connector_gateway_route_development.json"
 
 
-def build(wrong_name=False):
-    now = 1750000100
+def build(wrong_name=False, *, now=1750000100):
     grant = replace(
         _route_grant(),
         not_before=now - 60,

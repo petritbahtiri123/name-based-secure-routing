@@ -1,0 +1,301 @@
+{
+  "profile": "stage6-live-development-v1",
+  "date": "2026-12-12",
+  "base": "da18b3285aa2bfee3e795e963abc1a2742c0a884",
+  "dirty": true,
+  "decision": "Milestone 6 closed for development only. Pilot and production disabled.",
+  "scope": "Two cross-host QUIC legs. One-shot Linux enrollment and verified ACP freshness after process replacement. Operator requests on-demand fixture signing from controller. R2 delivered after stream admission. Operator restart denial uses a separate simulated notification.",
+  "limits": [
+    "Test keys and supervised process-local restore anchor only",
+    "No commissioned time, reboot-safe custody, live revocation feed or private origin isolation claim",
+    "No pilot, production, benchmark or throughput claim"
+  ],
+  "sources": {
+    "client/nbsr-go-client/cmd/nbsr-client/main.go": "4c5f9cc74fb5373163f4e6b408dce55f049f71ba20a7c72f0c559c69472438e1",
+    "client/nbsr-go-client/cmd/nbsr-operator/main.go": "da24af32c25b49aa423d8a958bace17a519ceb2c2e2ad8214b90e7f6a268afdb",
+    "client/nbsr-go-client/internal/adapter/proxy/service.go": "86cc8592ea4af64a233c25c7b075662f31d7f0e9cdd519c58f670a18a150ca9a",
+    "client/nbsr-go-client/internal/adapter/proxy/service_test.go": "c489e7b7ae920fc794f22a539ea4b7a1b76fb88cd3fe59ea6eaf055e2b323507",
+    "client/nbsr-go-client/internal/authority/runtime_current_test.go": "bcaf0717c2e692c013020cc8762d70b3aefc8c7341f89a5a0e6a2bfa35ac32c6",
+    "client/nbsr-go-client/internal/authority/runtime_deadline_test.go": "1dfaf4535bd6fb2d9664916eca2b73dcbb78a3e7b33fd2372267dc770e6e4a11",
+    "client/nbsr-go-client/internal/authority/runtime_http.go": "4bd5bfa788e26cf546840e2c3b1ec527ae5cb8cc8d8bf90d92bba05d4b04dfb8",
+    "client/nbsr-go-client/internal/authority/runtime_live_test.go": "a4ea3f6b6876b7c4ab3b247f45d16b7bf0f3f7b88d2415031f70666746c12905",
+    "client/nbsr-go-client/internal/authority/runtime_route.go": "6bd3ec91f94b963b69ecebeed1c63e6547c25c3f4ea1e1bcd3151384444e940a",
+    "client/nbsr-go-client/internal/authority/runtime_route_test.go": "5ba9d2ded320714bb821281b8017ad58e46edff5f5e7cce777955371d2012f52",
+    "client/nbsr-go-client/internal/authority/runtime_stage6_development_test.go": "65bb8ab4ec77beee563e5d83500858c78c97237b40f435658ccc0de20f287a9b",
+    "client/nbsr-go-client/internal/stage6/disabled.go": "10ee721ad6d4711151998f571b66f5028025024515e4ed8a875ffec23eec62e3",
+    "client/nbsr-go-client/internal/stage6/launch.go": "7eb919ccc079367f6f30946a9514c81485b32aba9baabbfe5cfcad8bd4d11474",
+    "client/nbsr-go-client/internal/stage6/launch_linux.go": "f35c574cc4998324ffb070d1c5ef9b758cc549137eaa004dfb57237b39b16f35",
+    "client/nbsr-go-client/internal/stage6/launch_test.go": "c48309579c991edb494269fddca91761aaf6cdb990412288a0d5a01e57d6de7d",
+    "interop/nbsr-go-peer/wirepeer/stage6_development.go": "917f3bfba53cfc599f1fdf721c657951bc69b2a105e1b5b2cd16122623edd3fc",
+    "scripts/stage6_local_current.py": "b4cd403c4cb2332e6e7cd98bcea816f915d921802c13fd45aaea8697a4174e1f",
+    "client/nbsr-go-client/internal/adapter/proxy/listener.go": "430d241442c832dc70aaf0aa9040dc2dfabd36b3f844f3c0ae3405437d8c6859",
+    "client/nbsr-go-client/internal/authority/restart.go": "bcd281d543a218130ffd7be863b276fbcf08828e6f85660488dbdab4a5994160",
+    "client/nbsr-go-client/internal/authority/runtime.go": "9d7d844e790523c4ff322d1dd8b0aa5f4a5a6f809d6dbfc3453048b1e376c7b4",
+    "client/nbsr-go-client/internal/authority/runtime_test.go": "d1604a2c6a3f4b501ccde9eff23d1dfdbe9664d0cd8827600adf6b994d18c8f9",
+    "client/nbsr-go-client/internal/resolution/runtime_binding.go": "c8356a011433c5ef7e248b3877ca72bc8876885e88eb90f818658ebd9a45b27d",
+    "crates/nbsr-connector-stage3/tests/connector_stage3_live.rs": "391684749bd19d5187c3f5bd9fc4f8af7c7284cf1c9275729acd120a62aacc53",
+    "crates/nbsr-transport/tests/support/connector_commissioned_fixture.rs": "7bbd7145555318ee7e19898dd0482bdbf9ce72ad1a94b499d545bca2e6ce0166",
+    "crates/nbsr-transport/tests/support/connector_gateway_admission.rs": "d9565f4de4203ff6897ceb2b25245771e867cce46155421b36f9dea0de32c736",
+    "crates/nbsr-transport/tests/support/connector_p2d.rs": "0af4e8e85f97596211f0201e0a7b4ec0b95f717855071990e49c9a5fc52b6a8f",
+    "crates/nbsr-transport/tests/support/connector_p2d_split.rs": "0591c0e7971845fb8e878851f9489adcdeec67d6c462c0711198c67291659146",
+    "interop/nbsr-go-peer/connector/stage4_test.go": "bcb20934495cf068db9beecb430b86dd50ca207d853d1be3806e6597b819ad7f",
+    "interop/nbsr-go-peer/connector/stage5_local.py": "39d042f384a19d277b3cff739c0fbc3e91ee426733839de57747389693312975",
+    "interop/nbsr-go-peer/connector/test_vm_pair.py": "1041667fc6ec97c24e0e4da65abb70ef3cb97e76d2e8b49951d7bba103e50eb2",
+    "interop/nbsr-go-peer/connector/vm_pair.py": "69ae30ef99e88f37b3e30e2b4c59290081c8954add497782216041a20eed4f85",
+    "interop/nbsr-go-peer/connector/vm_pair_stage4.py": "96618b7fa50108d7a588bab13cfda09ae2d9bb0d425b2cd687fad91d4361f3e3",
+    "interop/nbsr-go-peer/connector/vm_pair_stage5.py": "8acf6e37a3af6571a9804efb46a06630459988535b0af1a8b6edc7688f833166",
+    "scripts/check_connector_gateway_route_fixture.py": "8740f8de323bc87b3116e438fb35e21f72888155c51d6a016eeca06b9a9c50cc",
+    "scripts/revocation_inclusion_all_modes.py": "a378d087071b1f376b9a1579426fa16b9f7c0903af9d9f349d63b42e5bc00bb7",
+    "scripts/revocation_inclusion_v2.py": "10e8a8ce109daaa672a824fb7f993b8ba2ca80d9a0dd8c05fdf072df4b8017ce",
+    "tests/federation/test_connector_native_fixtures.py": "86395c70ecd6f4b5c0394e760ee2c43bb23fe82436c314d9d037519af4e58e0d"
+  },
+  "runner": "8acf6e37a3af6571a9804efb46a06630459988535b0af1a8b6edc7688f833166",
+  "helpers": [
+    "69ae30ef99e88f37b3e30e2b4c59290081c8954add497782216041a20eed4f85",
+    "96618b7fa50108d7a588bab13cfda09ae2d9bb0d425b2cd687fad91d4361f3e3"
+  ],
+  "artifacts": {
+    "go-connector": "afafa25c7ec4c1da372ffd7af49f8839162dc189e0c725420dbfcebecc11897c",
+    "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+    "stage5_local.py": "39d042f384a19d277b3cff739c0fbc3e91ee426733839de57747389693312975",
+    "nbsr-client": "daa204ada46ae0f044f884c98b9c41d14c58abea77fe3b2327ca58858967adc1",
+    "nbsr-operator": "0ee5e031f4e639d9cc7532546d5e2380e419a07cc0abe40feaa104a5709ccfb1",
+    "go-stage6": "d9a18fff2fc855b7d73036ad603ba264b03db4fab444462cbfa6a4bbb77508bf",
+    "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+    "route-grant-sign1.cose": "fbb7f3d48699fca2eedd7b2f331613c81edccfdcd5f2348726bde8aa022fa56f",
+    "test-only-route-grant-ed25519-public.hex": "40d359139cfd8af4ff3ebfbf9c8845468ca7876582189c11d3293b832f660632",
+    "test-only-session-ed25519-seed.hex": "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a",
+    "connector_gateway_route_development.json": "4d8f1aa64a19eab7f9dc694d39ee7c169785dd88c3abddc1310e728a4fe92811",
+    "rust-stage3-live": "0b81db892938a7ad88dd314fc60a9a1a286da179e7cf601f0b172f43e65ad274"
+  },
+  "cases": [
+    {
+      "case": "allow",
+      "origin_requests": 1,
+      "connections": 1,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": false,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 200,
+      "proxy_released": true
+    },
+    {
+      "case": "controller",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    },
+    {
+      "case": "normal",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    },
+    {
+      "case": "emergency",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    }
+  ],
+  "local": {
+    "receipt_sha256": "2d72b4871d1f650b4a3bf1bfa7a34736bc03846dc3a3f57b07f448ccc6a52b2c",
+    "epochs": [
+      {
+        "case": "allow",
+        "epoch": 1797084215,
+        "sha256": "5b20c6c2eba49ef75bf129b85b1c7b9c579ca248e8d2f8f93424672fb0168254",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "c82b7b82e8571fb43b720904341891255c6646debeaaf4137258c18006f97abf"
+      },
+      {
+        "case": "controller",
+        "epoch": 1797084216,
+        "sha256": "bc21f56f978d11c03b7cd93df6914814f9060a25a7084146a6a1bebc75864afd",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "1697084c8fc3ea85333263b77b07693c64fad82e48ff29484db776054d79076e",
+        "r2_sha256": "2cf08f05c68a924dcfbb117b98ca9571aa5b2f84fa3c70b69149805e7f09390e",
+        "revoked_restart_denied": true
+      },
+      {
+        "case": "normal",
+        "epoch": 1797084218,
+        "sha256": "e78e5ce38ea8828c84bc0e0e226f469186491350ee6e0eae80fb95eaf80479e1",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "871cca90198c493501f0daf4b78d791988f1d136b41e7b461d37f203202acf80",
+        "r2_sha256": "bc176cb140a15e9b8166d20cf5ae0e419fb3433832e3a9936968d226b7c48314",
+        "revoked_restart_denied": true
+      },
+      {
+        "case": "emergency",
+        "epoch": 1797084219,
+        "sha256": "a87b6e1f78b578ab320167b73b71fdc6491d5d22c2d3040d2bad53e69ec7dcdb",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "1654fc32c4878b25e24edee9ac7e40f3675c174dcc32073e082baa1e34e5c3ea",
+        "r2_sha256": "9ed124ddbbc54e2513a7ab448062e8d2c1e1d637fd3ece4b2efcbe639380d92d",
+        "revoked_restart_denied": true
+      }
+    ],
+    "seconds": 6.231136200003675,
+    "cleanup": "removed 3fb232b13007870345b23c93a85c481cb3fe65e6c6bb370fb6ea86c48a823e3c and no owned containers"
+  },
+  "vm": {
+    "receipt_sha256": "771ac57b768474b1e9fd54a9c2fe02819a4180ba22871b8d6799a94a73d83895",
+    "epochs": [
+      {
+        "case": "allow",
+        "epoch": 1797084280,
+        "sha256": "055661d9cb679a47ed101584913cfdf9aa416216be30b1daf6832ebd54b7d615",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "0fff1b2b83cbd42fa0a764a5126629c31135f13541dd0d5f734d144163f405a4"
+      },
+      {
+        "case": "controller",
+        "epoch": 1797084284,
+        "sha256": "995a201f4ad3ed42c77684f531e44c51ec89b7f614f210f042348ee62547488e",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "51da23234e26cc40f2df4e3b419578b018f466ca21d19334d7dfa2f8a547da9b",
+        "r2_sha256": "25c4f36926da7676c0fbb0577ed9f86c6fc128754b6c16fcbc6fdfd22449e456",
+        "revoked_restart_denied": true
+      },
+      {
+        "case": "normal",
+        "epoch": 1797084289,
+        "sha256": "a557d5fde7f3b9ee72c482eb6f37d626d194c8217d9c5cb48fa18371de25e4db",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "7bf6b0718584bc3e2e594e29fffd4ba4d98766588f22cab616fdcf95daa4cf1d",
+        "r2_sha256": "9b127a7ba684e2c9dcdff46e63ebea3b784bd2e2d24942ff98a5025f7b8c217f",
+        "revoked_restart_denied": true
+      },
+      {
+        "case": "emergency",
+        "epoch": 1797084294,
+        "sha256": "07ddeffeef69989cf0349c3e22facc2e94f27a55197b54dd0dbc3b33d1fa66f1",
+        "persisted_start": true,
+        "dynamic_issue": true,
+        "grant_sha256": "04a59b9701a53e7730632659c6c683543567e75f17e16cdd7343adde710505ed",
+        "r2_sha256": "2ef2bf70803953196dce53725408fbb117b521152d9f6b3a1550b79046d5dd5d",
+        "revoked_restart_denied": true
+      }
+    ],
+    "elapsed_seconds": 67.24735479999799,
+    "staged_seconds": 30.00938540000061,
+    "compressed_bytes": {
+      "client": 8645832,
+      "server": 4122404
+    },
+    "workers_exit_zero": true,
+    "events": [
+      "client resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+      "client identity_verified",
+      "server resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+      "server identity_verified",
+      "server staged_sha256_verified",
+      "client staged_sha256_verified",
+      "PASS allow",
+      "PASS controller",
+      "PASS normal",
+      "PASS emergency",
+      "client sockets_absent",
+      "server sockets_absent",
+      "client staging_removed",
+      "server staging_removed"
+    ],
+    "removed": [
+      "client",
+      "server"
+    ],
+    "postflight": {
+      "client": {
+        "exit": 0,
+        "root_and_sockets_absent": true
+      },
+      "server": {
+        "exit": 0,
+        "root_and_sockets_absent": true
+      }
+    }
+  },
+  "checks": [
+    "52 runner tests",
+    "6 native fixture tests",
+    "Go focused and race authority/stage6/proxy/resolution",
+    "Ruff",
+    "Linux client and operator reject pilot/production, client rejects implicit enrollment",
+    "signed matrix 4/4",
+    "local replacement with prior credit denied",
+    "Stage 5 12/12"
+  ],
+  "history": {
+    "initial_compile": "Go claims order error fixed before running tests",
+    "initial_vm_receipt_sha256": "21889ff3f7b9d45be6034d00ecc906aa69653885de42936d635960a7ecf29c1e",
+    "initial_vm_error": "TimeoutError",
+    "initial_staged_seconds": 80.05679449999298,
+    "initial_events": [
+      "server resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+      "server identity_verified",
+      "client resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+      "client identity_verified",
+      "server staged_sha256_verified",
+      "client staged_sha256_verified",
+      "PASS allow",
+      "PASS controller",
+      "PASS normal",
+      "client staging_removed",
+      "server staging_removed"
+    ],
+    "initial_removed": [
+      "client",
+      "server"
+    ],
+    "initial_result": "Incomplete. Emergency had no verdict. Repeated all cases with a single compressed stream per host and unchanged binary hashes and limits."
+  },
+  "procedure": "deploy/isp-federation-poc/PRIVATE_ORIGIN_FIXTURE.md#stage-6-live-development-profile"
+}

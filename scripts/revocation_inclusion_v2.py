@@ -224,6 +224,7 @@ def make_fixture(
     anchor_timestamp=None,
     fixture_scope=None,
     fixture_target=None,
+    fixture_now=None,
 ):
     """Existing public deterministic material only; generates no new keys."""
     case = normal.signed_case(count=count, enforcement=enforcement, terminal=terminal)
@@ -233,6 +234,11 @@ def make_fixture(
     if fixture_target is not None:
         record[32] = fixture_target
     now = case["validation_context"]["now"]
+    if fixture_now is not None:
+        if type(fixture_now) is not int or not 1700000100 <= fixture_now < 1899996400:
+            raise ValueError("outside test signer interval")
+        record[6], record[7] = fixture_now - 100, fixture_now + 200
+        now = case["validation_context"]["now"] = fixture_now
     log = b"L" * 32
     key = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
     authority = FederationAuthority(
@@ -308,6 +314,9 @@ def make_fixture(
     envelope[2], envelope[4] = PROFILE, hashlib.sha256(raw_record).digest()
     envelope[6] = render.digest(record[33])
     envelope[7] = {1: record[4], 2: record[5], 3: record.get(8)}
+    if fixture_now is not None:
+        envelope[8][3], envelope[8][4] = now - 100, now + 3500
+        envelope[8][5] = render.digest({k: v for k, v in envelope[8].items() if k != 5})
     if event_id is not None:
         validation["expected_request_event_transition_id"] = event_id.hex()
         envelope[8][2] = event_id

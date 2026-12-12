@@ -153,9 +153,9 @@ func (g *RestartGate) AcceptFresh(ctx context.Context, request FreshnessRequest,
 		g.mu.Unlock()
 		return VerifiedCheckpoint{}, ErrInvalidAuthority
 	}
-	if publicationNow >= checkpoint.FreshUntil() {
+	if publicationNow < checkpoint.issuedAt() || publicationNow >= checkpoint.FreshUntil() {
 		// The verified higher floor remains useful rollback protection, but the
-		// evidence has expired before readiness can linearize.
+		// evidence is outside its valid interval at publication.
 		g.floor = candidate
 		g.hasFloor = true
 		g.accepting = false
@@ -221,7 +221,7 @@ func copyRestartFreshness(freshness ProviderFreshness) (ProviderFreshness, error
 }
 
 func validateRestartClaims(claims CheckpointClaims, request FreshnessRequest, now uint64) error {
-	if !validTextID(claims.SourceOperator) || !validTextID(claims.Profile) || claims.SourceOperator != request.SourceOperator || claims.Profile != request.Profile || claims.Generation == 0 || claims.Generation == ^AuthorityGeneration(0) || claims.Digest == (CheckpointDigest{}) || !validUnixTime(claims.IssuedAt) || !validUnixTime(claims.FreshUntil) || claims.IssuedAt >= claims.FreshUntil || now >= claims.FreshUntil {
+	if !validTextID(claims.SourceOperator) || !validTextID(claims.Profile) || claims.SourceOperator != request.SourceOperator || claims.Profile != request.Profile || claims.Generation == 0 || claims.Generation == ^AuthorityGeneration(0) || claims.Digest == (CheckpointDigest{}) || !validUnixTime(claims.IssuedAt) || !validUnixTime(claims.FreshUntil) || claims.IssuedAt >= claims.FreshUntil || now < claims.IssuedAt || now >= claims.FreshUntil {
 		return ErrInvalidAuthority
 	}
 	return nil

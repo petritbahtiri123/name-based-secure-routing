@@ -773,3 +773,46 @@ Follow the split fixture instructions in the same document. Keep the local
 matrix as the prerequisite and require separate VM authorization before using
 `--verified-local`. Preserve the private handoff and report cross-host relay
 separately from gateway-local HELLO/P2D and client-local origin TCP.
+
+## Connector Stage 6 development client
+
+Use the Stage 6 section in `deploy/isp-federation-poc/PRIVATE_ORIGIN_FIXTURE.md`.
+Keep the explicit development client on service.example:8443 throughout.
+Retain the historical Stage 5 HTTP fixture separately. Require both direct Go-to-Rust QUIC and
+Connector QUIC for the Stage 6 pair. Keep temporary TLS handoffs off logs. Never
+interpret a fixture pass as a deployed client or commissioned authority.
+Use `--stage6 --profile development --enroll-initial` for v3. Preserve the v1 fixed-proof
+record. Only the exact public Core test session seed may be staged by v2.
+Require a fresh gateway challenge, rejection of a stale proof, separate
+operator shutdown and failed admission on restart without the operator.
+Do not enable pilot or production through this supervisor.
+Build both development commands against the exact go-stage6 worker hash.
+Keep v2 VM evidence historical and require matching v4 local receipts before
+any separately approved v4 VM run. These commands launch fixture roles only.
+Use original Git bytes for connector_gateway_route_development.json on both roles.
+The --local-restart matrix is local only. Keep its two process generations
+separate from the single-pair receipt and the real-clock rejection control.
+The Stage 6 current-grant test is a separate local-only HTTP/2 and Rust
+verification control. Follow PRIVATE_ORIGIN_FIXTURE.md for the explicit
+native check. Keep the test issuer seed out of pair artifacts and VM lists.
+A registered gateway time-window rejection is required with the old epoch.
+The separate stage6-local-current-v1 profile uses scripts/stage6_local_current.py
+and --local-current with a fresh digest. Keep it local, preserve v4 and the
+original signed vectors, and never widen the 24-second currentness window.
+See deploy/isp-federation-poc/PRIVATE_ORIGIN_FIXTURE.md for the paired and
+native controls. Only the positive pair proves HTTP delivery.
+
+For stage6-signed-matrix-v1 use the separate --signed-matrix procedure in
+PRIVATE_ORIGIN_FIXTURE.md. Require matching local evidence before an authorized
+VM run. Keep RouteGrant signing on the controller, send only signed fixtures,
+and check all three R2 modes after stream admission and before origin dispatch.
+A gateway 403 requires zero observed origin connections and requests. Preserve
+the 24-second window, worker exit checks and both host cleanup receipts.
+
+For stage6-live-development-v1 use the procedure in PRIVATE_ORIGIN_FIXTURE.md.
+Keep the test device pin and issuer roles explicit. Require a separate enrollment
+process, checked identity and generation floor, new authenticated HTTP freshness,
+on-demand issuance and post-admission R2 delivery. Never reuse an old signed
+matrix receipt. Use the fixed per-role bundle only for this profile and verify
+each remote digest before execution. The Linux test snapshot lasts for one
+supervised run. It cannot replace a production signing or storage provider.

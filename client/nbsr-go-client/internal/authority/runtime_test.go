@@ -93,33 +93,28 @@ func TestClientRuntimeRealHTTP2EnrollmentFreshnessAcquireRenewAndRestart(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	enrollment, err := NewEnrollmentHTTPClient(EnrollmentHTTPClientConfig{
-		Endpoint: server.URL, TLSConfig: testTLSConfig(t, server), SourceOperator: enrollmentRequest.SourceOperator,
-		Profile: enrollmentRequest.Profile, Signer: fixture.requestSigner,
-		ResultIssuers: enrollmentIssuers,
-		Options:       HTTPProviderOptions{MaxAttempts: 1}, NowUnix: func() uint64 { return fixture.now.Load() },
-	})
+	store, _ := newTestFileEnrollmentStateStore(t)
+	purpose, err := ACPResultSigningPurpose()
 	if err != nil {
 		t.Fatal(err)
 	}
-	requestIDs := &runtimeRequestIDs{}
-	providerFactory := func(identity.DeviceIdentity) (AuthorityProvider, error) {
-		purpose, _ := ACPResultSigningPurpose()
-		return NewHTTPProvider(HTTPProviderConfig{
+	config := HTTPRuntimeConfig{
+		Provider: HTTPProviderConfig{
 			Endpoint: server.URL, TLSConfig: testTLSConfig(t, server), SourceOperator: fixture.request.Key.SourceOperator,
 			Profile: fixture.request.Key.Profile, Signer: fixture.requestSigner,
 			ResultIssuers: mustACPResultResolver(t, fixture.signed, purpose, fixture.acpSigner.public, fixture.acpSigner.kid),
-			RequestIDs:    requestIDs, Options: HTTPProviderOptions{MaxAttempts: 1}, NowUnix: func() uint64 { return fixture.now.Load() },
-		})
+			RequestIDs:    &runtimeRequestIDs{}, Options: HTTPProviderOptions{MaxAttempts: 1}, NowUnix: fixture.now.Load,
+		},
+		EnrollmentIssuers: enrollmentIssuers, EnrollmentStore: store,
+		Floors: NewMemoryGenerationFloorStore(1024), Checkpoints: runtimeCheckpointVerifier{}, Observer: noopObserver{},
 	}
-	store, _ := newTestFileEnrollmentStateStore(t)
-	floorStore := NewMemoryGenerationFloorStore(1024)
-	gate, _ := NewRestartGate(floorStore, runtimeCheckpointVerifier{}, testClock{now: fixture.now.Load()}, noopObserver{})
-	client, err := NewClientRuntime(ClientRuntimeConfig{
-		SourceOperator: fixture.request.Key.SourceOperator, Profile: fixture.request.Key.Profile,
-		EnrollmentStore: store, Enrollment: enrollment, ProviderFactory: providerFactory,
-		RestartGate: gate, NowUnix: func() uint64 { return fixture.now.Load() },
-	})
+	untrusted := config
+	untrusted.Provider.TLSConfig = config.Provider.TLSConfig.Clone()
+	untrusted.Provider.TLSConfig.RootCAs = nil
+	if _, err := NewHTTPClientRuntime(untrusted); !errors.Is(err, ErrInvalidAuthority) {
+		t.Fatalf("missing trust: %v", err)
+	}
+	client, err := NewHTTPClientRuntime(config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,15 +144,12 @@ func TestClientRuntimeRealHTTP2EnrollmentFreshnessAcquireRenewAndRestart(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	restartGate, _ := NewRestartGate(floorStore, runtimeCheckpointVerifier{}, testClock{now: fixture.now.Load()}, noopObserver{})
-	restarted, err := NewClientRuntime(ClientRuntimeConfig{
-		SourceOperator: fixture.request.Key.SourceOperator, Profile: fixture.request.Key.Profile,
-		EnrollmentStore: reopenedStore, ProviderFactory: providerFactory,
-		RestartGate: restartGate, NowUnix: func() uint64 { return fixture.now.Load() },
-	})
+	config.EnrollmentStore = reopenedStore
+	restarted, err := NewHTTPClientRuntime(config)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer restarted.Close()
 	if restarted.Ready() {
 		t.Fatal("fresh runtime was ready before persisted identity freshness")
 	}
@@ -177,6 +169,14 @@ func TestClientRuntimeRealHTTP2EnrollmentFreshnessAcquireRenewAndRestart(t *test
 			t.Fatalf("real operations=%v", operations)
 		}
 	}
+	server.Close()
+	if err := restarted.Restart(context.Background(), freshness); err == nil || restarted.Ready() {
+		t.Fatal("unavailable operator restored readiness")
+	}
+	if _, err := restarted.Acquire(context.Background(), fixture.request); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("acquire following failed restart: %v", err)
+	}
+
 }
 
 func TestFileInitialEnrollmentAmbiguousFailureLeavesTerminalPending(t *testing.T) {

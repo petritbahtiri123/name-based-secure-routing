@@ -846,19 +846,21 @@ Only the origin-side configuration contains the backend target.
 
 ### 6. Compose the local client, authority and destination runtimes
 
-**Depends on:** 2–5; **status:** planned. Add the small explicit entrypoints
+**Depends on:** 2-5; **status:** closed for the development profile (2026-12-12). Add the small explicit entrypoints
 proposed earlier under `client/nbsr-go-client/cmd/` and the destination entrypoint
 chosen in milestone 1. Reuse authority, resolution, session and explicit-proxy
 libraries. Inject a real clock, configured trust and provider interfaces; keep
 test-only providers in the labelled local harness. Preserve demo regression paths.
 
-- [ ] An explicitly supplied initial enrollment and fresh authority permit the
+- [x] An explicitly supplied initial enrollment and fresh authority permit the
   exact service. Proxy binds loopback only. Expired/revoked authority, unavailable
   required validation and stale state keep readiness false after restart.
-- [ ] Production/pilot mode rejects fixture providers and missing durable signer
+- [x] Production/pilot mode rejects fixture providers and missing durable signer
   support rather than falling back. No grant/session/credit survives restart.
   This does not claim milestone 9's real identity providers are implemented.
 
+Evidence: [Stage 6 development run](../../reviews/2026-12-12-stage6-live.json). Operational signing, trusted time and customer deployment remain outside this closure.
+
 ### 7. Package bounded Docker startup, supervision and diagnostics
 
 **Depends on:** 6; **status:** planned. Add separate single-instance Compose,

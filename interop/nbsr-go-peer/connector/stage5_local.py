@@ -1,9 +1,11 @@
 """Stage 5 development fixture. Run inside a dedicated internal Docker network."""
+import hashlib
 import ipaddress
 import json
 import os
 from pathlib import Path
 import socket
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,7 +36,11 @@ def markers(case):
     return required
 
 
-def exercise(case, address, pair=None):
+def exercise(case, address, pair=None, *, stage6=False, revoked=False):
+    if stage6 and (pair not in ("local", "vm") or case != "allow"):
+        raise ValueError("Stage 6 requires a dedicated pair")
+    authority = "service.example:8443" if stage6 else "service.example:8080"
+    request = REQUEST.replace(b"service.example:8080", authority.encode())
     with tempfile.TemporaryDirectory() as tmp, socket.socket() as origin:
         root = Path(tmp)
         origin.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -43,7 +49,7 @@ def exercise(case, address, pair=None):
         port = origin.getsockname()[1]
         origin.settimeout(0.05)
         config = dict(schema="nbsr-origin-config-v2", private_cidr=address + "/32",
-                      service_authority="service.example:8080", origin_host="client" if pair == "vm" else socket.gethostname(),
+                      service_authority=authority, origin_host="client" if pair == "vm" else socket.gethostname(),
                       origin_port=origin.getsockname()[1])
         (root / "origin-config.json").write_text(json.dumps(config))
         (root / "origin-connector").symlink_to((Path.cwd() if pair else Path("/artifacts")) / "origin-connector")
@@ -81,12 +87,12 @@ def exercise(case, address, pair=None):
                             raise ValueError("unexpected origin peer")
                         conn.settimeout(4)
                         raw = b""
-                        while len(raw) < len(REQUEST):
+                        while len(raw) < len(request):
                             chunk = conn.recv(4097)
                             if not chunk:
                                 break
                             raw += chunk
-                        if raw != REQUEST:
+                        if raw != request:
                             raise ValueError("unexpected origin bytes")
                         requests += 1
                         if case in ("disconnect", "stall"):
@@ -106,9 +112,10 @@ def exercise(case, address, pair=None):
                 if worker.poll() is None:
                     worker.kill()
                     worker.wait(timeout=2)
-        expected = expected_requests(case)
+        expected = 0 if revoked else expected_requests(case)
+        required = markers(case)
         if worker.returncode or accepted != expected or requests != expected or (
-            not pair and any(m.encode() not in output for m in markers(case))
+            not pair and any(m.encode() not in output for m in required)
         ):
             raise RuntimeError(f"case={case} worker={worker.returncode} requests={requests}")
     if root.exists():
@@ -123,24 +130,117 @@ def exercise(case, address, pair=None):
                           socket_released=True, fixture_removed=not root.exists())), flush=True)
 
 
-if __name__ == "__main__":
-    if sys.argv[1:] == ["gateway"]:
-        if os.environ.get("NBSR_STAGE5_PAIR") not in ("local", "vm"):
-            raise ValueError("pair profile required")
-        for selected in CASES:
-            if input() != selected:
-                raise ValueError("gateway order")
-            subprocess.run(["./rust-stage3-live", "--ignored", "--exact", "native_go_rust_private_origin",
-                            "--nocapture", "--test-threads=1"], env=dict(os.environ, NBSR_STAGE5_CASE=selected),
-                           check=True, timeout=18)
-            print("S5_DONE", selected, flush=True)
-        sys.exit(0)
-    mode = os.environ.get("NBSR_STAGE5_PAIR")
+# Only public, immutable inputs consumed by the development client.
+CLIENT_INPUTS = (
+    "docs/protocol/registries/federation-v0.1-development.json",
+    "vectors/core-v0.2/artifacts/valid/objects/route-grant-sign1.cose",
+    "vectors/core-v0.2/keys/test-only-route-grant-ed25519-public.hex",
+    "vectors/core-v0.2/keys/test-only-session-ed25519-seed.hex",
+    "crates/nbsr-transport/tests/fixtures/connector_gateway_route_development.json",
+)
+
+
+def check_public_fixture(root):
+    # Never collect a substituted signing key into the test package.
+    seed = root / "test-only-session-ed25519-seed.hex"
+    if (seed.is_symlink() or not seed.is_file() or seed.stat().st_size > 128 or
+            hashlib.sha256(seed.read_bytes()).hexdigest() !=
+            "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a"):
+        raise ValueError("expected original public Core signing fixture")
+
+
+def application():
+    check_public_fixture(Path.cwd())
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for relative in CLIENT_INPUTS:
+            target = root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(Path(relative).name, target)
+        cwd = root / "client/nbsr-go-client/internal/authority"
+        cwd.mkdir(parents=True)
+        print("S6_WAITING", flush=True)
+        if sys.stdin.buffer.raw.readline(32) != b"S6_START\n":
+            raise ValueError("application start")
+        subprocess.run([str(Path.cwd() / "nbsr-client"), "--profile", "development",
+                        "--scope", os.environ["NBSR_STAGE6_PAIR"], "--enroll-initial"], cwd=cwd, check=True, timeout=20)
+
+
+MATRIX = ("allow", "controller", "normal", "emergency")
+
+
+def gateway(selected, stage6):
+    target = "stage6_development_destination" if stage6 else "native_go_rust_private_origin"
+    subprocess.run(["./rust-stage3-live", "--ignored", "--exact", target,
+                    "--nocapture", "--test-threads=1"], env=dict(os.environ, NBSR_STAGE5_CASE=selected),
+                   check=True, timeout=18)
+    print("S5_DONE", selected, flush=True)
+
+
+def private_address(mode):
     ip = socket.gethostbyname("client" if mode == "vm" else socket.gethostname())
     if not any(ipaddress.ip_address(ip) in ipaddress.ip_network(net)
                for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
         raise ValueError("private IPv4 fixture required")
-    for selected in CASES:
+    return ip
+
+
+def signed_matrix(role, scope, live=False):
+    if live:
+        os.environ["NBSR_STAGE6_LIVE_TEST"] = "9cf036f25b27a49c9b794dc01e750deca8fc12a3ee61aeced7746dba8d730180"
+    # The controller waits for each ready marker before sending the next envelope.
+    for label in MATRIX:
+        print("S7_READY", label, flush=True)
+        if role == "application":
+            cfg = json.loads(sys.stdin.buffer.readline(9000))
+            if cfg["label"] != label:
+                raise ValueError("application order")
+            if live and cfg["grant"] != "":
+                raise ValueError("unexpected pre-issued grant")
+            os.environ.update(NBSR_STAGE6_MATRIX=label, NBSR_STAGE6_CURRENT_EPOCH=str(cfg["epoch"]),
+                              NBSR_STAGE6_GRANT=cfg["grant"])
+            application()
+            print("S7_APP_DONE", flush=True)
+        elif role == "server":
+            pin = sys.stdin.buffer.readline(66).strip().decode("ascii")
+            raw = sys.stdin.buffer.readline(262146).removesuffix(b"\n")
+            if len(raw) > 262144 or hashlib.sha256(raw).hexdigest() != pin or input() != "allow":
+                raise ValueError("matrix envelope")
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "epoch.json").write_bytes(raw)
+                os.environ.update(NBSR_STAGE6_DIR=tmp, NBSR_STAGE6_MATRIX=label, NBSR_STAGE6_CURRENT_SHA256=pin)
+                gateway("allow", True)
+        elif role == "client" and input() == "allow":
+            ip = private_address(scope)
+            exercise("allow", ip, scope, stage6=True, revoked=label != "allow")
+        else:
+            raise ValueError("matrix role")
+
+
+if __name__ == "__main__":
+    mode = os.environ.get("NBSR_STAGE5_PAIR")
+    stage6 = "NBSR_STAGE6_PAIR" in os.environ
+    if stage6 and (mode not in ("local", "vm") or os.environ["NBSR_STAGE6_PAIR"] != mode):
+        raise ValueError("invalid Stage 6 scope")
+    if stage6 and len(sys.argv) == 3 and sys.argv[1] in ("matrix", "live-development"):
+        signed_matrix(sys.argv[2], mode, sys.argv[1] == "live-development")
+        sys.exit(0)
+    if stage6 and sys.argv[1:] == ["application"]:
+        application()
+        sys.exit(0)
+    cases = ("allow",) if stage6 else CASES
+    if sys.argv[1:] == ["gateway"]:
+        if os.environ.get("NBSR_STAGE5_PAIR") not in ("local", "vm"):
+            raise ValueError("pair profile required")
+        for selected in cases:
+            if input() != selected:
+                raise ValueError("gateway order")
+            gateway(selected, stage6)
+        sys.exit(0)
+    ip = private_address(mode)
+    if sys.argv[1:]:
+        raise ValueError("unknown fixture command")
+    for selected in cases:
         if mode and input() != selected:
             raise ValueError("case order")
-        exercise(selected, ip, mode)
+        exercise(selected, ip, mode, stage6=stage6)

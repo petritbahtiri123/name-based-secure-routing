@@ -1,0 +1,139 @@
+{
+  "base": "da18b3285aa2bfee3e795e963abc1a2742c0a884",
+  "dirty_sources_sha256": {
+    "client/nbsr-go-client/cmd/nbsr-client/main.go": "4c5f9cc74fb5373163f4e6b408dce55f049f71ba20a7c72f0c559c69472438e1",
+    "client/nbsr-go-client/cmd/nbsr-operator/main.go": "da24af32c25b49aa423d8a958bace17a519ceb2c2e2ad8214b90e7f6a268afdb",
+    "client/nbsr-go-client/internal/adapter/proxy/service.go": "86cc8592ea4af64a233c25c7b075662f31d7f0e9cdd519c58f670a18a150ca9a",
+    "client/nbsr-go-client/internal/adapter/proxy/service_test.go": "c489e7b7ae920fc794f22a539ea4b7a1b76fb88cd3fe59ea6eaf055e2b323507",
+    "client/nbsr-go-client/internal/authority/runtime_deadline_test.go": "1dfaf4535bd6fb2d9664916eca2b73dcbb78a3e7b33fd2372267dc770e6e4a11",
+    "client/nbsr-go-client/internal/authority/runtime_http.go": "4bd5bfa788e26cf546840e2c3b1ec527ae5cb8cc8d8bf90d92bba05d4b04dfb8",
+    "client/nbsr-go-client/internal/authority/runtime_route.go": "6bd3ec91f94b963b69ecebeed1c63e6547c25c3f4ea1e1bcd3151384444e940a",
+    "client/nbsr-go-client/internal/authority/runtime_route_test.go": "6296493572ddb7a9e80e8c89f1a630d0e6313f5681d1109d18747820c53bf2d8",
+    "client/nbsr-go-client/internal/authority/runtime_stage6_development_test.go": "614b46f08824b23e523cdfc074ade35195d7fafeb91c50f8cd869056e0406d9f",
+    "client/nbsr-go-client/internal/stage6/disabled.go": "10ee721ad6d4711151998f571b66f5028025024515e4ed8a875ffec23eec62e3",
+    "client/nbsr-go-client/internal/stage6/launch.go": "7eb919ccc079367f6f30946a9514c81485b32aba9baabbfe5cfcad8bd4d11474",
+    "client/nbsr-go-client/internal/stage6/launch_linux.go": "460681cdf76f91cfe915c0f6f187752df8a343fd766c496f9a41da512ab7f652",
+    "client/nbsr-go-client/internal/stage6/launch_test.go": "c48309579c991edb494269fddca91761aaf6cdb990412288a0d5a01e57d6de7d",
+    "interop/nbsr-go-peer/wirepeer/stage6_development.go": "917f3bfba53cfc599f1fdf721c657951bc69b2a105e1b5b2cd16122623edd3fc",
+    "client/nbsr-go-client/internal/adapter/proxy/listener.go": "430d241442c832dc70aaf0aa9040dc2dfabd36b3f844f3c0ae3405437d8c6859",
+    "client/nbsr-go-client/internal/authority/restart.go": "bcd281d543a218130ffd7be863b276fbcf08828e6f85660488dbdab4a5994160",
+    "client/nbsr-go-client/internal/authority/runtime.go": "9d7d844e790523c4ff322d1dd8b0aa5f4a5a6f809d6dbfc3453048b1e376c7b4",
+    "client/nbsr-go-client/internal/authority/runtime_test.go": "d1604a2c6a3f4b501ccde9eff23d1dfdbe9664d0cd8827600adf6b994d18c8f9",
+    "client/nbsr-go-client/internal/resolution/runtime_binding.go": "c8356a011433c5ef7e248b3877ca72bc8876885e88eb90f818658ebd9a45b27d",
+    "crates/nbsr-connector-stage3/tests/connector_stage3_live.rs": "b7d955914b184d7bbe5fdee519de285f74b1e91ae2a7ea2de76c24ea457576c0",
+    "crates/nbsr-transport/tests/support/connector_p2d.rs": "b7dd08c659fb39ac17295dddad8098b7cf4185f9693b88006d54e011107a34e3",
+    "crates/nbsr-transport/tests/support/connector_p2d_split.rs": "21071cf54cc68a2d34b24b35d22c36a49fd8adc87f3d775e48404cb5592b41e2",
+    "interop/nbsr-go-peer/connector/stage4_test.go": "bcb20934495cf068db9beecb430b86dd50ca207d853d1be3806e6597b819ad7f",
+    "interop/nbsr-go-peer/connector/stage5_local.py": "28531cf99574b27a0a8ffedd4b955ea74f8a26455bdeff3e9209c64671752ff5",
+    "interop/nbsr-go-peer/connector/test_vm_pair.py": "42893c5af45df52e8728068003d7fb0c669476ce282b9b3333f2471fae965ab6",
+    "interop/nbsr-go-peer/connector/vm_pair_stage4.py": "94a96d4c0632af9e3c4612e3e8b391dbe48a17f63f45d981d5396e7532a6c3dc",
+    "interop/nbsr-go-peer/connector/vm_pair_stage5.py": "33a1938695dfc0c6f98c15615a550fce583d11c4325f8f187bbaa6c1543501f5"
+  },
+  "scope": "Local development fixture only, clean process replacement, no VM or production evidence",
+  "profile": "stage6-commands-v4",
+  "artifacts_sha256": {
+    "go-connector": "afafa25c7ec4c1da372ffd7af49f8839162dc189e0c725420dbfcebecc11897c",
+    "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+    "stage5_local.py": "28531cf99574b27a0a8ffedd4b955ea74f8a26455bdeff3e9209c64671752ff5",
+    "nbsr-client": "032e7b23a49aecd39eeec32110058966a9146de271b3f55a2c28a6e023df0c4e",
+    "nbsr-operator": "fb89d3a349dd04c5279eed2fdf70da9fb28652d43db7713b6063249ba70749fd",
+    "go-stage6": "d6fd063650b2aa19b92f87206b0a3824c13123f4b12a2ba83ba1d4f31f265f1f",
+    "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+    "route-grant-sign1.cose": "fbb7f3d48699fca2eedd7b2f331613c81edccfdcd5f2348726bde8aa022fa56f",
+    "test-only-route-grant-ed25519-public.hex": "40d359139cfd8af4ff3ebfbf9c8845468ca7876582189c11d3293b832f660632",
+    "test-only-session-ed25519-seed.hex": "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a",
+    "connector_gateway_route_development.json": "4d8f1aa64a19eab7f9dc694d39ee7c169785dd88c3abddc1310e728a4fe92811",
+    "rust-stage3-live": "e9acadb81478347dff8e2189f774b7566e6ffca26517041e5e21d5c5bd4f17b8"
+  },
+  "helpers": [
+    "26c8096ccf209e041156703fbe91f0c6d60804182394c456a5b479a67f2b217d",
+    "94a96d4c0632af9e3c4612e3e8b391dbe48a17f63f45d981d5396e7532a6c3dc"
+  ],
+  "case_per_process": {
+    "case": "allow",
+    "origin_requests": 1,
+    "connections": 1,
+    "disconnect_confirmed": false,
+    "client_udp_releases": 2,
+    "application_quic": true,
+    "connector_quic": true,
+    "port": 8443,
+    "enrollment": "separate-fixture-http2",
+    "fresh_pop": true,
+    "restart_denied": true,
+    "stale_proof_rejected": true,
+    "response": 200,
+    "proxy_released": true
+  },
+  "replacement": {
+    "profile": "stage6-local-replacement-v1",
+    "mode": "local",
+    "passed": true,
+    "previous_credit_denied": true,
+    "new_session": true,
+    "new_channel": true,
+    "witness_removed": true
+  },
+  "process_lifetimes": 2,
+  "real_clock_control": "Historical route admitted at fixture time, GrantExpired at system time, zero active and candidate channels",
+  "rust_tests": 4,
+  "runner_tests": 47,
+  "stage5_cases": [
+    "allow",
+    "wrong-host",
+    "wrong-port",
+    "wrong-method",
+    "wrong-path",
+    "wrong-grant",
+    "stale",
+    "oversized",
+    "incomplete",
+    "non-200",
+    "stall",
+    "disconnect"
+  ],
+  "receipts_sha256": {
+    "pair4": "02b9ad47495ca5360ac96a86f7dca94eb2393c0cbb9ace283c26cf9d6bbe0713",
+    "replacement4": "c9e82654ca9529bf2db9f3b4235dd56d97a6585a354878d6b864c5e481abd24e",
+    "stage5": "629a64ab58984d3ab7d58944e8800254e0bfab4e5cc713abb51e4b47de747b6a"
+  },
+  "supervised": {
+    "rust2": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 25.273,
+      "log_sha256": "6e87a9129387d910f1ab975fb854fa48638a2c5bb3c9e1fd228e0fa0ba1fedbb"
+    },
+    "contracts4": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 0.906,
+      "log_sha256": "922af75193b2386bacd5703f6ad34218d2d149b8064a88854c299c03e29c8160"
+    },
+    "wall": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 0.649,
+      "log_sha256": "88c87ad9f7eb341abc9e3e9bc54d2724a88a5b939286c1113d6008f9e40abcf2"
+    },
+    "pair4": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 2.421,
+      "log_sha256": "8b5d5bed35840563470aadc466845832fc92e6741b3b1b9bf60105612df4a1a8"
+    },
+    "replacement4": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 4.17,
+      "log_sha256": "66bdd0c8660110655abbe5cc2fd8fd0bd1b3dec76e8bec11f66a94afcf989eca"
+    },
+    "stage5": {
+      "exit": 0,
+      "cleanup": true,
+      "seconds": 14.48,
+      "log_sha256": "05b7beb19871ac62497a5037388acb55395b3f2bfafd9b2d71e173b0c933eecf"
+    }
+  },
+  "local_cleanup": "Network removed and no matching containers"
+}

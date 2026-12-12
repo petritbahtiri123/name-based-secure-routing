@@ -1,0 +1,160 @@
+{
+  "base": "da18b3285aa2bfee3e795e963abc1a2742c0a884",
+  "dirty_sources_sha256": {
+    "client/nbsr-go-client/internal/adapter/proxy/service.go": "86cc8592ea4af64a233c25c7b075662f31d7f0e9cdd519c58f670a18a150ca9a",
+    "client/nbsr-go-client/internal/adapter/proxy/service_test.go": "c489e7b7ae920fc794f22a539ea4b7a1b76fb88cd3fe59ea6eaf055e2b323507",
+    "client/nbsr-go-client/internal/authority/runtime_deadline_test.go": "8467e2edf492fa62b4f6e4bc2e8aa9e4c306506a4b738466a35589684da6b277",
+    "client/nbsr-go-client/internal/authority/runtime_http.go": "4bd5bfa788e26cf546840e2c3b1ec527ae5cb8cc8d8bf90d92bba05d4b04dfb8",
+    "client/nbsr-go-client/internal/authority/runtime_route.go": "6bd3ec91f94b963b69ecebeed1c63e6547c25c3f4ea1e1bcd3151384444e940a",
+    "client/nbsr-go-client/internal/authority/runtime_route_test.go": "988ead06cdc7605f54f789c31a4df776f6c72a92f9835520f1dff74a34169099",
+    "client/nbsr-go-client/internal/authority/runtime_stage6_development_test.go": "ed7003a9a2e133b890f33f94407d704fff825b78d5790e7ac0e4b0b7e84ed80d",
+    "interop/nbsr-go-peer/wirepeer/stage6_development.go": "26e9b20429a23b5c368b5cbad85ce240ef883e8e1a39d15ecb144e0db2713dd7",
+    "client/nbsr-go-client/internal/adapter/proxy/listener.go": "430d241442c832dc70aaf0aa9040dc2dfabd36b3f844f3c0ae3405437d8c6859",
+    "client/nbsr-go-client/internal/authority/runtime.go": "449e403b13a2737e2180764b04b0f2efa5faee9cca7f8a926cca84739f287347",
+    "client/nbsr-go-client/internal/authority/runtime_test.go": "d1604a2c6a3f4b501ccde9eff23d1dfdbe9664d0cd8827600adf6b994d18c8f9",
+    "client/nbsr-go-client/internal/resolution/runtime_binding.go": "c8356a011433c5ef7e248b3877ca72bc8876885e88eb90f818658ebd9a45b27d",
+    "crates/nbsr-transport/tests/support/connector_p2d.rs": "b7dd08c659fb39ac17295dddad8098b7cf4185f9693b88006d54e011107a34e3",
+    "crates/nbsr-transport/tests/support/connector_p2d_split.rs": "71535662154127090a0e0518c7b1cf4799dd3e8018229d3451f000a81ca7129b",
+    "interop/nbsr-go-peer/connector/stage4_test.go": "bcb20934495cf068db9beecb430b86dd50ca207d853d1be3806e6597b819ad7f",
+    "interop/nbsr-go-peer/connector/stage5_local.py": "29f26e52ee180cf8a7d9138d1b6b7e8524261ce40303d3ed90ca52a91ace44b9",
+    "interop/nbsr-go-peer/connector/vm_pair_stage4.py": "555e0ce746bee4d197bd182e1ded2b19e7a0747325b9c228be3055c5060d407b",
+    "interop/nbsr-go-peer/connector/vm_pair_stage5.py": "e7eba31582050506c2c3d34bac25f85c9e4cb57e75d6c6f91268e53d23f42ccc"
+  },
+  "scope": "Development fixture. Go client and Connector share one VM. Rust gateway on the other VM. HTTP/2 authority and logical time are fixtures. Fixed PoP. No production readiness.",
+  "failed_attempts": [
+    "Local direct client exposed an unconsumed P2D decision byte. Split execution exposed an early preface and premature QUIC shutdown before ACK.",
+    "First VM attempt failed without an application startup receipt. Worker and storage cleanup required intervention. Windows temporary directory cleanup interrupted the original JSON report. Both VM roots and the empty local packing directory were subsequently removed."
+  ],
+  "local": {
+    "profile": "stage6-quic-pair-v1",
+    "mode": "local",
+    "sha256": {
+      "go-connector": "afafa25c7ec4c1da372ffd7af49f8839162dc189e0c725420dbfcebecc11897c",
+      "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+      "stage5_local.py": "29f26e52ee180cf8a7d9138d1b6b7e8524261ce40303d3ed90ca52a91ace44b9",
+      "go-stage6": "34404a539eb881f0657a7ace84a15cfa25bfa100204827c43bd2034116e918be",
+      "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+      "route-grant-sign1.cose": "fbb7f3d48699fca2eedd7b2f331613c81edccfdcd5f2348726bde8aa022fa56f",
+      "test-only-route-grant-ed25519-public.hex": "40d359139cfd8af4ff3ebfbf9c8845468ca7876582189c11d3293b832f660632",
+      "connector_gateway_route_development.json": "2aae3b34dfdf047869b94c7ee661f76046d2a1dcea6df37d648d6e2a4bcf04f4",
+      "rust-stage3-live": "4e47b9287a956df496ead1f3a8f6215eab8ed4591ad266cba6db93ed77175268"
+    },
+    "runner": "e7eba31582050506c2c3d34bac25f85c9e4cb57e75d6c6f91268e53d23f42ccc",
+    "helpers": [
+      "26c8096ccf209e041156703fbe91f0c6d60804182394c456a5b479a67f2b217d",
+      "555e0ce746bee4d197bd182e1ded2b19e7a0747325b9c228be3055c5060d407b"
+    ],
+    "cases": [
+      {
+        "case": "allow",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2,
+        "application_quic": true,
+        "connector_quic": true,
+        "port": 8443,
+        "enrollment": "fixture-http2",
+        "response": 200,
+        "proxy_released": true
+      }
+    ],
+    "tag": "nbsr-connector-stage6-9d344ada17d5",
+    "events": [
+      "application waiting",
+      "PASS allow"
+    ],
+    "passed": true,
+    "observed_ports": {
+      "server": [
+        53345,
+        54232
+      ],
+      "client": [
+        44324,
+        53262,
+        57405
+      ],
+      "tcp": [
+        42317,
+        43059
+      ]
+    },
+    "workers_exit_zero": true,
+    "removed": [],
+    "seconds": 1.0940884699998605
+  },
+  "vm": {
+    "profile": "stage6-quic-pair-v1",
+    "mode": "vm",
+    "sha256": {
+      "go-connector": "afafa25c7ec4c1da372ffd7af49f8839162dc189e0c725420dbfcebecc11897c",
+      "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+      "stage5_local.py": "29f26e52ee180cf8a7d9138d1b6b7e8524261ce40303d3ed90ca52a91ace44b9",
+      "go-stage6": "34404a539eb881f0657a7ace84a15cfa25bfa100204827c43bd2034116e918be",
+      "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+      "route-grant-sign1.cose": "fbb7f3d48699fca2eedd7b2f331613c81edccfdcd5f2348726bde8aa022fa56f",
+      "test-only-route-grant-ed25519-public.hex": "40d359139cfd8af4ff3ebfbf9c8845468ca7876582189c11d3293b832f660632",
+      "connector_gateway_route_development.json": "2aae3b34dfdf047869b94c7ee661f76046d2a1dcea6df37d648d6e2a4bcf04f4",
+      "rust-stage3-live": "4e47b9287a956df496ead1f3a8f6215eab8ed4591ad266cba6db93ed77175268"
+    },
+    "runner": "e7eba31582050506c2c3d34bac25f85c9e4cb57e75d6c6f91268e53d23f42ccc",
+    "helpers": [
+      "26c8096ccf209e041156703fbe91f0c6d60804182394c456a5b479a67f2b217d",
+      "555e0ce746bee4d197bd182e1ded2b19e7a0747325b9c228be3055c5060d407b"
+    ],
+    "cases": [
+      {
+        "case": "allow",
+        "origin_requests": 1,
+        "connections": 1,
+        "disconnect_confirmed": false,
+        "client_udp_releases": 2,
+        "application_quic": true,
+        "connector_quic": true,
+        "port": 8443,
+        "enrollment": "fixture-http2",
+        "response": 200,
+        "proxy_released": true
+      }
+    ],
+    "tag": "nbsr-connector-stage6-f89fe804076c",
+    "events": [
+      "client resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+      "client identity_verified",
+      "server resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+      "server identity_verified",
+      "server staged_sha256_verified",
+      "client staged_sha256_verified",
+      "application waiting",
+      "PASS allow",
+      "server sockets_absent",
+      "client sockets_absent",
+      "server staging_removed",
+      "client staging_removed"
+    ],
+    "passed": true,
+    "staged_seconds": 54.80862259998685,
+    "observed_ports": {
+      "server": [
+        46183,
+        51665
+      ],
+      "client": [
+        45979,
+        53216,
+        58793
+      ],
+      "tcp": [
+        39051,
+        45683
+      ]
+    },
+    "workers_exit_zero": true,
+    "removed": [
+      "client",
+      "server"
+    ],
+    "seconds": 81.22755199999665
+  }
+}

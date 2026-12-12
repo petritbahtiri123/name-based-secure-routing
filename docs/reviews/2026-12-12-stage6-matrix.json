@@ -1,0 +1,242 @@
+{
+  "profile": "stage6-signed-matrix-v1",
+  "base": "da18b3285aa2bfee3e795e963abc1a2742c0a884",
+  "dirty": true,
+  "scope": "Development fixtures only. Two cross-host QUIC legs. Controller-signed test grants via separate HTTP/2 operator. Signed R2 injected after stream admission and before origin dispatch. No live authority or production claim.",
+  "sources": {
+    "client/nbsr-go-client/cmd/nbsr-client/main.go": "4c5f9cc74fb5373163f4e6b408dce55f049f71ba20a7c72f0c559c69472438e1",
+    "client/nbsr-go-client/cmd/nbsr-operator/main.go": "da24af32c25b49aa423d8a958bace17a519ceb2c2e2ad8214b90e7f6a268afdb",
+    "client/nbsr-go-client/internal/adapter/proxy/service.go": "86cc8592ea4af64a233c25c7b075662f31d7f0e9cdd519c58f670a18a150ca9a",
+    "client/nbsr-go-client/internal/adapter/proxy/service_test.go": "c489e7b7ae920fc794f22a539ea4b7a1b76fb88cd3fe59ea6eaf055e2b323507",
+    "client/nbsr-go-client/internal/authority/runtime_current_test.go": "bcaf0717c2e692c013020cc8762d70b3aefc8c7341f89a5a0e6a2bfa35ac32c6",
+    "client/nbsr-go-client/internal/authority/runtime_deadline_test.go": "1dfaf4535bd6fb2d9664916eca2b73dcbb78a3e7b33fd2372267dc770e6e4a11",
+    "client/nbsr-go-client/internal/authority/runtime_http.go": "4bd5bfa788e26cf546840e2c3b1ec527ae5cb8cc8d8bf90d92bba05d4b04dfb8",
+    "client/nbsr-go-client/internal/authority/runtime_route.go": "6bd3ec91f94b963b69ecebeed1c63e6547c25c3f4ea1e1bcd3151384444e940a",
+    "client/nbsr-go-client/internal/authority/runtime_route_test.go": "1d5bad2305bc5b78ba47fe3adc85e993a3d6104ec6077548085c9f19debadd06",
+    "client/nbsr-go-client/internal/authority/runtime_stage6_development_test.go": "65bb8ab4ec77beee563e5d83500858c78c97237b40f435658ccc0de20f287a9b",
+    "client/nbsr-go-client/internal/stage6/disabled.go": "10ee721ad6d4711151998f571b66f5028025024515e4ed8a875ffec23eec62e3",
+    "client/nbsr-go-client/internal/stage6/launch.go": "7eb919ccc079367f6f30946a9514c81485b32aba9baabbfe5cfcad8bd4d11474",
+    "client/nbsr-go-client/internal/stage6/launch_linux.go": "67dc3461ef6b8a98e22536f51124fd6d6247b50503d282310d85f21ca8447d3b",
+    "client/nbsr-go-client/internal/stage6/launch_test.go": "c48309579c991edb494269fddca91761aaf6cdb990412288a0d5a01e57d6de7d",
+    "interop/nbsr-go-peer/wirepeer/stage6_development.go": "917f3bfba53cfc599f1fdf721c657951bc69b2a105e1b5b2cd16122623edd3fc",
+    "scripts/stage6_local_current.py": "4cea6d0535485048451473415272b5131d9ca0c0c51f3ca26ae69ebd45004762",
+    "client/nbsr-go-client/internal/adapter/proxy/listener.go": "430d241442c832dc70aaf0aa9040dc2dfabd36b3f844f3c0ae3405437d8c6859",
+    "client/nbsr-go-client/internal/authority/restart.go": "bcd281d543a218130ffd7be863b276fbcf08828e6f85660488dbdab4a5994160",
+    "client/nbsr-go-client/internal/authority/runtime.go": "9d7d844e790523c4ff322d1dd8b0aa5f4a5a6f809d6dbfc3453048b1e376c7b4",
+    "client/nbsr-go-client/internal/authority/runtime_test.go": "d1604a2c6a3f4b501ccde9eff23d1dfdbe9664d0cd8827600adf6b994d18c8f9",
+    "client/nbsr-go-client/internal/resolution/runtime_binding.go": "c8356a011433c5ef7e248b3877ca72bc8876885e88eb90f818658ebd9a45b27d",
+    "crates/nbsr-connector-stage3/tests/connector_stage3_live.rs": "8e76750ca601fa39f077349f2b1e64e8be6437c53c80dd31d5801951e362db34",
+    "crates/nbsr-transport/tests/support/connector_commissioned_fixture.rs": "7bbd7145555318ee7e19898dd0482bdbf9ce72ad1a94b499d545bca2e6ce0166",
+    "crates/nbsr-transport/tests/support/connector_gateway_admission.rs": "d9565f4de4203ff6897ceb2b25245771e867cce46155421b36f9dea0de32c736",
+    "crates/nbsr-transport/tests/support/connector_p2d.rs": "0af4e8e85f97596211f0201e0a7b4ec0b95f717855071990e49c9a5fc52b6a8f",
+    "crates/nbsr-transport/tests/support/connector_p2d_split.rs": "6cf67cd866c7e0ba99c60aef3c4fec43e9710e154bddfb1406b15db1f13bdd2d",
+    "interop/nbsr-go-peer/connector/stage4_test.go": "bcb20934495cf068db9beecb430b86dd50ca207d853d1be3806e6597b819ad7f",
+    "interop/nbsr-go-peer/connector/stage5_local.py": "61a67de87e64a2480a68a8e085327bcdfcc68fb98fdc0d7aab63ca124d2630b0",
+    "interop/nbsr-go-peer/connector/test_vm_pair.py": "33dbeda8cfde0cb61a2f89dd5a37c9b7d4222c33101fef6987816e6eb8ec0c69",
+    "interop/nbsr-go-peer/connector/vm_pair_stage4.py": "96618b7fa50108d7a588bab13cfda09ae2d9bb0d425b2cd687fad91d4361f3e3",
+    "interop/nbsr-go-peer/connector/vm_pair_stage5.py": "d4883a26bed5cc190650340335148fb3af41e16ba2dd6265760433c966d7be61",
+    "scripts/check_connector_gateway_route_fixture.py": "8740f8de323bc87b3116e438fb35e21f72888155c51d6a016eeca06b9a9c50cc",
+    "scripts/revocation_inclusion_all_modes.py": "a378d087071b1f376b9a1579426fa16b9f7c0903af9d9f349d63b42e5bc00bb7",
+    "scripts/revocation_inclusion_v2.py": "10e8a8ce109daaa672a824fb7f993b8ba2ca80d9a0dd8c05fdf072df4b8017ce",
+    "tests/federation/test_connector_native_fixtures.py": "86395c70ecd6f4b5c0394e760ee2c43bb23fe82436c314d9d037519af4e58e0d"
+  },
+  "runner": "d4883a26bed5cc190650340335148fb3af41e16ba2dd6265760433c966d7be61",
+  "helpers": [
+    "26c8096ccf209e041156703fbe91f0c6d60804182394c456a5b479a67f2b217d",
+    "96618b7fa50108d7a588bab13cfda09ae2d9bb0d425b2cd687fad91d4361f3e3"
+  ],
+  "artifacts": {
+    "go-connector": "afafa25c7ec4c1da372ffd7af49f8839162dc189e0c725420dbfcebecc11897c",
+    "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+    "stage5_local.py": "61a67de87e64a2480a68a8e085327bcdfcc68fb98fdc0d7aab63ca124d2630b0",
+    "nbsr-client": "826046d8383c59873f23fff5f0b0af93d0a4f6ef688ccdfbb983b7ee4c61399f",
+    "nbsr-operator": "66b0ec83cf39752e98bda83bba834ab3e615258230afbfe4a640216fcd501da8",
+    "go-stage6": "dfe7b41ec13e8c3b05c30c131d6ec3bcec82df06c83ae352aeee99692a5830d6",
+    "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+    "route-grant-sign1.cose": "fbb7f3d48699fca2eedd7b2f331613c81edccfdcd5f2348726bde8aa022fa56f",
+    "test-only-route-grant-ed25519-public.hex": "40d359139cfd8af4ff3ebfbf9c8845468ca7876582189c11d3293b832f660632",
+    "test-only-session-ed25519-seed.hex": "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a",
+    "connector_gateway_route_development.json": "4d8f1aa64a19eab7f9dc694d39ee7c169785dd88c3abddc1310e728a4fe92811",
+    "rust-stage3-live": "dbaf50eae30ccefbb5a356baab7c2a46efbe0baab1b68243205ea15cd06d046a"
+  },
+  "cases": [
+    {
+      "case": "allow",
+      "origin_requests": 1,
+      "connections": 1,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": false,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 200,
+      "proxy_released": true
+    },
+    {
+      "case": "controller",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    },
+    {
+      "case": "normal",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    },
+    {
+      "case": "emergency",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    }
+  ],
+  "local": {
+    "receipt_sha256": "3342d9f903fe98669f3fc5ecf650bc36478e1eb4cbea785b871cccd21f9592cc",
+    "epochs": [
+      {
+        "case": "allow",
+        "epoch": 1797080429,
+        "sha256": "1809ceac5affa0acbaaa8b848b89572ed6b543bea36dc9d0b2d955b7b439343f",
+        "grant_sha256": "7df59cc30b9c2fd8a4efca1105b81984fc32b59e36751131893481189b81b16b"
+      },
+      {
+        "case": "controller",
+        "epoch": 1797080429,
+        "sha256": "1809ceac5affa0acbaaa8b848b89572ed6b543bea36dc9d0b2d955b7b439343f",
+        "grant_sha256": "ccbe21fe909c46f0a6c615c46ff084d4507fd08d80601ed50d8a170d3cf90fc1"
+      },
+      {
+        "case": "normal",
+        "epoch": 1797080429,
+        "sha256": "1809ceac5affa0acbaaa8b848b89572ed6b543bea36dc9d0b2d955b7b439343f",
+        "grant_sha256": "315cd6c533cc3f489d31ed63e00a204934b72b5c0b3e4043a052b9bb0848b0db"
+      },
+      {
+        "case": "emergency",
+        "epoch": 1797080429,
+        "sha256": "1809ceac5affa0acbaaa8b848b89572ed6b543bea36dc9d0b2d955b7b439343f",
+        "grant_sha256": "8c1783a28725770b9937fb02d8ace285bb14d96f51ce8cff956345fe05e0692d"
+      }
+    ],
+    "seconds": 4.156824315999984,
+    "cleanup": "removed f1d7654485ccfdcdc40a5a9f65f0dc17b6a72a3b362e9fb19c9a6f181f72d3b8 and no owned containers"
+  },
+  "vm": {
+    "receipt_sha256": "6e7e7ee95259ccb601e494b54df676c76c5def1539341428a83367b811273d35",
+    "epochs": [
+      {
+        "case": "allow",
+        "epoch": 1797080526,
+        "sha256": "5be827510efde96d0eabe37e215634b40506cdb4e4de9b6f7e6e549f6db5c720",
+        "grant_sha256": "df22a8067e128c6d8e6d811e39ef8c822d7f4649f43a0f9ce02928b01b3a7cf7"
+      },
+      {
+        "case": "controller",
+        "epoch": 1797080531,
+        "sha256": "0ac25b616488a70a3630879e8173d71740a14dd3cbcb84f087e36d775acd78fa",
+        "grant_sha256": "639df6f6bd0f64de354c7675d9b68a76bf99d91327f4080f7564da7e3b9f7299"
+      },
+      {
+        "case": "normal",
+        "epoch": 1797080535,
+        "sha256": "121ff36c0b5814e283de4b790e673b8d13962cdbdc5e5ce7a255a135806fb091",
+        "grant_sha256": "43bb989736d2a698daa0a6aa298ca327bb9a0bf1ef27f50760b60ca3d1804bc1"
+      },
+      {
+        "case": "emergency",
+        "epoch": 1797080540,
+        "sha256": "f1454ccd921de0c751ba61f16e83741b8a84ed9be7d0cc72b7c67316994d06f7",
+        "grant_sha256": "c37bbdd48f7a7807d051864228996b97524df85e3998c396be0d3625c9369502"
+      }
+    ],
+    "elapsed_seconds": 95.53423500001372,
+    "staged_seconds": 59.436227600002894,
+    "workers_exit_zero": true,
+    "events": [
+      "client resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+      "client identity_verified",
+      "server resource_preflight_pass min_available_ram_mib=1024 min_disk_mib=1024",
+      "server identity_verified",
+      "server staged_sha256_verified",
+      "client staged_sha256_verified",
+      "PASS allow",
+      "PASS controller",
+      "PASS normal",
+      "PASS emergency",
+      "server sockets_absent",
+      "client sockets_absent",
+      "server staging_removed",
+      "client staging_removed"
+    ],
+    "removed": [
+      "client",
+      "server"
+    ],
+    "postflight": {
+      "client": {
+        "exit": 0,
+        "root_and_sockets_absent": true
+      },
+      "server": {
+        "exit": 0,
+        "root_and_sockets_absent": true
+      }
+    }
+  },
+  "checks": [
+    "49 runner tests",
+    "6 native fixture tests",
+    "Go focused and race authority/stage6",
+    "Ruff",
+    "native stage6_current_controls",
+    "v4 allow",
+    "local replacement with prior credit denied",
+    "Stage 5 12/12 on first successful Rust build"
+  ],
+  "history": {
+    "first_build": "rust1 failed E0433 missing Value alias. Corrected in rust2.",
+    "initial_vm_receipt_sha256": "8fba5ae0de5e80cea6010b094e57d56dc0cbf8da6cfe93a181bcb674f727988d",
+    "initial_rust": "a02a87074a41efc401dfb6794c0b15e85db8bb8021eb7b96d5a9156407950179",
+    "initial_vm": "4/4 clean. Restored admission recheck after open_bi and repeated local and VM matrix on rust3."
+  },
+  "procedure": "deploy/isp-federation-poc/PRIVATE_ORIGIN_FIXTURE.md#stage-6-signed-r2-matrix-development-only"
+}

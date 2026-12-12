@@ -131,7 +131,19 @@ async fn run_wire_inner(
     relay: Option<(&quinn::Connection, &str)>,
 ) {
     #[cfg(feature = "connector-conformance")]
-    if std::env::var_os("NBSR_STAGE4_SPLIT").is_some() {
+    if std::env::var_os("NBSR_STAGE4_SPLIT").is_some()
+        || (relay.is_some() && std::env::var_os("NBSR_STAGE6_PAIR").is_some())
+    {
+        let direct = std::env::var_os("NBSR_STAGE6_PAIR").map(|value| {
+            assert!(value == "vm" || value == "local");
+            assert!(
+                std::env::var_os("NBSR_STAGE4_SPLIT").is_none()
+                    && std::env::var_os("NBSR_STAGE5_PAIR").as_ref() == Some(&value)
+            );
+            let (connection, case) = relay.expect("Stage 6 requires an origin");
+            assert_eq!(case, "allow");
+            connection
+        });
         assert!(!active, "active response fixture is local");
         return split::destination(
             provider,
@@ -141,6 +153,7 @@ async fn run_wire_inner(
             },
             allow,
             registered,
+            direct,
         )
         .await;
     }
@@ -446,7 +459,7 @@ fn runtime() -> tokio::runtime::Runtime {
 }
 #[test]
 #[ignore = "explicit local sockets and temporary test PKI"]
-fn native_hello_p2d_expiry_and_reconnect() {
+pub(super) fn native_hello_p2d_expiry_and_reconnect() {
     commissioned_fixture::with_registered_gateway_fixture(
         false,
         |provider, gateway, body, now, mono, trust| {
@@ -494,7 +507,7 @@ fn native_hello_p2d_expiry_and_reconnect() {
 }
 #[test]
 #[ignore = "explicit local sockets and temporary test PKI"]
-fn native_hello_p2d_verified_revocation() {
+pub(super) fn native_hello_p2d_verified_revocation() {
     for (index, mode) in [
         (0, authority::R2Mode::Controller),
         (1, authority::R2Mode::Normal),
@@ -504,7 +517,7 @@ fn native_hello_p2d_verified_revocation() {
             true,
             |provider, gateway, body, now, _, _| {
                 runtime().block_on(async {tokio::time::timeout(Duration::from_secs(8),run_wire(provider,gateway,|p,g|{
- let f:serde_json::Value=serde_json::from_str(include_str!("../fixtures/connector_registered_r2_native.json")).unwrap();let row=&f["rows"][index];let trust=serde_json::to_vec(&row["trust"]).unwrap();let window=clock::TimeWindow{earliest:now,latest:now};
+ let row=gateway_admission::r2_row(index);let trust=serde_json::to_vec(&row["trust"]).unwrap();let window=clock::TimeWindow{earliest:now,latest:now};
  let mut negative=authority::LocalAuthorityProvider::from_registered_r2_supplied_test_trust(&trust,Sha256::digest(&trust).into(),g.owner.as_ref().unwrap().binding.clone(),window,mode,&codec::encode(body)).unwrap();
  let event=negative.verify_r2_event(&unhex(&row["wire"]),g.owner.as_ref().unwrap(),window).unwrap();p.retain_verified_revocation(&event,g.owner.as_ref().unwrap()).unwrap();negative.apply_verified_event(g,event,window).unwrap();
  },false)).await.unwrap();});

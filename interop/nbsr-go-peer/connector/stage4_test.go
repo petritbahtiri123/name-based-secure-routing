@@ -202,7 +202,14 @@ func serveOriginOnce(t *testing.T, p *loopPeer, c *Coordinator) {
 		t.Fatal("invalid fixture request")
 	}
 	request.Body.Close()
-	if request.Host != "service.example:8080" {
+	expectedHost := "service.example:8080"
+	if mode, ok := os.LookupEnv("NBSR_STAGE6_PAIR"); ok {
+		if (mode != "local" && mode != "vm") || os.Getenv("NBSR_STAGE5_CASE") != "allow" || mode != os.Getenv("NBSR_STAGE4_SPLIT") || mode != os.Getenv("NBSR_STAGE5_PAIR") {
+			t.Fatal("invalid Stage 6 pair profile")
+		}
+		expectedHost = "service.example:8443"
+	}
+	if request.Host != expectedHost {
 		if stream.Close() != nil {
 			t.Fatal("relay rejection")
 		}

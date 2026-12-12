@@ -4,6 +4,7 @@ import (
 	"bytes"
 
 	"nbsr.local/client/nbsr-go-client/internal/authority"
+	"nbsr.local/client/nbsr-go-client/internal/corestate"
 )
 
 func cloneRouteContext(route RouteContext) RouteContext {
@@ -37,4 +38,11 @@ func sameStrings(left, right []string) bool {
 		}
 	}
 	return true
+}
+
+// MatchesBinding checks decoded fields too. The canonical digest alone does
+// not establish that the store's policy and routing fields agree with it.
+func MatchesBinding(mapping corestate.MappingSnapshot, binding authority.RouteBinding) bool {
+	route, err := routeContext(mapping)
+	return err == nil && binding.Matches(mapping.ServiceIdentity, authority.ServiceDigest(mapping.ServiceDigest), route.Intent.Digest, route.Intent.Port) && sameRouteIntent(route.Intent, binding.Intent())
 }

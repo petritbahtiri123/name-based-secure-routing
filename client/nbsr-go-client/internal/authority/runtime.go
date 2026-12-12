@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 
 	"nbsr.local/client/nbsr-go-client/internal/identity"
 )
@@ -39,10 +40,11 @@ type ClientRuntime struct {
 	restartGate     *RestartGate
 	nowUnix         func() uint64
 
-	identity identity.DeviceIdentity
-	provider AuthorityProvider
-	ready    bool
-	closed   bool
+	identity   identity.DeviceIdentity
+	provider   AuthorityProvider
+	readyUntil atomic.Uint64
+	checkpoint *VerifiedCheckpoint
+	closed     bool
 }
 
 func NewClientRuntime(config ClientRuntimeConfig) (*ClientRuntime, error) {
@@ -122,10 +124,10 @@ func (runtime *ClientRuntime) Refresh(ctx context.Context, freshness FreshnessRe
 	runtime.mu.Lock()
 	defer runtime.mu.Unlock()
 	if runtime.closed || isNilDependency(runtime.provider) || runtime.identity == (identity.DeviceIdentity{}) {
-		runtime.ready = false
+		runtime.readyUntil.Store(0)
 		return ErrNotReady
 	}
-	runtime.ready = false
+	runtime.readyUntil.Store(0)
 	return runtime.verifyFreshnessLocked(ctx, runtime.identity, runtime.provider, freshness)
 }
 
@@ -135,7 +137,7 @@ func (runtime *ClientRuntime) Acquire(ctx context.Context, request AcquireReques
 	}
 	runtime.mu.RLock()
 	defer runtime.mu.RUnlock()
-	if !runtime.ready || runtime.closed || isNilDependency(runtime.provider) {
+	if !runtime.readyLocked() {
 		return ProviderGrant{}, ErrNotReady
 	}
 	if request.Device.ID != runtime.identity.ID || request.Device.CredentialGeneration != runtime.identity.CredentialGeneration ||
@@ -151,7 +153,7 @@ func (runtime *ClientRuntime) Renew(ctx context.Context, request RenewRequest) (
 	}
 	runtime.mu.RLock()
 	defer runtime.mu.RUnlock()
-	if !runtime.ready || runtime.closed || isNilDependency(runtime.provider) {
+	if !runtime.readyLocked() {
 		return ProviderGrant{}, ErrNotReady
 	}
 	if request.Device.ID != runtime.identity.ID || request.Device.CredentialGeneration != runtime.identity.CredentialGeneration ||
@@ -161,12 +163,27 @@ func (runtime *ClientRuntime) Renew(ctx context.Context, request RenewRequest) (
 	return runtime.provider.Renew(ctx, request)
 }
 
+// Readers share mu across provider calls. Any reader can latch expiration,
+// but only a verified refresh under the write lock can publish a new deadline.
+func (runtime *ClientRuntime) readyLocked() bool {
+	if runtime.closed || runtime.readyUntil.Load() == 0 {
+		return false
+	}
+	now := runtime.nowUnix()
+	if runtime.checkpoint == nil || now < runtime.checkpoint.issuedAt() || now >= runtime.readyUntil.Load() || validateEnrollmentDeviceIdentityTemporal(runtime.identity, now) != nil {
+		runtime.readyUntil.Store(0)
+		return false
+	}
+	return true
+}
+
+// Ready reports control-plane freshness only. Route admission remains independent.
 func (runtime *ClientRuntime) Ready() bool {
 	if runtime == nil {
 		return false
 	}
 	runtime.mu.RLock()
-	ready := runtime.ready && !runtime.closed
+	ready := runtime.readyLocked()
 	runtime.mu.RUnlock()
 	return ready
 }
@@ -192,7 +209,8 @@ func (runtime *ClientRuntime) Close() error {
 	if runtime.closed {
 		return ErrClosed
 	}
-	runtime.ready = false
+	runtime.readyUntil.Store(0)
+	runtime.checkpoint = nil
 	runtime.closed = true
 	var first error
 	if !isNilDependency(runtime.provider) {
@@ -211,7 +229,8 @@ func (runtime *ClientRuntime) resetLocked() error {
 	if runtime.closed {
 		return ErrClosed
 	}
-	runtime.ready = false
+	runtime.readyUntil.Store(0)
+	runtime.checkpoint = nil
 	runtime.identity = identity.DeviceIdentity{}
 	if !isNilDependency(runtime.provider) {
 		err := runtime.provider.Close()
@@ -245,10 +264,13 @@ func (runtime *ClientRuntime) activateLocked(ctx context.Context, device identit
 }
 
 func (runtime *ClientRuntime) verifyFreshnessLocked(ctx context.Context, device identity.DeviceIdentity, provider AuthorityProvider, request FreshnessRequest) error {
-	runtime.ready = false
+	runtime.readyUntil.Store(0)
 	if request.SourceOperator != runtime.sourceOperator || request.Profile != runtime.profile ||
 		request.DeviceID != device.ID || request.DeviceGeneration != device.CredentialGeneration {
 		return ErrBindingMismatch
+	}
+	if err := validateEnrollmentDeviceIdentityTemporal(device, runtime.nowUnix()); err != nil {
+		return err
 	}
 	if err := runtime.restartGate.Load(ctx, runtime.sourceOperator, runtime.profile); err != nil {
 		return err
@@ -257,10 +279,19 @@ func (runtime *ClientRuntime) verifyFreshnessLocked(ctx context.Context, device 
 	if err != nil {
 		return err
 	}
-	if _, err := runtime.restartGate.AcceptFresh(ctx, request, freshness); err != nil {
+	checkpoint, err := runtime.restartGate.AcceptFresh(ctx, request, freshness)
+	if err != nil {
 		return err
 	}
-	runtime.ready = true
+	now := runtime.nowUnix()
+	if err := validateEnrollmentDeviceIdentityTemporal(device, now); err != nil {
+		return err
+	}
+	if now < checkpoint.issuedAt() || now >= checkpoint.FreshUntil() {
+		return ErrStaleFreshness
+	}
+	runtime.checkpoint = &checkpoint
+	runtime.readyUntil.Store(min(checkpoint.FreshUntil(), device.CredentialExpiresAt))
 	return nil
 }
 

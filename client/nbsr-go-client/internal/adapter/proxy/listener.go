@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nbsr.local/client/nbsr-go-client/internal/adapter"
+	"nbsr.local/client/nbsr-go-client/internal/resolution"
 )
 
 var ErrInvalidServerLimits = errors.New("invalid proxy server limits")
@@ -47,6 +48,10 @@ func NewServer(listener net.Listener, correlator *Correlator, limits ServerLimit
 }
 
 func (server *Server) Accept(ctx context.Context) (adapter.CapturedFlow, error) {
+	return server.accept(ctx, nil)
+}
+
+func (server *Server) accept(ctx context.Context, admit func(context.Context, resolution.FlowContext) error) (adapter.CapturedFlow, error) {
 	if err := ctx.Err(); err != nil {
 		return adapter.CapturedFlow{}, err
 	}
@@ -66,7 +71,8 @@ func (server *Server) Accept(ctx context.Context) (adapter.CapturedFlow, error) 
 		return adapter.CapturedFlow{}, ErrConnectionCapacity
 	}
 	release := func() { <-server.active }
-	if err := connection.SetDeadline(time.Now().Add(server.limits.HandshakeTimeout)); err != nil {
+	deadline := time.Now().Add(server.limits.HandshakeTimeout)
+	if err := connection.SetDeadline(deadline); err != nil {
 		_ = connection.Close()
 		release()
 		return adapter.CapturedFlow{}, err
@@ -77,28 +83,36 @@ func (server *Server) Accept(ctx context.Context) (adapter.CapturedFlow, error) 
 		release()
 		return adapter.CapturedFlow{}, err
 	}
-	if _, err := connection.Write(success); err != nil {
-		_ = connection.Close()
-		release()
-		return adapter.CapturedFlow{}, err
-	}
-	if err := connection.SetDeadline(time.Time{}); err != nil {
-		_ = connection.Close()
-		release()
-		return adapter.CapturedFlow{}, err
-	}
 	flowContext, err := server.correlator.Bind(target)
 	if err != nil {
 		_ = connection.Close()
 		release()
 		return adapter.CapturedFlow{}, err
 	}
+	tracked := &trackedConnection{Conn: downstream, release: func() {
+		server.correlator.release(flowContext.LocalFlowID)
+		release()
+	}}
+	if admit != nil {
+		handshake, cancel := context.WithDeadline(ctx, deadline)
+		defer cancel()
+		err = admit(handshake, flowContext)
+		if err == nil {
+			err = handshake.Err()
+		}
+	}
+	if err == nil {
+		_, err = connection.Write(success)
+	}
+	if err == nil {
+		err = connection.SetDeadline(time.Time{})
+	}
+	if err != nil {
+		return adapter.CapturedFlow{}, errors.Join(err, tracked.Close())
+	}
 	return adapter.CapturedFlow{
 		Context: flowContext, Transport: "tcp", Port: target.Port,
-		Downstream: &trackedConnection{Conn: downstream, release: func() {
-			server.correlator.release(flowContext.LocalFlowID)
-			release()
-		}},
+		Downstream: tracked,
 	}, nil
 }
 

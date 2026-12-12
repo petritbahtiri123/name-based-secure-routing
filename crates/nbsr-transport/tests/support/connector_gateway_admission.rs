@@ -14,6 +14,9 @@ fn gateway_admission_requires_registration() {
 }
 
 pub(super) fn fixture() -> serde_json::Value {
+    if let Some(local) = commissioned_fixture::CURRENT.get() {
+        return local["route"].clone();
+    }
     serde_json::from_str(include_str!(
         "../fixtures/connector_gateway_route_development.json"
     ))
@@ -112,8 +115,20 @@ fn gateway_pending_request_rejected_at_registration_expiry() {
         },
     );
 }
+pub(super) fn r2_row(index: usize) -> serde_json::Value {
+    if let Some(current) = commissioned_fixture::CURRENT.get() {
+        let row = &current["revocations"][index];
+        assert!(row["mode"] == index + 1 && row["trust"]["now"] == current["route"]["now"]);
+        return row.clone();
+    }
+    let legacy: serde_json::Value = serde_json::from_str(include_str!(
+        "../fixtures/connector_registered_r2_native.json"
+    ))
+    .unwrap();
+    legacy["rows"][index].clone()
+}
 #[test]
-fn gateway_pending_request_rejected_after_all_signed_revocation_modes() {
+pub(super) fn gateway_pending_request_rejected_after_all_signed_revocation_modes() {
     for (index, mode) in [
         (0, authority::R2Mode::Controller),
         (1, authority::R2Mode::Normal),
@@ -123,11 +138,7 @@ fn gateway_pending_request_rejected_after_all_signed_revocation_modes() {
             true,
             |provider, gateway, body, now, _, _| {
                 let mut a = admission(provider, gateway);
-                let f: serde_json::Value = serde_json::from_str(include_str!(
-                    "../fixtures/connector_registered_r2_native.json"
-                ))
-                .unwrap();
-                let row = &f["rows"][index];
+                let row = r2_row(index);
                 let trust = serde_json::to_vec(&row["trust"]).unwrap();
                 let window = clock::TimeWindow {
                     earliest: now,

@@ -2,6 +2,9 @@
 use super::*;
 use codec::Value as V;
 use sha2::{Digest, Sha256};
+// Set only in the isolated, exact Stage 6 local destination test.
+pub(crate) static CURRENT: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+
 pub(crate) fn with_fixture(
     run: impl FnOnce(&mut genesis_provider::GenesisAuthority<'_>, &V, u64, &std::cell::Cell<u64>),
 ) {
@@ -43,7 +46,13 @@ fn with_fixture_extended(
         }
         .unwrap()
     };
-    let (j, approval) = bootstrap_fixture_json(if r2 {
+    let r2 = r2 || CURRENT.get().is_some();
+    let dynamic;
+    let (j, approval) = bootstrap_fixture_json(if let Some(local) = CURRENT.get() {
+        assert!(matches!(phase, "short-lease" | "none") && !reopen);
+        dynamic = local["bootstrap"].to_string();
+        &dynamic
+    } else if r2 {
         include_str!("../fixtures/connector_bootstrap_native_r2_epoch.json")
     } else {
         include_str!("../fixtures/connector_bootstrap_native_epoch.json")

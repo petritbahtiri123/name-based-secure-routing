@@ -95,6 +95,151 @@ class VmPairTests(unittest.TestCase):
         self.assertEqual(staged, [("client", ["go-connector", "rust-stage3-live"]), ("server", ["rust-stage3-live"])])
         self.assertEqual(result["profile"], vm.stage4.PROFILE)
 
+    def test_stage6_current_scope_time_and_hash(self):
+        import hashlib
+        import vm_pair_stage5 as pair
+
+        args = ["pair", "--stage6", "--profile", "development", "--enroll-initial",
+                "--artifacts", ".", "--evidence", "unused", "--verified-local", "unused",
+                "--local-current", "0" * 64]
+        with patch("sys.argv", args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as ctx:
+            pair.main()
+        self.assertEqual(ctx.exception.code, 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = dict(profile=pair.CURRENT, route=dict(now=100), bootstrap=dict(pair=dict(lower=100, upper=101)))
+            raw = json.dumps(data).encode()
+            (root / "epoch.json").write_bytes(raw)
+            pin = hashlib.sha256(raw).hexdigest()
+            with patch.object(pair.time, "time", return_value=123):
+                self.assertEqual(pair.current_epoch(pin, root), 100)
+                with self.assertRaisesRegex(ValueError, "digest"):
+                    pair.current_epoch("0" * 64, root)
+            for now in (99, 124):
+                with patch.object(pair.time, "time", return_value=now), self.assertRaisesRegex(ValueError, "interval"):
+                    pair.current_epoch(pin, root)
+
+    def test_signed_matrix_requires_exact_revocation_and_service_receipts(self):
+        import vm_pair_stage5 as pair
+
+        epochs = [dict(case=name, epoch=100, sha256="a" * 64, grant_sha256=str(i) * 64)
+                  for i, name in enumerate(pair.fixture.MATRIX)]
+        pair.check_matrix(dict(cases=pair.expected_matrix(), epochs=epochs))
+        for key, value in (("origin_requests", 1), ("connections", 1), ("origin_requests", False),
+                           ("response", 200), ("verified_revocation", False), ("restart_denied", False)):
+            rows = pair.expected_matrix()
+            rows[2][key] = value
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                pair.check_matrix(dict(cases=rows, epochs=epochs))
+        epochs[-1]["grant_sha256"] = epochs[0]["grant_sha256"]
+        with self.assertRaisesRegex(ValueError, "reuse"):
+            pair.check_matrix(dict(cases=pair.expected_matrix(), epochs=epochs))
+
+    def test_live_transfer_exact_lengths_and_exclusive_creation(self):
+        import lzma
+        import subprocess
+        import sys
+
+        for raw, valid in [(b"ab123", True), (b"ab12", False), (b"ab1234", False)]:
+            with tempfile.TemporaryDirectory() as tmp:
+                def receive():
+                    return subprocess.run([sys.executable, "-B", "-c", vm.RECEIVE_BUNDLE,
+                                           json.dumps([["one", 2], ["two", 3]])], cwd=tmp,
+                                          input=lzma.compress(raw), capture_output=True, timeout=4).returncode
+                self.assertEqual(receive() == 0, valid)
+                if valid:
+                    self.assertEqual((Path(tmp) / "one").read_bytes(), b"ab")
+                    self.assertEqual((Path(tmp) / "two").read_bytes(), b"123")
+                    self.assertNotEqual(receive(), 0)
+
+    def test_live_matrix_cannot_substitute_preissued_or_partial_receipts(self):
+        import vm_pair_stage5 as pair
+
+        epochs = [dict(case=name, epoch=100, sha256="a" * 64, grant_sha256=str(i) * 64,
+                       persisted_start=True, dynamic_issue=True)
+                  for i, name in enumerate(pair.fixture.MATRIX)]
+        report = dict(profile=pair.LIVE, cases=pair.expected_matrix(), epochs=epochs)
+        with self.assertRaisesRegex(ValueError, "live receipt"):
+            pair.check_matrix(report)
+        for i, entry in enumerate(epochs[1:], 1):
+            entry.update(r2_sha256=str(i) * 64, revoked_restart_denied=True)
+        pair.check_matrix(report)
+        for key in ("dynamic_issue", "persisted_start", "revoked_restart_denied", "r2_sha256"):
+            value = epochs[2].pop(key)
+            with self.assertRaisesRegex(ValueError, "live receipt"):
+                pair.check_matrix(report)
+            epochs[2][key] = value
+
+    def test_live_matrix_rejects_mixed_modes_before_start(self):
+        import vm_pair_stage5 as pair
+
+        args = ["pair", "--stage6", "--profile", "development", "--enroll-initial",
+                "--artifacts", ".", "--evidence", "unused", "--live-development"]
+        for extra in ([], ["--verified-local", "x", "--signed-matrix"],
+                      ["--local-container", "a" * 64, "--verified-local", "x"],
+                      ["--local-container", "a" * 64, "--local-restart"]):
+            with patch("sys.argv", args + extra), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as ctx:
+                pair.main()
+            self.assertEqual(ctx.exception.code, 2)
+
+    def test_stage6_rejects_substituted_destination(self):
+        import vm_pair_stage5 as pair
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for data in (None, b"{}", b"x" * 8193):
+                if data is not None:
+                    (root / pair.DESTINATION).write_bytes(data)
+                with self.assertRaisesRegex(ValueError, "original destination"):
+                    pair.check_destination(root)
+
+    def test_stage6_replacement_cannot_select_remote_or_stage5(self):
+        import vm_pair_stage5 as pair
+        args = ["pair", "--local-restart", "--artifacts", ".", "--evidence", "unused"]
+        for extra in ([], ["--stage6", "--profile", "development", "--enroll-initial", "--verified-local", "x"]):
+            with patch("sys.argv", args + extra), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as ctx:
+                pair.main()
+            self.assertEqual(ctx.exception.code, 2)
+
+    def test_stage6_replacement_requires_native_confirmation(self):
+        import vm_pair_stage5 as pair
+
+        def worker(cmd, *, env, **kwargs):
+            path = Path(cmd[cmd.index("--evidence") + 1])
+            path.write_text(json.dumps(dict(profile=pair.STAGE6, mode="local", passed=True, workers_exit_zero=True,
+                                            cases=[pair.DIRECT_CASE], runner="r", helpers=[], sha256={})))
+            root = Path(env["NBSR_STAGE6_RESTART_DIR"])
+            if env["NBSR_STAGE6_PHASE"] == "initial":
+                (root / "prior").write_bytes(bytes(48))
+            else:
+                (root / "verified").write_bytes(b"wrong")
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pair.subprocess, "run", side_effect=worker):
+            with self.assertRaisesRegex(ValueError, "replacement confirmation"):
+                pair.local_restart(Path(tmp), Path(tmp) / "result")
+
+    def test_stage6_rejects_substituted_test_signer(self):
+        import stage5_local
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "test-only-session-ed25519-seed.hex").write_bytes(b"0" * 64)
+            with self.assertRaisesRegex(ValueError, "public Core"):
+                stage5_local.check_public_fixture(root)
+
+    def test_stage6_application_requires_distinct_profile_and_exact_peer(self):
+        good = dict(seq=1, endpoint="10.77.0.1:12345", registered=True, allow=True,
+                    material=[[1], [2], [3]], profile="connector-stage6-split-v2", fixture=True)
+
+        def check(row, remote=True):
+            return vm.stage4.config(json.dumps(row).encode(), "app", "stage6", 1, remote)
+
+        self.assertEqual(check(good), good)
+        for mutation in (dict(profile=vm.stage4.PROFILE), dict(registered=False), dict(seq=2),
+                      dict(allow=False), dict(fixture=False), dict(endpoint="10.77.0.2:12345")):
+            with self.assertRaises(ValueError):
+                check({**good, **mutation})
+        with self.assertRaises(ValueError):
+            check(good, remote=False)
+
     def test_stage4_configuration_rejects_wrong_phase_scope_and_bytes(self):
         good = {"seq":1,"endpoint":"127.0.0.1:12345","registered":False,"allow":False,"material":[[1],[2],[3]],"profile":vm.stage4.PROFILE,"fixture":True}
         def check(d, remote=False):
