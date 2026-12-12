@@ -829,4 +829,7 @@ profile inside Compose never authorizes SSH. Keep the per-role mounts separate.
 Verify all four role exits and the project inventory after each interruption.
 Use one new receipt per trial. An origin kill loses final sink accounting.
 The shared Dockerfile and supervisor require a separately pinned local image.
+For isolated guest checks retain both matrices, per-project postflight
+and a verified off-guest receipt before disposal. Compare grant hashes over
+decoded wire bytes on both sides. A hash of hex text is a different value.
 Readiness events and 5/15-second test limits apply only to this fixture.

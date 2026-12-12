@@ -1,0 +1,202 @@
+{
+  "commit": "6a32b6be953319a3a6429412a96f3ed09ca46929",
+  "inventory": "2026-12-12-stage7-closure.json",
+  "image": "nbsr-stage7-development@sha256:e4389520dce8fbce90b9e515ff1b2865b6bd2206c6571df6df4f7bfd6d64b194",
+  "scope": "Supplemental development trial with public fixtures. Windows Docker Desktop ran the application, Connector and private origin. A disposable KVM guest on a second Ubuntu laptop ran the Rust gateway.",
+  "transport": "Two test relays carried QUIC datagrams over SSH and guest serial between internal Docker networks. Each registration and application channel had traffic in both directions. No direct LAN UDP, WAN or production claim.",
+  "procedure": "Temporary external adapters reused package.Lifecycle and run_signed. Fresh project per trial. Both matrices checked fresh PoP, one origin connection on allow, zero on denial and persistent denial after restart. Origin kill loses final counts. Gateway failure markers followed pending requests in origin and adapter fault trials. The repository Compose command alone does not reproduce this topology.",
+  "earlier_attempts": [
+    "pair1 provisioning stopped before tests",
+    "pair2 adapter initialization failed",
+    "pair3 UDP bind reuse failed",
+    "pair4 unexpected gateway output after allow, cause unresolved. Subsequent trials checked guest time before dispatch.",
+    "pair5 and pair6 lost the client request result on detach with a nonzero application exit. Only pair6 timed readiness withdrawal directly.",
+    "pair7 passed the supervised detach but gateway registration failed during the application trial before injection. Cause unconfirmed. For pair8 dispatch waited for both clock samples to reach the upper timestamp of the generated interval, with the original validity checks."
+  ],
+  "pair7_disk_sha256": "0f538948bc14ce402f68cc339e46878661a65b5aeddd1c32801dd304b5bdda48",
+  "unsupervised_detach": {
+    "result": "FAIL against supplemental 5 s withdrawal limit",
+    "withdraw_seconds": 5.27249,
+    "joined_seconds": 6.44734,
+    "controller_sha256": "31030357520bfde1b6318264d95427cbd5b0cd02789154efa8a0d19d1cee7ed9",
+    "disk_sha256": "a158228c464e87301fe4d8dd2d220f31014548c83c02db2a6fff4da40a9a0345"
+  },
+  "supervised_detach": "During a pending request Docker disconnected the Windows relay. The relay detected interface removal and exited 42. The external supervisor withdrew readiness and stopped producers. No replay or client success. This does not fix or bound silent loss in the application.",
+  "limits_seconds": {
+    "withdraw": 5,
+    "stop_producers": 5,
+    "join": 15
+  },
+  "external_files_sha256": {
+    "controller.py": "517299df1be680fa8df958ba9546b9ba7172e412eeafb9d3757f498a0239a09b",
+    "guest.py": "22e2186482595e3431bcc8ae3540af16e284bbbb3927cbc7c1e65ee85dc1da2b",
+    "common.py": "be83649f1c33df418431716ad6e3e386fc2a5a4b4b591a14b89adf642feb7055",
+    "link.py": "efb76f4dcadef1eb6086bf48d04370b4c700bc725490257f8abc8c74e3ece6b0",
+    "boot.sh": "958b6a6f62722c4f11359802bbe30fb7b9a28d2fed3af7b1c5806b97dcca07e1",
+    "setup.sh": "ef8417894b7fe58ea89a7ec0a549634f3320677d7ccc838eaee3645cc0acbf11",
+    "input-MANIFEST": "1c033bfc528b496cc31e64ea10d7fbb1739c562e88e162301d537a8116f38c02",
+    "pair8-user-data": "7ac025ff12b0f7f4e0363a63b1ee60ea5532f9b4c219af1bb060abec18872715",
+    "controller-pair6.py": "b5a6491ff3632f916c0377801a6a566eb6e387c29218775c293f589287147c03",
+    "controller-pair7.py": "6adb200f4da8246ece3b2d26399adae04f7a016ae892f01453041f7320101600",
+    "link-pair6.py": "1674ee0fa7da1e5fa1d6daa858c778654608f42d98099c418c413f53680363a8",
+    "audit-final.py": "3fe755da7f99f4437cac1d30769037bc161d6586bf982dfaa15047d6a7a2abc9",
+    "summary-final.json": "ab05ab0ea58cd74fdd90253708f311f4d89d8a6f6a592395971105c91742d45c"
+  },
+  "result_disk_sha256": "55b1d1e35b2a77ad98a9302a06d874a2e5ae6f364419bec9a12d8da7fc6cee8e",
+  "trials": [
+    {
+      "trial": "baseline",
+      "controller_sha256": "4c70cb691b352f3b4a874f1df6f6d5ff4f1ad9f82f70a5069d3305eac3951b96",
+      "guest_sha256": "c8590c937e9681c86db29bc6bd31b2f3f7d3f909e5bb7c258fbb2ba5986f66f7",
+      "cases": [
+        {
+          "case": "allow",
+          "http": 200,
+          "requests": 1
+        },
+        {
+          "case": "controller",
+          "http": 403,
+          "requests": 0
+        },
+        {
+          "case": "normal",
+          "http": 403,
+          "requests": 0
+        },
+        {
+          "case": "emergency",
+          "http": 403,
+          "requests": 0
+        }
+      ]
+    },
+    {
+      "trial": "disconnect",
+      "controller_sha256": "2887d9a8b110d53449ee232b54311d5206ad84bb8c56eaca20b7557f0a734674",
+      "guest_sha256": "e8dd1fc42a3f359f1b83392e9018c2dc3b06dcad3e4dffaa919a592be395ccaa",
+      "reason": "link_exit",
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.21843,
+      "producers_stopped_seconds": 0.73063,
+      "joined_seconds": 1.34292,
+      "detach_confirmed_seconds": 0.22721,
+      "relay_exit": 42,
+      "client_success": false
+    },
+    {
+      "trial": "stop",
+      "controller_sha256": "99ab84fd305ada46d7583fe4c7bbea33bedcebd2a603f200da88efab7ea3e3d9",
+      "guest_sha256": "f782bf61636673b718088b988f68b9b154ff6ddb0335d72bc0a825348b0a919f",
+      "reason": "stop_requested",
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.00019,
+      "producers_stopped_seconds": 0.42266,
+      "joined_seconds": 1.29866
+    },
+    {
+      "trial": "application",
+      "controller_sha256": "e9e7458c02a47c7b7ce2a11ed5fc30b8360d9f8627b94a60533cbf4b401cf01d",
+      "guest_sha256": "1d132a4bd2ce429306fda6d7c332383fe46cf7781f8408835ae1fb4fefcf166e",
+      "reason": "role_exit",
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.30782,
+      "producers_stopped_seconds": 0.71031,
+      "joined_seconds": 1.62443
+    },
+    {
+      "trial": "gateway",
+      "controller_sha256": "c6e3a4dcc1fcd6f9aaccea0491a50dda1214f00ff83a7e0256d106b6a5546fec",
+      "guest_sha256": "7d62d0b846fbdb8ed3b0896259c01a9fffc69a5bb3927f35b3ac97920b24502a",
+      "reason": "role_exit",
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.15388,
+      "producers_stopped_seconds": 0.65783,
+      "joined_seconds": 1.58553
+    },
+    {
+      "trial": "connector",
+      "controller_sha256": "8bbec4b03002eab1395f186743a8c7c3b15da43b33e45b0b0a13c279e68865a8",
+      "guest_sha256": "e03b96129b6cd20b03c3559987cfdf5cbd4d9e9e0b2740d061c6ba47a97883ea",
+      "reason": "role_exit",
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.49644,
+      "producers_stopped_seconds": 0.79286,
+      "joined_seconds": 1.62063
+    },
+    {
+      "trial": "origin",
+      "controller_sha256": "fc7a363f3fc460a8598b36b37f8e447dc5f918e3890e853235c84bb95fbddf51",
+      "guest_sha256": "6a5b1d878d83994a8a96a6ca8636f18abecc0109bb669a3ced33ff9ec7d7e63d",
+      "reason": "role_exit",
+      "final_origin_requests": null,
+      "withdraw_seconds": 0.26941,
+      "producers_stopped_seconds": 0.70141,
+      "joined_seconds": 1.29526
+    },
+    {
+      "trial": "operator",
+      "controller_sha256": "08252c06e45a5042829922310a51117ca668b6aeffd6c8322db11ee5465d9dc6",
+      "guest_sha256": "4491adf11d9b8f5d32e0a3027da8379aba7f055ce69c866181c92ed6a161bf47",
+      "reason": "child_exit",
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.28401,
+      "producers_stopped_seconds": 0.75016,
+      "joined_seconds": 1.58627
+    },
+    {
+      "trial": "client",
+      "controller_sha256": "c15fc57b5c37343c36f0e3f8f236b720a6e5d73559108dd1753a7f8528cfac3d",
+      "guest_sha256": "adff68c63e7ccf9b7fc6cf5b0bb31021b8dc43bc49a398c9731c9e9f12f1c3b3",
+      "reason": "child_exit",
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.30643,
+      "producers_stopped_seconds": 0.80212,
+      "joined_seconds": 1.61744
+    },
+    {
+      "trial": "adapter",
+      "controller_sha256": "9b69c0fbf2c1ae8cad9b18bf53e2fe828cf41ca535121b96b8c5edd17ee07ce6",
+      "guest_sha256": "ceefa0b13137f331b81850f99ea6a2b59c6f7a1034d47acc088354453108968f",
+      "reason": "child_exit",
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.30895,
+      "producers_stopped_seconds": 0.91213,
+      "joined_seconds": 1.78764
+    },
+    {
+      "trial": "recovery",
+      "controller_sha256": "e9d13b91b4d45857ffb48c8b20d7798c14cf6d8c820e506590fee85627d02b98",
+      "guest_sha256": "c80d9158f3634e798a2fe0eb3cec4ea710dbdb6ba0dd32bc196ccea1351946c2",
+      "cases": [
+        {
+          "case": "allow",
+          "http": 200,
+          "requests": 1
+        },
+        {
+          "case": "controller",
+          "http": 403,
+          "requests": 0
+        },
+        {
+          "case": "normal",
+          "http": 403,
+          "requests": 0
+        },
+        {
+          "case": "emergency",
+          "http": 403,
+          "requests": 0
+        }
+      ]
+    }
+  ],
+  "cleanup": {
+    "projects_verified_both_sides": 11,
+    "remaining_containers_and_networks": 0,
+    "guest_shutdown": "Power down, QEMU exit 0",
+    "workspace_removed": true,
+    "open_user_processes_after": 0
+  }
+}

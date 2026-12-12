@@ -1,0 +1,343 @@
+{
+  "stage": "7 complete for the single-instance development profile",
+  "commit": "6a32b6be953319a3a6429412a96f3ed09ca46929",
+  "environment": {
+    "guest": "Ubuntu 24.04.5 LTS amd64 on KVM",
+    "kernel": "6.8.0-147-generic",
+    "engine": "Docker version 29.9.3, build 5457199",
+    "compose": "Docker Compose version v2.40.3",
+    "vcpus": 2,
+    "memory_mib": 4096,
+    "disk_gib": 20,
+    "external_nics": 0,
+    "start": "Sat Dec 12 20:16:37 UTC 2026",
+    "finish": "Sat Dec 12 20:17:40 UTC 2026"
+  },
+  "inputs": {
+    "inventory": "2026-12-12-stage7-closure.json",
+    "image": "nbsr-stage7-development@sha256:e4389520dce8fbce90b9e515ff1b2865b6bd2206c6571df6df4f7bfd6d64b194",
+    "archive_sha256": "4d32326aeeaab6111e7dfbe97d0de0120754233466c80dfe420a7fd4b3a76f60",
+    "base_image_sha256": "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+    "manifest_sha256": "0268a8d5cb79530e5bbdcdac66f09087c0719253af333d43a3ee53fd96f6d75b",
+    "transfer_sha256": "567b3cd816d963219dd2cc168622003a76e18fa6993f293c14f27d1287ae8b3d"
+  },
+  "harness_sha256": {
+    "boot.sh": "958b6a6f62722c4f11359802bbe30fb7b9a28d2fed3af7b1c5806b97dcca07e1",
+    "setup.sh": "84b56f5cd83c5115acd14fbd0067e6d37d1f22cf958d21296bd63b5298fc0ec4",
+    "controller.py": "2a019da6c1250830f2de20f7d1c523179d5cf59f5fab8a62cd283dccd60f4248",
+    "adapter.py": "9b1163e198f6b241e0fbf54cca1cec39618579cbe08c7030269769f39b678b53",
+    "guest.py": "0f5f72a4e6ff78029a428b0c8c6c1593892d409306534adc881ae1101fc89429",
+    "verify.py": "660beeecb2f65ba05024778ac1482eeeedd3608e50ccbdc1e76e36df6271c0f4"
+  },
+  "scope": "One guest with four containers. The external development controller ran the pinned generator. A temporary virtio serial adapter forwarded render, issue and revocation calls. All 16 issuance epochs matched in sequence. Both inventories had 16 distinct grant hashes. The extra direct comparison failed because the controller hashed hexadecimal text and the runner hashed decoded bytes. Cross-log grant digest equality remains unverified. No production authority or multi-host Compose claim.",
+  "notes": [
+    "First offline preparation timed out waiting for network. Subsequent boots used the kernel and initrd from the same signed image without waiting for network.",
+    "Cloud-init reported a schema warning. The offending field was not isolated. Installation, KVM identity, loopback-only initial networking, image digest and receipt checks succeeded independently.",
+    "Origin kill loses the final count. A null result reflects the missing observation. Connected peers can exit on disconnect."
+  ],
+  "preflight": "passed, ready false",
+  "trials": [
+    {
+      "trial": "baseline",
+      "project": "nbsr-s7-0a4ae831c7af",
+      "phase": "matrix_passed",
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "released",
+        "authenticated_stream",
+        "revoked",
+        "authenticated_stream",
+        "revoked",
+        "authenticated_stream",
+        "revoked"
+      ],
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "seconds": 12.563,
+      "cases": [
+        {
+          "case": "allow",
+          "http": 200,
+          "connections": 1,
+          "requests": 1
+        },
+        {
+          "case": "controller",
+          "http": 403,
+          "connections": 0,
+          "requests": 0
+        },
+        {
+          "case": "normal",
+          "http": 403,
+          "connections": 0,
+          "requests": 0
+        },
+        {
+          "case": "emergency",
+          "http": 403,
+          "connections": 0,
+          "requests": 0
+        }
+      ],
+      "receipt_sha256": "c342b9b7c6f7343431128ec1324b56360b46471ee0fa58bf90e5869310be6817",
+      "postflight_sha256": "77e90787cfbbded4ef2335d5694534026c8d9046854f05881da132d4de64c675"
+    },
+    {
+      "trial": "stop",
+      "project": "nbsr-s7-d5e258e049f7",
+      "phase": "interruption_verified",
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "stop_requested"
+      ],
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "seconds": 4.509,
+      "pending_request": true,
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.000975,
+      "producers_stopped_seconds": 0.258016,
+      "joined_seconds": 0.50108,
+      "receipt_sha256": "b0fac9eb965fdc6e1e62cf14b2833d0c4ecb08cfd243952bcac9e33d5061a605",
+      "postflight_sha256": "84e65c43cf442b0f01aae4c69d8f1658c4735daf4b42338980b962962884b791"
+    },
+    {
+      "trial": "application",
+      "project": "nbsr-s7-e5ac74741051",
+      "phase": "interruption_verified",
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "role_exit"
+      ],
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 137
+      },
+      "seconds": 5.15,
+      "pending_request": true,
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.136549,
+      "producers_stopped_seconds": 0.343394,
+      "joined_seconds": 0.614621,
+      "receipt_sha256": "9a26acfb7fbf7c4df8049a948950370b89c747cf4bf909481298ff88eb511b7a",
+      "postflight_sha256": "55586a4752c56517077baae0e8821a0ac15993f42c82b8f45f1e013a53043ac9"
+    },
+    {
+      "trial": "gateway",
+      "project": "nbsr-s7-93277c2251fb",
+      "phase": "interruption_verified",
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "role_exit"
+      ],
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 137,
+        "application": 0
+      },
+      "seconds": 4.9,
+      "pending_request": true,
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.114276,
+      "producers_stopped_seconds": 0.315587,
+      "joined_seconds": 0.558937,
+      "receipt_sha256": "b44f5a7d0f8025bc9dad8968e0a1a383fb690394962057d29c3bea33a663f0ea",
+      "postflight_sha256": "7fe4653bb5eaf8765dc4b39214904bf1553c8aee573cdebdad2a1d50631dd351"
+    },
+    {
+      "trial": "connector",
+      "project": "nbsr-s7-67cba85910e0",
+      "phase": "interruption_verified",
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "role_exit"
+      ],
+      "exit_codes": {
+        "origin": 0,
+        "connector": 137,
+        "gateway": 0,
+        "application": 0
+      },
+      "seconds": 4.392,
+      "pending_request": true,
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.153811,
+      "producers_stopped_seconds": 0.35196,
+      "joined_seconds": 0.5711,
+      "receipt_sha256": "2ebb43dbe780fe6513a1501c6e7f97a3c9022d06c419cccc2b5dc312ab721275",
+      "postflight_sha256": "a44521365f7169642c90d7d121b9132bcfc2dac72b9063f22dd3c553a8214f48"
+    },
+    {
+      "trial": "origin",
+      "project": "nbsr-s7-e2ed7864dd98",
+      "phase": "interruption_verified",
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "role_exit"
+      ],
+      "exit_codes": {
+        "origin": 137,
+        "connector": 0,
+        "gateway": 1,
+        "application": 1
+      },
+      "seconds": 4.284,
+      "pending_request": true,
+      "final_origin_requests": null,
+      "withdraw_seconds": 0.136737,
+      "producers_stopped_seconds": 0.406039,
+      "joined_seconds": 0.480783,
+      "receipt_sha256": "61e421e787b4affae64ec7cfa8a353044ff2aaca6fa55203212cdfc0703d3956",
+      "postflight_sha256": "ee2885c0da86f829430cf60ed9641142319a47bdef17324f6b79d29775681fed"
+    },
+    {
+      "trial": "operator",
+      "project": "nbsr-s7-17c92e5788cc",
+      "phase": "interruption_verified",
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "child_exit"
+      ],
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "seconds": 4.691,
+      "pending_request": true,
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.217121,
+      "producers_stopped_seconds": 0.479477,
+      "joined_seconds": 0.725446,
+      "receipt_sha256": "7a4f2cd8da311907d0dec17922c262f4db4356a7dfc687e7faf95dc5c9c16f1f",
+      "postflight_sha256": "5c6fe0b804bb2f80754260c9a5b36d078a40d6f955eb6037322f1b3e3c40ca75"
+    },
+    {
+      "trial": "client",
+      "project": "nbsr-s7-1ed34ec2e737",
+      "phase": "interruption_verified",
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "child_exit"
+      ],
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "seconds": 4.571,
+      "pending_request": true,
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.217742,
+      "producers_stopped_seconds": 0.477403,
+      "joined_seconds": 0.753678,
+      "receipt_sha256": "a8fdeaa839c49cf9e8f86403697326d9aa4fb5a9f23261295ee69ea6ce1da957",
+      "postflight_sha256": "d716d5cde5dfe92afa403450736eb6f12df8692123a0c150a7b1922e97f69dee"
+    },
+    {
+      "trial": "adapter",
+      "project": "nbsr-s7-a911139b67f7",
+      "phase": "interruption_verified",
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "child_exit"
+      ],
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "seconds": 4.446,
+      "pending_request": true,
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.24936,
+      "producers_stopped_seconds": 0.504683,
+      "joined_seconds": 0.773326,
+      "receipt_sha256": "bf4dba479b1e84d2ca4e2f71164c497262501a35d180c7db5650f0392dd9ed58",
+      "postflight_sha256": "65a64852c20cb6c32ad4a317424b071db1ea681a19c6d3c4553ffef7e2252999"
+    },
+    {
+      "trial": "recovery",
+      "project": "nbsr-s7-c51ddb8504e0",
+      "phase": "matrix_passed",
+      "events": [
+        "startup",
+        "authenticated_stream",
+        "released",
+        "authenticated_stream",
+        "revoked",
+        "authenticated_stream",
+        "revoked",
+        "authenticated_stream",
+        "revoked"
+      ],
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "seconds": 8.291,
+      "cases": [
+        {
+          "case": "allow",
+          "http": 200,
+          "connections": 1,
+          "requests": 1
+        },
+        {
+          "case": "controller",
+          "http": 403,
+          "connections": 0,
+          "requests": 0
+        },
+        {
+          "case": "normal",
+          "http": 403,
+          "connections": 0,
+          "requests": 0
+        },
+        {
+          "case": "emergency",
+          "http": 403,
+          "connections": 0,
+          "requests": 0
+        }
+      ],
+      "receipt_sha256": "4d7b525c9ccc05f3448597839c5076190e12005344c2304fe36e5a83bcca70d0",
+      "postflight_sha256": "c4ec4244d2f5cc0f381352434251f6284420079e12faecc126c88706c2f44659"
+    }
+  ],
+  "cleanup": {
+    "verified_projects": 10,
+    "criteria": "Each trial reported four zero exit PIDs and zero remaining containers, networks and attach clients. Separate postflight queries found zero matching containers, networks and temporary roots. The initial three Docker networks were unchanged.",
+    "guest_shutdown": "Power down, QEMU exit 0",
+    "result_disk_verified_before_removal": true,
+    "workspace_removed": true,
+    "user_processes_referencing_workspace_after": 0
+  }
+}

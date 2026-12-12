@@ -865,6 +865,16 @@ Evidence: [Stage 6 development run](../../reviews/2026-12-12-stage6-live.json). 
 
 **Depends on:** 6; **status:** closed for local development (2026-12-12).
 
+[Isolated KVM verification](../../reviews/2026-12-12-stage7-kvm.json)
+completed the development checks on 2026-12-12 at `6a32b6be`. Both matrices
+passed 4/4, all eight interruptions passed and all ten projects were removed.
+The disposable guest was removed after the evidence disk was verified.
+
+[Two-laptop verification](../../reviews/2026-12-12-stage7-laptops.json)
+repeated both matrices and eight interruptions with a relayed gateway.
+The additional network detach met the timing limits with relay supervision.
+Direct UDP between hosts and silent packet loss remain unverified.
+
 [Four-role evidence](../../reviews/2026-12-12-stage7-closure.json) covers
 only disposable Stage 6 fixtures with one shared runtime image. The checks
 below apply to that profile. Deployment secrets, persistent provisioning and

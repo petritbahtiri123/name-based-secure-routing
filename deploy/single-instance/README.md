@@ -77,6 +77,20 @@ runs the actual approved body validator. This checks representation, not authori
 covers the four-container profile. The [earlier three-container trial](../../docs/reviews/2026-12-12-stage7-compose.json)
 predates independent service supervision. Neither authorizes pilot traffic.
 
+The [single-guest verification](../../docs/reviews/2026-12-12-stage7-kvm.json)
+used the same four roles inside a disposable KVM guest with no external NIC.
+It added a baseline matrix before the interruption loop and repeated the matrix
+after it. A temporary serial adapter delegated fixture generation to the
+external controller. The commands below run with a local controller.
+Both paths use the same stream, revocation and cleanup checks.
+
+The [two-laptop trial](../../docs/reviews/2026-12-12-stage7-laptops.json)
+placed the gateway on a second machine. Test relays carried QUIC datagrams
+over SSH and guest serial. On relay network detach, waiting for a role to exit
+took 5.27 seconds to withdraw readiness. Supervising the relay reduced this
+to 0.22 seconds in the repeat. This extra check covers interface removal only.
+The external adapters are outside the local Compose command below.
+
 Use the repository Python environment and local Docker Compose with the
 desktop-linux context on Windows or default on Linux. Supply the exact Linux
 amd64 Stage 6 binaries and public fixtures from
