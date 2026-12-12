@@ -65,9 +65,10 @@ func (server *Server) accept(ctx context.Context, admit func(context.Context, re
 		_ = connection.Close()
 		return adapter.CapturedFlow{}, ctx.Err()
 	default:
-		_ = connection.Close()
+		// Publish the rejection before the peer can observe the close.
 		for current := server.rejected.Load(); current != ^uint64(0) && !server.rejected.CompareAndSwap(current, current+1); current = server.rejected.Load() {
 		}
+		_ = connection.Close()
 		return adapter.CapturedFlow{}, ErrConnectionCapacity
 	}
 	release := func() { <-server.active }

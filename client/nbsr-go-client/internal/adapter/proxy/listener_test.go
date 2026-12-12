@@ -40,6 +40,34 @@ func (listener *oneListener) Accept() (net.Conn, error) {
 	return connection, nil
 }
 
+type rejectionObserver struct {
+	net.Conn
+	server  *Server
+	atClose ServerUsage
+}
+
+func (c *rejectionObserver) Close() error {
+	c.atClose = c.server.Usage()
+	return c.Conn.Close()
+}
+
+func TestServerCountsCapacityRejectionBeforeClosingConnection(t *testing.T) {
+	conn, peer := net.Pipe()
+	defer peer.Close()
+	server := &Server{active: make(chan struct{}, 1)}
+	server.active <- struct{}{}
+	excess := &rejectionObserver{Conn: conn, server: server}
+	server.listener = &oneListener{connection: excess}
+
+	if _, err := server.Accept(context.Background()); !errors.Is(err, ErrConnectionCapacity) {
+		t.Fatalf("Accept error = %v, want ErrConnectionCapacity", err)
+	}
+	want := ServerUsage{ActiveConnections: 1, MaxConnections: 1, RejectedConnections: 1}
+	if excess.atClose != want || server.Usage() != want {
+		t.Fatalf("usage at close = %+v, after rejection = %+v, want %+v", excess.atClose, server.Usage(), want)
+	}
+}
+
 func TestServerPreservesPayloadBufferedWithHTTPConnect(t *testing.T) {
 	serverSide, clientSide := net.Pipe()
 	defer clientSide.Close()
