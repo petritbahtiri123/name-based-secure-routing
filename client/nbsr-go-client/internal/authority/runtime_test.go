@@ -76,12 +76,22 @@ func TestClientRuntimeRequiresFreshnessBeforeReadyAndAfterRestart(t *testing.T) 
 func httpRestartFixture(t *testing.T) (*sourceOperatorRuntimeFixture, *httptest.Server, HTTPRuntimeConfig, FreshnessRequest) {
 	t.Helper()
 	fixture := newSourceOperatorRuntimeFixture(t, filepath.Join(idempotencyTestRoot(t), "idempotency.cbor"), nil)
+	store, _ := newTestFileEnrollmentStateStore(t)
+	return httpRestartWithStore(t, fixture, store)
+}
+
+func httpRestartWithStore(t *testing.T, fixture *sourceOperatorRuntimeFixture, store EnrollmentStateStore) (*sourceOperatorRuntimeFixture, *httptest.Server, HTTPRuntimeConfig, FreshnessRequest) {
+	t.Helper()
 	device := copyDeviceIdentity(fixture.request.Device)
 	device.CredentialGeneration = fixture.requestSigner.KeyRef().Generation
 	fixture.request.Device = device
 	fixture.request.Key.DeviceGeneration = device.CredentialGeneration
 	fixture.requestKey.CredentialGeneration = device.CredentialGeneration
-	fixture.signed, _ = SignACPAcquireRequest(context.Background(), fixture.request, fixture.requestSigner, fixture.now.Load())
+	var signErr error
+	fixture.signed, signErr = SignACPAcquireRequest(context.Background(), fixture.request, fixture.requestSigner, fixture.now.Load())
+	if signErr != nil {
+		t.Fatal("fixture signing", signErr)
+	}
 	fixture.enrollment.decision = EnrollmentDecision{Status: EnrollmentStatusAccepted, DeviceIdentity: &device}
 	server := newHTTP2TLSServer(t, fixture.runtime.ServeHTTP)
 	server.StartTLS()
@@ -96,7 +106,7 @@ func httpRestartFixture(t *testing.T) (*sourceOperatorRuntimeFixture, *httptest.
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, _ := newTestFileEnrollmentStateStore(t)
+
 	purpose, err := ACPResultSigningPurpose()
 	if err != nil {
 		t.Fatal(err)

@@ -265,3 +265,128 @@ do not share a persistent installation or test a second image version.
 See the [local results](../../docs/reviews/2026-12-12-stage8-local.json).
 The extra cleanup check used separately owned disposable resources and
 verified their survival before their owner removed them.
+
+## Stage 9 device signing contract (local development)
+
+The selected target is an Ed25519 token or HSM through PKCS#11. The Go
+[HTTP runtime constructor](../../client/nbsr-go-client/internal/authority/device_signer.go)
+accepts a trusted binding and probe. This is an opt-in adapter contract.
+Normal builds load no module, no account is provisioned, and the
+development CLI and pilot configuration remain unchanged.
+
+### Commissioning and lookup
+
+- Provision the module path and SHA-256, canonical Windows account SID,
+  exact token serial (16 bytes), opaque CKA_ID bytes, operator, profile and
+  full device KeyRef through an authenticated installation record. Keep that
+  record independent of the token search. Never treat a slot number, label,
+  protocol key ID or self-reported token attributes as sufficient authority.
+- The trusted adapter must verify module provenance and caller identity before
+  access. Resolve exactly one matching token and one corresponding public and
+  private key pair. Collect the actual binding independently. Refuse absent,
+  duplicated, changed, unavailable or unreadable inputs. Disable signing if
+  current authorization or revocation status is unknown.
+- For this profile, require token-generated, persistent Edwards25519 keys.
+  Check CKA_LOCAL and CKA_TOKEN, a private signing object with CKA_PRIVATE,
+  CKA_SIGN, CKA_SENSITIVE, CKA_ALWAYS_SENSITIVE and CKA_NEVER_EXTRACTABLE
+  true, and CKA_EXTRACTABLE false. Reject other private-key uses, including
+  decrypt, unwrap and derive. Restrict use to device enrollment and ACP.
+  A probe reports positive checks only after verifying all relevant properties.
+- Use CKM_EDDSA in pure Ed25519 mode with absent parameters, without prehash
+  or additional context. Sign exactly the existing purpose-bound bytes once.
+  The adapter returns a scoped signer with no live session. Revalidate inside
+  each operation and release its owned session even on cancellation or error.
+  Unconfirmed cleanup blocks further use. Never export private material or
+  place PINs, raw provider diagnostics or account details in receipts.
+  See the [OASIS PKCS #11 v3.1 specification](https://docs.oasis-open.org/pkcs11/pkcs11-spec/v3.1/pkcs11-spec-v3.1.html)
+  for Edwards key objects, attributes and EdDSA mechanisms.
+- The runtime checks the pinned reference, SHA-256 of the raw public key,
+  and each signature before HTTP transmission. Probe failure cannot select
+  a second signer. Explicitly re-enroll for a replacement generation under
+  approved rotation or recovery authority. Preserve prior floors and block
+  stale generations. Never auto-create a missing key or reuse a device key
+  for connector delegation, operator issuance, session proof or storage.
+
+### Local verification and limits
+
+From client/nbsr-go-client with the repository fixtures materialized, run
+
+```powershell
+go test -mod=readonly -p 2 -tags connector_development -count=1 -parallel=2 -timeout=75s ./internal/identity ./internal/authority
+go test -race -mod=readonly -p 2 -tags connector_development -count=1 -parallel=2 -timeout=75s ./internal/authority -run '^TestDevice(Signer|Runtime|Store)'
+go vet -mod=readonly -p 2 -tags connector_development ./internal/identity ./internal/authority
+```
+
+The Windows tests use protected temporary enrollment files, two fresh
+processes and signed loopback HTTP/2 exchanges with one test authority.
+The parent retains the fixture floor. The checkpoint verifier, token
+observations and deterministic MemorySigner are test doubles. Independent
+store handles compete for one enrollment. Loss of eligibility on refresh
+withdraws readiness without advancing the floor. This is polling evidence,
+not asynchronous notification from a device.
+
+Keep the pilot gates open. Test the hardware vendor module, token removal, account isolation,
+session cleanup, persistent key custody across restarts, issuer changes,
+rotation, revocation, delegation and recovery before pilot use. Verify
+installation and two-version rollback and repeat Stage 8 with real providers.
+
+### Local transitions and Ubuntu SoftHSM
+
+The Go command above includes TestDeviceSignerLifecycleFixture. It uses
+test keys to prove possession of both keys for rotation. For recovery it
+models one administrator approval for the exact candidate after revocation.
+The fixture verifies signed enrollment results and switches the test key
+resolver explicitly. The ACP handler denies both a replay and a previously
+unused request signed by the superseded key. No replacement endpoint,
+durable recovery authorization or new wire message is implemented.
+
+Run the separate federation scope checks from the repository root with
+`python -B -m pytest -q -p no:cacheprovider tests/federation/test_delegation.py tests/federation/test_delegation_graph.py`.
+They check ownership, service, port, protocol, ancestry and parent revocation.
+They do not provision a connector or authorize a device to delegate.
+
+The [Ubuntu KVM record](../../docs/reviews/2026-12-13-stage9-softhsm.json)
+binds the dirty sources, module, input packages and final binary to the
+sanitized results. Seven selected Go tests passed with no skips. The Linux
+test signer calls SoftHSM2 via Python ctypes in a fresh process per operation.
+The PIN travels through private pipes. Three token keys signed for enrollment,
+rotation and recovery. Two new client processes reopened the same enrolled
+key and obtained fresh signed responses from a loopback fixture authority.
+The parent supplied retained state to an in-memory store in each process.
+Hiding the token directory during refresh withdrew readiness. A different
+Linux UID was denied directory access. This does not test physical removal,
+Windows SID enforcement, a guest reboot or a durable recovery service.
+
+The post_review entry records the completed Stage 9 development profile.
+The corrected binary rechecks KeyRef after reading the public key. The
+runner requires all seven named tests and rejects substitutes, duplicates
+and skips. The rerun passed with verified guest and host cleanup.
+From client/nbsr-go-client, check the gate locally with
+`python -B internal/authority/testdata/stage9_trial_test.py`.
+
+For an authorized repeat, build from client/nbsr-go-client with the original
+fixtures, provisioned caches and the repository resource supervisor.
+
+```sh
+GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off go test -c -mod=readonly -p 2 -tags connector_development,softhsm_fixture -trimpath -buildvcs=false -ldflags "-s -w" -o "$OUT/authority.test" ./internal/authority
+```
+
+1. Set OUT to a fresh absolute output directory before building. Use a
+   disposable Ubuntu 24.04 amd64 KVM guest with only loopback, no swap,
+   core dumps disabled and tmpfs /run. Verify the recorded package hashes
+   and install the three local SoftHSM packages inside the guest only.
+2. Stage authority.test (0555) and internal/authority/testdata/stage9_softhsm.py
+   plus stage9_trial.py as run.py (0444) in root-owned /opt/s9 (0755).
+   Copy docs/protocol/registries/federation-v0.1-development.json under
+   /opt/s9/nbsr.local/ preserving that relative path. Verify input hashes
+   before use and record the new build digest.
+3. Create a fresh root-owned /run/nbsr-stage9 (0711) with empty tokens and
+   removed subdirectories (0700, nobody:nogroup). Write root-owned
+   softhsm.conf (0444) there with just
+   `directories.tokendir = /run/nbsr-stage9/tokens` and a trailing LF.
+   Require directory access denial for daemon. From /opt/s9 run
+   `SOFTHSM2_CONF=/run/nbsr-stage9/softhsm.conf timeout -k 2 37 runuser -u nobody -- python3 -I -B run.py`.
+4. Require exit zero, all seven test names and S9_PASS ok. On every outcome
+   check for remaining workers, remove only the owned tmpfs state and verify
+   absence. Retain the report and manifest outside the guest, verify their
+   disk digest and power-off, then remove the owned overlay and workspace.

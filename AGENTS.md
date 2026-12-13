@@ -849,3 +849,19 @@ Use check8 with the separately pinned development connector for cycles and
 accept. Preserve the Stage 7 check/trial artifacts and the original receipts.
 A normal remote QUIC close can precede context cancellation. Always wait for
 connection termination before advancing registration or releasing ownership.
+
+## Stage 9 device signer checks
+
+Use the PKCS#11 device contract and offline Go commands in
+deploy/single-instance/README.md. Run the Windows process restart tests with
+the original core-v0.2 vectors, development federation registry and connector
+gateway route fixture. Keep the private key behind identity.Signer. A fixture
+probe and retained test floor do not verify a token, account or pilot install.
+
+The Stage 9 Linux software-token test requires connector_development and
+softhsm_fixture together. Follow the disposable guest procedure in
+deploy/single-instance/README.md only with explicit authorization. Never
+initialize a host token. Check the exact test inventory locally with the
+README command before repeating a guest trial. Keep the pinned module, original development
+registry, skip rejection and cleanup checks. Two process restarts with
+fixture state cannot establish hardware custody or persistent installation.

@@ -1,0 +1,278 @@
+{
+  "scope": "Stage 9 development only. Software PKCS#11, loopback fixture authority. No hardware, production enrollment, persistent installation or rollback claim.",
+  "base": "aee2e723620f746df175473f3d7071982280367f",
+  "dirty_sources_sha256": {
+    "client/nbsr-go-client/internal/authority/device_signer.go": "6de30c59761383571d463d69317c6a85f76248d29d8d7d6a53f00ccdb3648f7c",
+    "client/nbsr-go-client/internal/authority/device_signer_lifecycle_test.go": "1bb7fd73f10f9c992a0814aebe784ee3fa2ca8d2e972ddfa94fa86910d9dc66b",
+    "client/nbsr-go-client/internal/authority/device_signer_restart_test.go": "dbc046eff78aed2191f2b67f8fe0f58e310a9bd427d18a40627c813acfac2fd0",
+    "client/nbsr-go-client/internal/authority/device_signer_softhsm_linux_test.go": "f83112ed5e6d0fb479d80484f1e600354e516bfe391bcf66cfb093291e23d85c",
+    "client/nbsr-go-client/internal/authority/device_signer_test.go": "8c60a523eec667c78cc0d0646acbc925511900e4c9ecdea8ae3f49a903b666c9",
+    "client/nbsr-go-client/internal/authority/device_signer_windows_test.go": "214d32131738665bc55fe98ea4b54dc5471cdc672498cb8c7bcb096192ef631b",
+    "client/nbsr-go-client/internal/authority/runtime_test.go": "536c9b75d3fe395093d3b33911f2aaf2b17e1c46b1bc145518ad3ea537f983c6"
+  },
+  "guest": "Ubuntu 24.04.5 amd64 KVM, 2 vCPU, 2048 MiB, no NIC, transient tmpfs token store",
+  "image_sha256": "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+  "module_sha256": "b4e608e4ff3158212e9446a2ee5b82c22d5faf15d4dcb8609635888837944ba6",
+  "runs": {
+    "pre1": {
+      "exit": 2,
+      "detail": "guest directory permissions",
+      "clean_and_powered_off": true,
+      "result_disk_sha256": "80c92596465c9a81796abe356ae5533ecaf9ec6789a1074b6fafccc9971ea2e7"
+    },
+    "pre2": {
+      "exit": 2,
+      "detail": "unsupported private wrap attribute",
+      "clean_and_powered_off": true,
+      "result_disk_sha256": "75d5c41544127e691359d595f343e71dd1735dcad617fb013f1b1ab5221399cd"
+    },
+    "pre3": {
+      "exit": 2,
+      "detail": "curve representation mismatch",
+      "clean_and_powered_off": true,
+      "result_disk_sha256": "1a823075ebaedcf4ae73c5ef2cedfa69e398375b6fcae1837be1b56d95187aa0"
+    },
+    "pre4": {
+      "exit": 2,
+      "detail": "diagnostic DER checks",
+      "clean_and_powered_off": true,
+      "result_disk_sha256": "140d9f5bf276efda2f5c7824bbd5474457b77f88444ce6b908ba88b73e529553"
+    },
+    "pre5": {
+      "exit": 0,
+      "detail": "Ed25519 preflight",
+      "clean_and_powered_off": true,
+      "result_disk_sha256": "6abf6fa4ae6d6f031d639222a0b853153a1e65bf61955834406e2d891d0289f5"
+    },
+    "trial1": {
+      "exit": 1,
+      "detail": "missing development registry at trimmed path",
+      "clean_and_powered_off": true,
+      "result_disk_sha256": "f0e6671605cb3d9467472b9c4b288b632c9a9479286fab442860996bc65f9c23"
+    },
+    "trial2": {
+      "exit": 0,
+      "detail": "lifecycle and restart",
+      "clean_and_powered_off": true,
+      "result_disk_sha256": "f6f4e57e38bf5eb5c15354bdf81e93c8eb6b08e15f0c7fa6e1a5484ce5dc73c8"
+    },
+    "trial3": {
+      "exit": 0,
+      "detail": "added active removal and substitution before signing",
+      "clean_and_powered_off": true,
+      "result_disk_sha256": "cd09a750d4cf6cf444756bd16f7970b63f74e8ef98ad85e2dd36eed810ea92e0"
+    }
+  },
+  "inputs_sha256": {
+    "authority.test": "875d8174941142c2c9771eeeed5ad4d90ccc4ba86e2775a03c4c7880e3d32ebc",
+    "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+    "libsofthsm2_2.6.1-2.2ubuntu3_amd64.deb": "438467b5602f4b936b7009eaf3a934eedbef6e9565a494a276e87739d89f0650",
+    "run.py": "4922beebfcd21acf4d6c2af2fc470306594c3d7e20f3c6c8fde62af77704328b",
+    "softhsm2_2.6.1-2.2ubuntu3_amd64.deb": "a15bf02be5d087c576d59ec16ea25b4a6302ed757d1c44d4295c79845be2d959",
+    "softhsm2-common_2.6.1-2.2ubuntu3_amd64.deb": "ccea2d087866ba44e3ff186c16f2cb88203546198df7bbfe07afc0595244dffc",
+    "stage9_softhsm.py": "3f1dafcbe3a8e9f9b83210cc7942c2dbe77d3b0fdb3a20b51494e38f2dbc7cc9"
+  },
+  "verified_checks": [
+    "S9_MECHANISMS ok",
+    "S9_ATTRIBUTES_AND_EXPORT_DENIAL ok",
+    "S9_KEY_1904 21682c1cc3ce2057fe4ea23ae659802e2e3ea81751896c60adf10d8de77c342d",
+    "S9_KEY_1905 adb6f75da1315e624fe709122c85df6b6dbea004df882d26cdc1c6aff8486864",
+    "S9_KEY_1906 af26a8267d31d446241e8885900286abe2891e55e4980a978fa74dc399e1847b",
+    "S9_SUBSTITUTION_DENIED_BEFORE_SIGN ok",
+    "S9_MISSING_AND_SUBSTITUTED_TOKEN ok",
+    "S9_AMBIGUOUS_OBJECT ok",
+    "S9_ENROLLED ok",
+    "S9_ACTIVE_REMOVAL ok",
+    "S9_RESTARTS ok",
+    "S9_TRANSITIONS ok",
+    "S9_TEST TestDeviceSignerLifecycleFixture",
+    "S9_TEST TestDeviceSoftHSM",
+    "S9_TEST TestDeviceSignerPKCS11Policy",
+    "S9_TEST TestDeviceSignerRechecksScopeAndSignature",
+    "S9_TEST TestDeviceRuntimeRejectsFallback",
+    "S9_TEST TestEnrollmentHTTPClientIndependentlyRejectsWrongIssuerPurposeAndKID",
+    "S9_TEST TestClientRuntimeConcurrentInitialEnrollmentHasOneOutboundWinner",
+    "S9_REMOVAL_AND_REOPEN ok",
+    "S9_PASS ok"
+  ],
+  "other_uid_directory_access": "denied",
+  "controller_sha256": {
+    "final-boot.sh": "92efb6a17a7ae64204c22f8375e2e18cd3e2d389b65b699cf3b3a98dc89b4a4d",
+    "setup.sh": "c32a6fa0695ed4ab684d1fcccc81783a81c06370a20a8e91ced26928e77d2379",
+    "final-MANIFEST": "91e169a0a191158396bc011c99be1053b78b34766bb020b98b9eab9162be13e8"
+  },
+  "windows": {
+    "exit": 0,
+    "command": [
+      "go",
+      "test",
+      "-mod=readonly",
+      "-p",
+      "2",
+      "-tags",
+      "connector_development",
+      "-count=1",
+      "-parallel=2",
+      "-timeout=75s",
+      "./internal/identity",
+      "./internal/authority",
+      "-v"
+    ],
+    "passed": 302,
+    "skipped": [
+      "TestStage6EnrollmentWorker",
+      "TestStage6DevelopmentOperator"
+    ]
+  },
+  "race": {
+    "exit": 0,
+    "command": [
+      "go",
+      "test",
+      "-race",
+      "-mod=readonly",
+      "-p",
+      "2",
+      "-tags",
+      "connector_development",
+      "-count=1",
+      "-parallel=2",
+      "-timeout=75s",
+      "./internal/authority",
+      "-run",
+      "^TestDevice(Signer|Runtime|Store)",
+      "-v"
+    ],
+    "passed": 7,
+    "skipped": []
+  },
+  "vet": {
+    "exit": 0,
+    "command": [
+      "go",
+      "vet",
+      "-mod=readonly",
+      "-p",
+      "2",
+      "-tags",
+      "connector_development",
+      "./internal/identity",
+      "./internal/authority"
+    ]
+  },
+  "build2": {
+    "exit": 0,
+    "command": [
+      "go",
+      "test",
+      "-c",
+      "-mod=readonly",
+      "-p",
+      "2",
+      "-tags",
+      "connector_development,softhsm_fixture",
+      "-trimpath",
+      "-buildvcs=false",
+      "-ldflags",
+      "-s -w",
+      "-o",
+      "authority.test",
+      "./internal/authority"
+    ]
+  },
+  "host_cleanup": {
+    "workspace": "s9-1797156770419",
+    "open_user_processes_before": 0,
+    "open_user_processes_after": 0,
+    "workspace_absent": true,
+    "verified_at": 1797157811
+  },
+  "limits": [
+    "Two new client processes in one boot. Parent supplies the retained floor and public enrollment state.",
+    "Removal hides the token directory. Linux UID isolation does not establish Windows SID or DPAPI behavior.",
+    "Real token signatures with fixture authority, explicit resolver switches and simulated administrator approval."
+  ],
+  "build_environment": "Go 1.26.5 client/nbsr-go-client GOOS=linux GOARCH=amd64 CGO_ENABLED=0 GOWORK=off",
+  "local_checks": "Initial restart refactor failed compilation (undefined key), corrected to next.KeyRef. Separate delegation tests passed 28/28.",
+  "evidence_order": "The top-level inputs and runs refer to the original trial series. Use post_review for the accepted development result.",
+  "post_review": {
+    "base": "aee2e723620f746df175473f3d7071982280367f",
+    "approved_diff_sha256": "cd4fe6e30b21de16978dd8bc2180ff924bb3cf9388ede12a4acd82f9d0c50d7a",
+    "sources": {
+      "client/nbsr-go-client/internal/authority/device_signer.go": "373332f7c877033520f0d196a0a51553a47094cba8f7657c7ea8c8ba62e5982c",
+      "client/nbsr-go-client/internal/authority/device_signer_lifecycle_test.go": "1bb7fd73f10f9c992a0814aebe784ee3fa2ca8d2e972ddfa94fa86910d9dc66b",
+      "client/nbsr-go-client/internal/authority/device_signer_restart_test.go": "dbc046eff78aed2191f2b67f8fe0f58e310a9bd427d18a40627c813acfac2fd0",
+      "client/nbsr-go-client/internal/authority/device_signer_softhsm_linux_test.go": "f83112ed5e6d0fb479d80484f1e600354e516bfe391bcf66cfb093291e23d85c",
+      "client/nbsr-go-client/internal/authority/device_signer_test.go": "8963f59b6f743477626eced0f33b106a8a3129adec165d8f1f3cc82e3ecfdfaa",
+      "client/nbsr-go-client/internal/authority/device_signer_windows_test.go": "214d32131738665bc55fe98ea4b54dc5471cdc672498cb8c7bcb096192ef631b",
+      "client/nbsr-go-client/internal/authority/runtime_test.go": "536c9b75d3fe395093d3b33911f2aaf2b17e1c46b1bc145518ad3ea537f983c6",
+      "client/nbsr-go-client/internal/authority/testdata/stage9_softhsm.py": "3f1dafcbe3a8e9f9b83210cc7942c2dbe77d3b0fdb3a20b51494e38f2dbc7cc9",
+      "client/nbsr-go-client/internal/authority/testdata/stage9_trial.py": "9e2946b6902fd8a8479b985854fec08727fb173844084d867f07ecd788897024"
+    },
+    "inputs": {
+      "authority.test": "096511ae1950ee7e5dd68f7c15f08dfcaaa88c7d1dc2ab017114faa71f0a4148",
+      "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+      "libsofthsm2_2.6.1-2.2ubuntu3_amd64.deb": "438467b5602f4b936b7009eaf3a934eedbef6e9565a494a276e87739d89f0650",
+      "run.py": "9e2946b6902fd8a8479b985854fec08727fb173844084d867f07ecd788897024",
+      "softhsm2_2.6.1-2.2ubuntu3_amd64.deb": "a15bf02be5d087c576d59ec16ea25b4a6302ed757d1c44d4295c79845be2d959",
+      "softhsm2-common_2.6.1-2.2ubuntu3_amd64.deb": "ccea2d087866ba44e3ff186c16f2cb88203546198df7bbfe07afc0595244dffc",
+      "stage9_softhsm.py": "3f1dafcbe3a8e9f9b83210cc7942c2dbe77d3b0fdb3a20b51494e38f2dbc7cc9"
+    },
+    "image": "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+    "module": "b4e608e4ff3158212e9446a2ee5b82c22d5faf15d4dcb8609635888837944ba6",
+    "preparation_notes": [
+      "Ubuntu image transfer timed out after 90s at 258015232 bytes. Resume required.",
+      "Second 90s transfer ended 35840 bytes short. Final resume verified against pinned SHA256 before boot."
+    ],
+    "result": "PASS",
+    "profile": "Ubuntu 24.04.5 amd64 KVM, loopback only, SoftHSM2 2.6.1-2.2ubuntu3, fixture authority, two client restarts in one boot",
+    "result_disk_sha256": "a9a3639bffb9d9ba8ee535181c6ac8ebf694fbcd50f8bbf2cc7e841fe7677cac",
+    "checks": [
+      "S9_MECHANISMS ok",
+      "S9_ATTRIBUTES_AND_EXPORT_DENIAL ok",
+      "S9_KEY_1904 8d8983628c0b06e97d385516521bf337f971157d966d5ddcc4e1a7ee64553a62",
+      "S9_KEY_1905 8d1a8134ac1dfac3af3fe09f252997b7e203e6fd72797652b60efa7d305d046f",
+      "S9_KEY_1906 1c843c466bfe0fcc14de2049e8f7c75ba5b9bf935e48b5a7c600baad0fe953e6",
+      "S9_SUBSTITUTION_DENIED_BEFORE_SIGN ok",
+      "S9_MISSING_AND_SUBSTITUTED_TOKEN ok",
+      "S9_AMBIGUOUS_OBJECT ok",
+      "S9_ENROLLED ok",
+      "S9_ACTIVE_REMOVAL ok",
+      "S9_RESTARTS ok",
+      "S9_TRANSITIONS ok",
+      "S9_TEST TestDeviceSignerLifecycleFixture",
+      "S9_TEST TestDeviceSoftHSM",
+      "S9_TEST TestDeviceSignerPKCS11Policy",
+      "S9_TEST TestDeviceSignerRechecksScopeAndSignature",
+      "S9_TEST TestDeviceRuntimeRejectsFallback",
+      "S9_TEST TestEnrollmentHTTPClientIndependentlyRejectsWrongIssuerPurposeAndKID",
+      "S9_TEST TestClientRuntimeConcurrentInitialEnrollmentHasOneOutboundWinner",
+      "S9_REMOVAL_AND_REOPEN ok",
+      "S9_PASS ok"
+    ],
+    "guest_cleanup": "S9_CLEAN and Power down verified",
+    "other_uid_access": "denied",
+    "launch": "bash boot.sh rerun 100",
+    "pins": [
+      "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94  tools/noble-server-cloudimg-amd64.img",
+      "41ba36d860aa0b0cd995f4ca8856d80249b244577e704929b55be13fbd1ebd2f  tools/linux",
+      "bf276ffc12872256080890698b42db0dc9c5a469c896d8b59af6bc4e723cd186  tools/ramdisk",
+      "15ee8264d799a240b5e15077e0fe2504408de0d3dbfeb30a7f66a5208e006620  payload.tar",
+      "9ea8f07c207fa9743bdc8f4c894953ca22f517f67a669cfcd6b72aa6cf536051  input/MANIFEST"
+    ],
+    "host_cleanup": {
+      "workspace": "s9-check-1797158301949",
+      "open_user_processes_before": 0,
+      "open_user_processes_after": 0,
+      "workspace_absent": true,
+      "verified_at": 1797158599
+    },
+    "scope_limits": "Temporary software token only. No hardware custody, guest reboot, persistent installation or production authority.",
+    "local_checks": "Post-review Windows identity and authority 302 passed, two Stage 6 workers skipped. Device race 7 passed. Windows and Linux vet, Linux test build and exact inventory regression passed.",
+    "changes": [
+      "Recheck KeyRef after public key lookup before invoking the signer.",
+      "Require the exact seven top-level tests with no duplicates or skips."
+    ],
+    "source_hash_scope": "SHA-256 of the reviewed working files used for the run, before Git checkout line-ending conversions."
+  }
+}

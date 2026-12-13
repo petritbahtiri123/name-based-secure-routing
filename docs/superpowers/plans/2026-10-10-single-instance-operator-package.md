@@ -950,11 +950,21 @@ procedure in the
 ### 9. Close real identity, provisioning and pilot installation gaps
 
 **Depends on:** 8 and approved deployment/key-provider decisions from 1;
-**status:** provider selection in progress. The first integration boundary is
+**status:** development device-signing profile complete. Pilot gates remain open.
+The selected Windows device target is an Ed25519 token or HSM through
+[PKCS#11](../../../deploy/single-instance/README.md#stage-9-device-signing-contract-local-development).
+The [post-review Ubuntu SoftHSM trial](../../reviews/2026-12-13-stage9-softhsm.json)
+passed all seven named tests with two client restarts and verified cleanup.
+The fixture covers enrollment, withdrawal on refresh, signed rotation,
+revocation and recovery. Windows file-store concurrency and federation
+delegation were tested separately. The client restart fixture used a
+parent-retained floor within one guest boot. Keep the following real-provider
+and installation criteria open.
+The first integration boundary is
 [identity.Signer](../../../client/nbsr-go-client/internal/identity/types.go).
 [MemorySigner](../../../client/nbsr-go-client/internal/identity/signer.go) is test-only.
 [Windows enrollment storage](../../../client/nbsr-go-client/internal/authority/enrollment_state_windows.go)
-protects enrollment state. Persistent signing key custody still needs a provider.
+protects enrollment state independently of the device signing key.
 
 Implement reviewed connector/operator key providers and
 explicit service delegation, configured bootstrap/initial-enrollment adapters,
