@@ -1,0 +1,305 @@
+--- a/crates/nbsr-transport/src/quinn_adapter.rs
++++ b/crates/nbsr-transport/src/quinn_adapter.rs
+@@ -791,6 +791,18 @@
+     /// retains quota until explicit release, revocation, or stream Drop. Success
+     /// means transport acceptance, not peer ACK or application processing.
+     pub async fn send_payload(&mut self, payload: &[u8]) -> Result<(), TransportError> {
++        self.send_part(payload, true).await
++    }
++
++    /// Conformance only. Retain the existing reservation until FIN or reset.
++    #[cfg(feature = "connector-conformance")]
++    pub async fn send_fixture_chunk(&mut self, payload: &[u8]) -> Result<(), TransportError> {
++        if payload.is_empty() || payload.len() > 512 {
++            return Err(TransportError::ApplicationPayloadTooLarge);
++        }
++        self.send_part(payload, false).await
++    }
++    async fn send_part(&mut self, payload: &[u8], finish: bool) -> Result<(), TransportError> {
+         if payload.len() > MAX_BUFFERED_APPLICATION_BYTES_PER_STREAM {
+             return Err(TransportError::ApplicationPayloadTooLarge);
+         }
+@@ -854,10 +866,12 @@
+         self.shared
+             .application_write_started
+             .store(true, Ordering::Release);
+-        inner
+-            .send
+-            .finish()
+-            .map_err(|_| TransportError::ApplicationStreamFailed)?;
++        if finish {
++            inner
++                .send
++                .finish()
++                .map_err(|_| TransportError::ApplicationStreamFailed)?;
++        }
+         if let Some(reservation) = reservation {
+             self.shared.outbound_bytes.retain(reservation);
+         }
+--- a/crates/nbsr-transport/tests/support/connector_p2d_split.rs
++++ b/crates/nbsr-transport/tests/support/connector_p2d_split.rs
+@@ -398,6 +398,18 @@
+     registered: bool,
+     direct: Option<&quinn::Connection>,
+ ) {
++    destination_inner(provider, gateway, change, allow, registered, direct, None).await
++}
++
++async fn destination_inner(
++    provider: &mut genesis_provider::GenesisAuthority<'_>,
++    gateway: &mut owner::Gateway,
++    change: impl FnOnce(&mut genesis_provider::GenesisAuthority<'_>, &mut owner::Gateway),
++    allow: bool,
++    registered: bool,
++    direct: Option<&quinn::Connection>,
++    held: Option<&mut Vec<Relay>>,
++) {
+     let vm = if direct.is_some() {
+         std::env::var("NBSR_STAGE6_PAIR").unwrap() == "vm"
+     } else {
+@@ -609,6 +621,36 @@
+                 }
+                 emit("S6_STREAM_ADMITTED fresh_pop=true stale_proof_rejected=true");
+                 let request = stream.receive_payload().await.unwrap();
++                if let Some(held) = held {
++                    drop(accepting);
++                    let label = if held.is_empty() { "A" } else { "B" };
++                    assert_eq!(
++                        request,
++                        format!("GET /{label} HTTP/1.1\r\nHost: service.example:8443\r\n\r\n")
++                            .as_bytes()
++                    );
++                    let (mut send, recv) = connection.open_bi().await.unwrap();
++                    {
++                        let mut guard = native.borrow_mut();
++                        let (p, g) = &mut *guard;
++                        p.application_admission(g, Some(&expected), |_| Ok(()))
++                            .unwrap();
++                    }
++                    send.write_all(&request).await.unwrap();
++                    send.finish().unwrap();
++                    assert_eq!(u64::from(recv.id()), 1 + 4 * held.len() as u64);
++                    held.push(Relay {
++                        listener,
++                        destination,
++                        dc,
++                        d,
++                        stream,
++                        recv,
++                        channel: channel.channel_id,
++                        addr,
++                    });
++                    return;
++                }
+                 assert!(
+                     request == b"GET / HTTP/1.1\r\nHost: service.example:8443\r\n\r\n",
+                     "unexpected request"
+@@ -737,3 +779,111 @@
+         usize::from(allow)
+     ));
+ }
++
++struct Relay {
++    listener: TransportListener,
++    destination: AuthenticatedConnection,
++    dc: ControlStream,
++    d: SharedControlSession,
++    stream: ApplicationStream,
++    recv: quinn::RecvStream,
++    channel: [u8; 16],
++    addr: std::net::SocketAddr,
++}
++
++impl Relay {
++    async fn forward(&mut self, start: std::time::Instant) {
++        let control = self.dc.receive_envelope(CoreV02Limits::default());
++        tokio::pin!(control);
++        let mut buf = [0u8; 512];
++        let mut total = 0;
++        loop {
++            tokio::select! {
++                biased;
++                msg=&mut control=>{
++                    let revoke=msg.unwrap();
++                    // Negative controls use mutated copies locally, never extra wire sends.
++                    for key in [1,3] {
++                        use crate::codec::{self,Value as V};
++                        let V::Map(mut fields)=codec::decode_value(&revoke.encode()).unwrap() else {unreachable!()};
++                        let V::Map(body)=fields.get_mut(&5).unwrap() else {unreachable!()};
++                        let V::Bytes(bytes)=body.get_mut(&key).unwrap() else {unreachable!()};
++                        bytes[0]^=1;
++                        let wrong=decode_control_envelope(&codec::encode(&V::Map(fields)),CoreV02Limits::default()).unwrap();
++                        assert_eq!(self.d.update(|s| self.destination.accept_route_revoke(s,self.channel,&wrong)),Err(SessionReject::ControlRejected));
++                        assert!(self.d.inspect(|s|s.application_stream_permit(self.channel,4).is_ok()));
++                    }
++                    self.d.update(|session| self.destination.accept_route_revoke(session,self.channel,&revoke)).unwrap();
++                    assert!(self.d.inspect(|s|s.application_stream_permit(self.channel,4).is_err()));
++                    assert_eq!(self.d.update(|session|self.destination.accept_route_revoke(session,self.channel,&revoke)),Err(SessionReject::Replay));
++                    self.recv.stop(quinn::VarInt::from_u32(0x534c)).unwrap();
++                    emit(&format!("SELECTIVE_REVOKED {} {} {}",u64::from(self.recv.id()),start.elapsed().as_nanos(),self.channel.iter().map(|b|format!("{b:02x}")).collect::<String>()));
++                    emit("SELECTIVE_REJECTED wrong_channel wrong_grant replay");
++                    return;
++                }
++                chunk=self.recv.read(&mut buf)=>{
++                    let Some(n)=chunk.unwrap() else {
++                        self.stream.send_payload(&[]).await.unwrap();
++                        self.stream.wait_for_send_ack().await.unwrap();
++                        self.d.update(|s|s.release_stream(self.channel,4)).unwrap();
++                        return;
++                    };
++                    total+=n;
++                    assert!(n>0 && total<=4096);
++                    self.stream.send_fixture_chunk(&buf[..n]).await.unwrap();
++                }
++            }
++        }
++    }
++    async fn release(self) {
++        drop(self.stream);
++        drop(self.dc);
++        self.destination.close().await.unwrap();
++        self.listener.close().await.unwrap();
++        tokio::time::timeout(Duration::from_secs(3), async {
++            while std::net::UdpSocket::bind(self.addr).is_err() {
++                tokio::task::yield_now().await;
++            }
++        })
++        .await
++        .unwrap();
++    }
++}
++
++pub(crate) async fn selective(
++    provider: &mut genesis_provider::GenesisAuthority<'_>,
++    gateway: &mut owner::Gateway,
++    connection: &quinn::Connection,
++) {
++    let start = std::time::Instant::now();
++    let owner = gateway.owner.clone().unwrap();
++    let mut pair = Vec::new();
++    for _ in 0..2 {
++        destination_inner(
++            provider,
++            gateway,
++            |_, _| {},
++            true,
++            true,
++            Some(connection),
++            Some(&mut pair),
++        )
++        .await;
++    }
++    let mut b = pair.pop().unwrap();
++    let mut a = pair.pop().unwrap();
++    assert_ne!(a.channel, b.channel);
++    emit("SELECTIVE_READY streams=1,5");
++    tokio::time::timeout(Duration::from_secs(18), async {
++        tokio::join!(a.forward(start), b.forward(start));
++    })
++    .await
++    .unwrap();
++    assert!(connection.close_reason().is_none());
++    provider
++        .application_admission(gateway, Some(&owner), |_| Ok(()))
++        .unwrap();
++    emit("SELECTIVE_OWNER_STILL_ELIGIBLE");
++    a.release().await;
++    b.release().await;
++}
+--- a/crates/nbsr-transport/tests/support/connector_stage4_live.rs
++++ b/crates/nbsr-transport/tests/support/connector_stage4_live.rs
+@@ -22,6 +22,9 @@
+     run_composed(false);
+ }
+ pub(crate) fn run_composed(p2d: bool) {
++    run_profile(p2d, false);
++}
++pub(crate) fn run_profile(p2d: bool, selective: bool) {
+     if p2d {
+         assert!(std::env::var_os("NBSR_STAGE4_WORK_TEST").is_none());
+         assert!(std::env::var_os("NBSR_STAGE4_QUIC_WORK_TEST").is_none());
+@@ -94,7 +97,7 @@
+             assert!(quic_work.is_none() || std::env::var_os("NBSR_STAGE4_WORK_TEST").is_none());
+             let application_wire=if quic_work.is_some(){"quic"}else{"fixture"};
+             let mut work=quic_work.or_else(||std::env::var("NBSR_STAGE4_WORK_TEST").ok()).map(WorkFixture::start);
+-            for attempt in 1..=2u64 {
++            for attempt in 1..=if selective {1} else {2u64} {
+                 let current=now+attempt-1;
+                 let session=if attempt==1 {b's'} else {b'n'};
+                 let mut request=codec::map(body).unwrap().clone();request.insert(14,V::Uint(current));
+@@ -114,7 +117,7 @@
+                 gateway.attach(attempt,[session;16],peer,current).unwrap();
+                 assert!(gateway.owner.is_none(),"handshake cannot restore registration");
+                 if attempt==2 {phase("RECONNECTED_UNREGISTERED");}
+-                if p2d { crate::connector_p2d::run_unregistered_wire(provider, &mut gateway).await; }
++                if p2d && !selective { crate::connector_p2d::run_unregistered_wire(provider, &mut gateway).await; }
+                 let (mut send,mut recv)=tokio::time::timeout(limit,connection.accept_bi()).await.unwrap().unwrap();
+                 assert_eq!(u64::from(send.id()),0);
+                 let mut transport=wire::LiveTransport(connection.clone());
+@@ -147,7 +150,9 @@
+                     work.send(observation);
+                     work.expect(&format!("STAGE4_WORK_REGISTERED session={attempt} streams=1"));
+                 }
+-                if p2d {
++                if selective {
++                    crate::connector_p2d::split::selective(provider,&mut gateway,&connection).await;
++                } else if p2d {
+                     if let Some(case)=relay.as_deref() {
+                         if case!="stale" && attempt == (if case=="disconnect" {1} else {2}) {
+                             crate::connector_p2d::relay_wire(provider,&mut gateway,&connection,case,|_,_|{}).await;
+@@ -178,7 +183,7 @@
+                 assert!(provider.finish_cleanup_for_reconnect(&mut gateway,&ticket).is_err());
+                 recv.stop(quinn::VarInt::from_u32(0)).ok();send.reset(quinn::VarInt::from_u32(0)).ok();
+                 connection.close(quinn::VarInt::from_u32(0),b"");drop(recv);drop(send);drop(transport);drop(connection);
+-                if attempt==1 {
++                if attempt==1 && !selective {
+                     if !p2d {
+                     monotonic.set(500_010);
+                     provider.install_initial_time(commissioned_fixture::reconnect_time(time_trust,now*1_000_000+500_000,500_010,1)).unwrap();
+@@ -188,7 +193,7 @@
+                     assert!(provider.poll_owner(&mut gateway).is_err());
+                     assert!(!gateway.owner.as_ref().unwrap().eligible);
+                 }
+-                if attempt==1 {
++                if attempt==1 && !selective {
+                     line.clear();output.read_line(&mut line).unwrap();
+                     assert_eq!(line.trim(),"STAGE4_EXPIRED old_registration_rejected=true");
+                     if !p2d {phase("DISCONNECTED");}phase("EXPIRED");phase("OLD_REGISTRATION_REJECTED");
+@@ -231,7 +236,7 @@
+             }
+             drop(input);
+             let mut line=String::new();output.read_line(&mut line).unwrap();
+-            assert_eq!(line.trim(),"STAGE4_CONNECTOR_PASS sessions=2 owner_count=0 socket_released=true");
++            assert_eq!(line.trim(),if selective {"SELECTIVE_CONNECTOR_CLEAN"}else{"STAGE4_CONNECTOR_PASS sessions=2 owner_count=0 socket_released=true"});
+             if let Some(child)=child.as_mut(){
+             tokio::time::timeout(limit,async {loop {if let Some(status)=child.0.try_wait().unwrap(){assert!(status.success());break;}tokio::time::sleep(Duration::from_millis(10)).await;}}).await.unwrap();
+             } else {supervised::finish();}
+@@ -243,6 +248,7 @@
+                     Err(e)=>panic!("gateway socket release probe: {e}"),
+                 }
+             }}).await.expect("gateway socket released");
++            if selective {println!("SELECTIVE_GATEWAY_CLEAN");return;}
+             phase("CLEANED");
+             if let Some(case)=relay {println!("STAGE5_FINISHED case={case} owned=0 socket_released=true");}
+             else if p2d { println!("STAGE4_COMPOSED_P2D_PASS registration_wire=go-rust application_wire=rust-quinn fixture_sources=true sessions=2 delivered=2 denied_p2d=1 denied_unregistered_route=2 owned=0 socket_released=true"); }
+--- a/crates/nbsr-connector-stage3/tests/connector_stage3_live.rs
++++ b/crates/nbsr-connector-stage3/tests/connector_stage3_live.rs
+@@ -259,3 +259,18 @@
+         composed::run_active_r2(&case);
+     }
+ }
++
++#[cfg(feature = "connector-conformance")]
++#[test]
++#[ignore = "isolated six-container selective development trial only"]
++fn selective_pair() {
++    assert_eq!(
++        std::env::var("NBSR_S11_LOCAL_SELECTIVE").unwrap(),
++        "isolated"
++    );
++    assert_eq!(std::env::var("NBSR_STAGE5_PAIR").unwrap(), "vm");
++    assert_eq!(std::env::var("NBSR_STAGE5_CASE").unwrap(), "allow");
++    assert!(std::env::var_os("NBSR_STAGE6_MATRIX").is_none());
++    install_current(std::env::var_os("NBSR_STAGE6_CURRENT_SHA256").unwrap());
++    stage4::run_profile(true, true);
++}

@@ -1,0 +1,340 @@
+{
+  "source_sha256": {
+    "scripts/stage11_selective.py": "52ddf0c4237b669cbbd207ab9a813cbfd3217a24aeaa71fe3c8ca268b31d62bc",
+    "interop/nbsr-go-peer/wirepeer/stage11_containers.go": "b893dcdf27b598a36f5fb748f41f22a55840c1bd38f35d73fe8c18c195054348",
+    "interop/nbsr-go-peer/wirepeer/stage11_ingress.go": "4cb574dd807732d84b4e4b2164ed48f36d0e9ff9334f37291bcab446ea1dc8bb",
+    "interop/nbsr-go-peer/wirepeer/stage11_ingress_test.go": "17821074ddf8fc40ac422d22fe65445d52b8d526fa7682ecc29681b0a399fef1",
+    "interop/nbsr-go-peer/wirepeer/stage11_selective_hop_test.go": "a983a2fef2d9ab37d7021423e24a0d0ad49e0da9ca605cc01720e8f48bdcbb5a",
+    "interop/nbsr-go-peer/wirepeer/stage11_selective_lab_test.go": "aec4c206ecf49ed3988980a19b91bd00dda7d0ab6d0534dec411525a1cd3929d",
+    "interop/nbsr-go-peer/wirepeer/stage11_selective_test.go": "d5ff214a6fb30ee6eb8dc35be861032afbe913b267313615125013e719be89b2",
+    "scripts/stage11_selective_rust.patch": "770da3877c612182f4951a3b303817b05855bac501b130c6b65dcd72bc7dccf2",
+    "interop/nbsr-go-peer/connector/stage11_selective_test.go": "a760bde4ef4e9fa966f06aa527c012a8bcb739aef5ecfbeb0a19f62f9b8b9c45"
+  },
+  "run": "s11-sel-9713df7e18c1",
+  "mode": "deny",
+  "status": "PASS",
+  "full_stage11": "PASS",
+  "image": "sha256:3503f33f9de90ba895a7da23d98bc523f509c2fb8ba5259b4384986c33de6022",
+  "scope": "six local containers, signed test route decision, one native fixture registration",
+  "source": "291394e3725150f5252d6bcc75a987ae80b913b3",
+  "binary_sha256": "2ea6116a06c108833b3a093c7a2c215a9675daf3c5c0c7fb106e78c257f9237c",
+  "events": [
+    {
+      "role": "origin",
+      "event": "ready",
+      "ns": 2290599,
+      "value": true
+    },
+    {
+      "role": "controller",
+      "event": "registered",
+      "ns": 89792397780100,
+      "value": 1
+    },
+    {
+      "role": "gateway",
+      "event": "need_hop",
+      "ns": 258242991,
+      "value": "A"
+    },
+    {
+      "role": "gateway",
+      "event": "bound",
+      "ns": 276010084,
+      "value": "c8efbf2f916d4d0ae78dd1f259f1f4f1/7e671f0f73019b0aece08d51bebf6831/cbfdc35f4240d09d86248c49dda16de855a532c5e74b6b1817dace89e8ca1e5a"
+    },
+    {
+      "role": "gateway",
+      "event": "active",
+      "ns": 276526483,
+      "value": "c8efbf2f916d4d0ae78dd1f259f1f4f1/4"
+    },
+    {
+      "role": "gateway",
+      "event": "need_hop",
+      "ns": 283512881,
+      "value": "B"
+    },
+    {
+      "role": "gateway",
+      "event": "bound",
+      "ns": 296987075,
+      "value": "3e50e56b284b70e1d6e0f070c6c9c16f/79fa48cfb19d73ad4d6cfb1d05a9501e/2034dd5b3ddf5b75bd60544db0017d940cf4db14cc87d379ef75f0f4a3977f41"
+    },
+    {
+      "role": "gateway",
+      "event": "active",
+      "ns": 297535275,
+      "value": "3e50e56b284b70e1d6e0f070c6c9c16f/4"
+    },
+    {
+      "role": "A",
+      "event": "stream",
+      "ns": 463673605,
+      "value": "c8efbf2f916d4d0ae78dd1f259f1f4f1/4"
+    },
+    {
+      "role": "B",
+      "event": "stream",
+      "ns": 513985885,
+      "value": "3e50e56b284b70e1d6e0f070c6c9c16f/4"
+    },
+    {
+      "role": "origin",
+      "event": "produced",
+      "ns": 870467535,
+      "value": "A-pre-1\n"
+    },
+    {
+      "role": "origin",
+      "event": "sent",
+      "ns": 870611435,
+      "value": "A-pre-1\n"
+    },
+    {
+      "role": "A",
+      "event": "received",
+      "ns": 717886098,
+      "value": "A-pre-1\n"
+    },
+    {
+      "role": "origin",
+      "event": "produced",
+      "ns": 870641135,
+      "value": "B-pre-1\n"
+    },
+    {
+      "role": "origin",
+      "event": "sent",
+      "ns": 870690135,
+      "value": "B-pre-1\n"
+    },
+    {
+      "role": "B",
+      "event": "received",
+      "ns": 767505878,
+      "value": "B-pre-1\n"
+    },
+    {
+      "role": "origin",
+      "event": "produced",
+      "ns": 1123785028,
+      "value": "A-pre-2\n"
+    },
+    {
+      "role": "origin",
+      "event": "sent",
+      "ns": 1123906828,
+      "value": "A-pre-2\n"
+    },
+    {
+      "role": "A",
+      "event": "received",
+      "ns": 971109492,
+      "value": "A-pre-2\n"
+    },
+    {
+      "role": "origin",
+      "event": "produced",
+      "ns": 1123938928,
+      "value": "B-pre-2\n"
+    },
+    {
+      "role": "origin",
+      "event": "sent",
+      "ns": 1123983728,
+      "value": "B-pre-2\n"
+    },
+    {
+      "role": "B",
+      "event": "received",
+      "ns": 1020668772,
+      "value": "B-pre-2\n"
+    },
+    {
+      "role": "issuer",
+      "event": "issued",
+      "ns": 89792963030400,
+      "value": "4a1d9170d236a1b51d1d84755efd2468"
+    },
+    {
+      "role": "gateway",
+      "event": "verified",
+      "ns": 811247259,
+      "value": "4a1d9170d236a1b51d1d84755efd2468"
+    },
+    {
+      "role": "gateway",
+      "event": "applied",
+      "ns": 811278859,
+      "value": "4a1d9170d236a1b51d1d84755efd2468"
+    },
+    {
+      "role": "gateway",
+      "event": "retry_checked",
+      "ns": 812907958,
+      "value": true
+    },
+    {
+      "role": "A",
+      "event": "retry_denied",
+      "ns": 975273690,
+      "value": 8
+    },
+    {
+      "role": "origin",
+      "event": "produced",
+      "ns": 1382025120,
+      "value": "A-post-3\n"
+    },
+    {
+      "role": "origin",
+      "event": "sent",
+      "ns": 1382131920,
+      "value": "A-post-3\n"
+    },
+    {
+      "role": "A",
+      "event": "received",
+      "ns": 1229229483,
+      "value": "A-post-3\n"
+    },
+    {
+      "role": "origin",
+      "event": "produced",
+      "ns": 1382149620,
+      "value": "B-post-3\n"
+    },
+    {
+      "role": "origin",
+      "event": "sent",
+      "ns": 1382182020,
+      "value": "B-post-3\n"
+    },
+    {
+      "role": "B",
+      "event": "received",
+      "ns": 1278786463,
+      "value": "B-post-3\n"
+    },
+    {
+      "role": "origin",
+      "event": "produced",
+      "ns": 1635723113,
+      "value": "A-post-4\n"
+    },
+    {
+      "role": "origin",
+      "event": "sent",
+      "ns": 1635869413,
+      "value": "A-post-4\n"
+    },
+    {
+      "role": "A",
+      "event": "received",
+      "ns": 1483111677,
+      "value": "A-post-4\n"
+    },
+    {
+      "role": "origin",
+      "event": "produced",
+      "ns": 1635896313,
+      "value": "B-post-4\n"
+    },
+    {
+      "role": "origin",
+      "event": "sent",
+      "ns": 1635935413,
+      "value": "B-post-4\n"
+    },
+    {
+      "role": "B",
+      "event": "received",
+      "ns": 1532658657,
+      "value": "B-post-4\n"
+    },
+    {
+      "role": "origin",
+      "event": "origin_counts",
+      "ns": 1638225112,
+      "value": {
+        "A": 1,
+        "B": 1
+      }
+    },
+    {
+      "role": "controller",
+      "event": "same_registration_eligible",
+      "ns": 89793481363600,
+      "value": 1
+    },
+    {
+      "role": "controller",
+      "event": "registration_cleanup",
+      "ns": 89793757108100,
+      "value": 0
+    }
+  ],
+  "cleanup": true,
+  "clocks": "Go time.Since per role, Rust Instant elapsed, Python monotonic_ns for controller/issuer. No cross-clock subtraction. Post generation gated on observed apply, reset and retry. Unknown uncertainty.",
+  "uncertainty_ns": null,
+  "command": [
+    "python",
+    "-B",
+    "-m",
+    "scripts.stage11_selective",
+    "<artifacts>/wirepeer",
+    "trial6.json",
+    "deny",
+    "--full"
+  ],
+  "runtime": "sha256:408fe88047cef61a2087653b0c5255fa51c0f2d6d94ddedd7a2562a9b91a46f6",
+  "binaries": {
+    "connector": "4379d58ec01ae72e9be789f33ed08f07f5a03b77fd58f54c78b8f35904973986",
+    "rust-stage3-live": "d8a9879aa6aafe1c8cd40772dc87872c9b14558d3117619abc8b6ce4bfa595ea",
+    "wirepeer": "2ea6116a06c108833b3a093c7a2c215a9675daf3c5c0c7fb106e78c257f9237c"
+  },
+  "epoch_hash": "6faad467dd2f6c0eeb7e53ca471ec16ddc05d30500075d5ae8565fe72e3a1876",
+  "internal_networks": {
+    "A": [
+      "front"
+    ],
+    "B": [
+      "front"
+    ],
+    "gateway": [
+      "front",
+      "relay"
+    ],
+    "rust": [
+      "relay"
+    ],
+    "connector": [
+      "private",
+      "relay"
+    ],
+    "origin": [
+      "private"
+    ]
+  },
+  "clients": {
+    "A": {
+      "leaf": "9017244ebc394c726c27f864e1763b7ae89cfa06979caf0d4aa19c434bf2b31b",
+      "proof": "f8baa3ee373765d5de4fa8443b068527bf19b2a234180c88864ae988e64618b5",
+      "grant": "c5db578491a801f9942721391ea3c6cf5b33b0191131bd3d66546f88fa52f2ec",
+      "stream": "c8efbf2f916d4d0ae78dd1f259f1f4f1/4",
+      "hop_channel": "7e671f0f73019b0aece08d51bebf6831",
+      "hop_grant": "cbfdc35f4240d09d86248c49dda16de855a532c5e74b6b1817dace89e8ca1e5a",
+      "connector_stream": 1
+    },
+    "B": {
+      "leaf": "cc91c7cf4df0c2d73f35b310e93794fb70035c2f37343d74b73cd75af0793ddc",
+      "proof": "300425059044180252848dda579915233933cd52a0b3bd17cb8f98b4b082b8ad",
+      "grant": "e9149ae153eaeda5d686b411513d2f261fd529452737cbe3e008a45112329a29",
+      "stream": "3e50e56b284b70e1d6e0f070c6c9c16f/4",
+      "hop_channel": "79fa48cfb19d73ad4d6cfb1d05a9501e",
+      "hop_grant": "2034dd5b3ddf5b75bd60544db0017d940cf4db14cc87d379ef75f0f4a3977f41",
+      "connector_stream": 5
+    }
+  }
+}

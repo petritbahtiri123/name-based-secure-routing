@@ -900,3 +900,11 @@ and retain pending request counts on interruption. Run the connector
 test_vm_pair, package and Stage 11 DNS tests plus the tagged wirepeer
 tests. A skipped container-only test in a host run needs separate evidence
 from the isolated workload. Keep machine-specific SSH launchers outside Git.
+
+The selective development diagnostic has two distinct modes. Only the
+explicit --full runner uses the Rust destination and a registered Connector.
+See docs/reviews/stage11-selective-ingress.md. Apply the conformance patch
+only in a disposable source snapshot. Preserve historical transport pins.
+Keep both policy controls, exact remote reset, post-decision frames, the
+single-owner check and verified cleanup. This is a test issuer and a
+one-use stream admission probe, not production credential invalidation.

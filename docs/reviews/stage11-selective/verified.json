@@ -1,0 +1,37 @@
+{
+  "base": "291394e3725150f5252d6bcc75a987ae80b913b3",
+  "binaries": {
+    "connector": "4379d58ec01ae72e9be789f33ed08f07f5a03b77fd58f54c78b8f35904973986",
+    "rust-stage3-live": "d8a9879aa6aafe1c8cd40772dc87872c9b14558d3117619abc8b6ce4bfa595ea",
+    "wirepeer": "2ea6116a06c108833b3a093c7a2c215a9675daf3c5c0c7fb106e78c257f9237c"
+  },
+  "results": [
+    {
+      "mode": "terminate",
+      "run": "s11-sel-219d8b620319",
+      "frames": {
+        "A": 2,
+        "B": 4
+      },
+      "cleanup": true,
+      "file": "trial5.json",
+      "original_local_sha256": "f8f04d07b9995c303e129b4ef488b67fef30d3502378ed8c0998d92b46d25aa1",
+      "sha256": "ea75fbe8779c380cc72498651d94da454b31fbf4a82c5fceaa86afc97093cc50"
+    },
+    {
+      "mode": "deny",
+      "run": "s11-sel-9713df7e18c1",
+      "frames": {
+        "A": 4,
+        "B": 4
+      },
+      "cleanup": true,
+      "file": "trial6.json",
+      "original_local_sha256": "d43642f4810c11cb50973aef4292a9b193e0636916d62d75079df029221b3dc2",
+      "sha256": "9e6e9d4546cdef405d0ccab6f2a45154be270f2c2728cb3ae1b68857e7aa2911"
+    }
+  ],
+  "patch_replay": true,
+  "local_combined_patch_sha256": "1974bcfa527b406ccb8542f1db9bc0ab6e6d3404582e55f5e40dec305d75fb3e",
+  "published_command": "Only the command array was made portable. Published hashes use LF. Source file hashes reflect the tested working copy."
+}

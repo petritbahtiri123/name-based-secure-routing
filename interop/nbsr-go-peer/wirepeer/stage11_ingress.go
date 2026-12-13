@@ -126,6 +126,10 @@ func writeIngress(s io.Writer, e Envelope) error {
 }
 
 func (p ingressPolicy) accept(ctx context.Context, c *quic.Conn) (*quic.Stream, error) {
+	return p.acceptBound(ctx, c, nil)
+}
+
+func (p ingressPolicy) acceptBound(ctx context.Context, c *quic.Conn, bound *[16]byte) (*quic.Stream, error) {
 	ctrl, err := c.AcceptStream(ctx)
 	if err != nil || ctrl.StreamID() != 0 {
 		return nil, errIngress
@@ -167,7 +171,14 @@ func (p ingressPolicy) accept(ctx context.Context, c *quic.Conn) (*quic.Stream, 
 	if err = stream.SetDeadline(deadline); err != nil {
 		return nil, err
 	}
-	want, err := streamcredit.EncodePreface([16]byte(bytesValue(open.Body[1])), 1, 1, 0, 4)
+	if len(bytesValue(open.Body[1])) != 16 {
+		return nil, errIngress
+	}
+	channel := [16]byte(bytesValue(open.Body[1]))
+	if bound != nil {
+		*bound = channel
+	}
+	want, err := streamcredit.EncodePreface(channel, 1, 1, 0, 4)
 	if err != nil {
 		return nil, err
 	}
@@ -219,6 +230,12 @@ func RunFixtureWorkload(ctx context.Context, dir string) error {
 }
 
 func runWorkload(ctx context.Context, dir, address string) error {
+	return workloadExchange(ctx, dir, address, nil)
+}
+
+type fixtureExchange func(*ServiceChannel, *quic.Stream) error
+
+func workloadExchange(ctx context.Context, dir, address string, exchange fixtureExchange) error {
 	deadline, ok := ctx.Deadline()
 	if !ok || os.Getenv("NBSR_S11_WORKLOAD") != "fixture" {
 		return errIngress
@@ -275,6 +292,9 @@ func runWorkload(ctx context.Context, dir, address string) error {
 		}
 		if err == nil {
 			err = stream.(*quic.Stream).SetDeadline(deadline)
+			if err == nil && exchange != nil {
+				return exchange(channel, stream.(*quic.Stream))
+			}
 		}
 	}
 
@@ -300,6 +320,9 @@ func runWorkload(ctx context.Context, dir, address string) error {
 // A runs in the parent. A successful return from Finish requires an exact
 // child test result, successful wait and listener shutdown.
 type FixtureIngress struct {
+	// Public fingerprints for the two-ingress diagnostic only.
+	leafHash, proofHash, grantHash [32]byte
+
 	Edge     *quic.Stream
 	listener *quic.Listener
 	proc     *exec.Cmd
@@ -420,5 +443,6 @@ func serveWorkload(ctx context.Context, server tls.Certificate, h workloadHello,
 		return nil, err
 	}
 	success = true
-	return &FixtureIngress{Edge: edge, listener: listener}, nil
+	return &FixtureIngress{Edge: edge, listener: listener,
+		leafHash: sha256.Sum256(h.Leaf), proofHash: sha256.Sum256(h.Proof), grantHash: policy.digest}, nil
 }
