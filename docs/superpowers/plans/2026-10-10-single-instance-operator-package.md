@@ -689,7 +689,7 @@ one Docker host those remain isolated logical roles, not proof of a real WAN.
 The old CI blocker is historical; the recorded published baseline is fb587d76
 with hosted run 38060957353 passing all seven jobs.
 
-**Current status:** source/evidence mapping and this roadmap are complete.
+**Historical planning baseline:** source/evidence mapping and this roadmap are complete.
 Transport, authentication/admission, bounded session ownership, Windows enrollment
 state storage, the restricted one-request forwarder and PoC supervision already
 exist as described above. **0/10 new package milestones are accepted complete.**
@@ -898,43 +898,65 @@ and scoped persistent mounts. No build, pull or credential generation on startup
   The earlier 15/5-second timings remain proposals until milestone 1 approves
   consistent application and container deadlines.
 
-### 8. Accept and document the reproducible local package
+### 8. Accept and document the reproducible local package
+
+**Status:** closed for the development profile on 2026-12-13. Stage 9 is next.
+The [tested revision](https://github.com/petritbahtiri123/name-based-secure-routing/commit/8f8a2e5c4743bad1527aa7ed34e26029d14685f9)
+passed **11/11 hosted CI jobs** across four push workflows.
+[Project checks](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/49032240691)
+passed 7/7 (Go, Python and Rust on Ubuntu and Windows, plus Node policy).
+[Demo Lab](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/49032240796)
+passed 2/2, [Performance Lab checks](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/49032240714)
+and [extended checks](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/49032240759)
+each passed 1/1. The authorized Docker trials below supply separate runtime evidence.
 
 [Local two-cycle evidence](../../reviews/2026-12-12-stage8-cycles.json)
 covers fresh disposable starts, application network isolation and cleanup.
 [Local acceptance](../../reviews/2026-12-12-stage8-local.json) adds four
 interruptions, repeated teardown and independent cleanup checks. Go tests
 cover wrong name, expiration, saturation, on-disk identity and configuration
-rollback with a retained fixture floor. Hosted checks for the changed sources
-remain open. No persistent deployment or second image version was tested.
+rollback with a retained fixture floor.
 
 [Follow-up acceptance](../../reviews/2026-12-12-stage8-kvm.json) records
 the corrected connector pin, Docker Desktop and isolated Ubuntu KVM trials,
 including the earlier intermittent failure. Use check8 for this revision.
 The VM ran all four roles on one host with a public fixture controller.
 
-**Depends on:** 7; **status:** in progress; **finish line A**. Deliver a single-host
-runbook and automated acceptance recipe alongside the package: prerequisites,
-check-config, supplied credentials/images, start, readiness, one request, stop,
-restart, compatible rollback and uninstall. Record ownership before execution;
-preserve identity, authority floors and unrelated files/volumes by default.
-
-- [ ] From a clean package-owned directory, complete two start/request/stop
-  cycles with immutable inputs and exact source/image/config hashes. Exercise
-  wrong name, revoked/expired grant, silent origin, dropped tunnel, gateway loss,
-  queue saturation and interrupted startup; retain negative outcomes.
-- [ ] Show the explicit client cannot directly reach the isolated origin.
-  Stop/uninstall is idempotent with zero owned survivors. Compatible rollback
-  revalidates fresh authority; incompatible state fails closed without lowering
-  floors or deleting identity. Unrelated resources survive.
-- [ ] Run affected clean-checkout CI profiles and one authorized bounded Docker
-  smoke run; reconcile their evidence and document prerequisites and limits.
-  Missing images/resources are blockers, not permission to pull or enlarge runs.
-
+**Depends on:** 7. **Finish line A** covers the single-host development demo.
+Record ownership before execution. Follow the preflight, supplied fixture and
+image requirements, readiness checks, request, stop, restart and cleanup
+procedure in the
+[single-instance README](../../../deploy/single-instance/README.md).
+
+- [x] Complete two start/request/stop cycles with immutable inputs, source,
+  image and config hashes. Retain negative outcomes for revoked grants,
+  silent origin, dropped tunnel, gateway loss and interrupted startup.
+  Component tests cover wrong name, expiry and queue saturation.
+- [x] Confirm direct origin isolation and repeated teardown with zero owned
+  survivors. Preserve unrelated resources. Windows fixture tests require
+  fresh authority after restoring compatible config and reject incompatible
+  state without losing identity or lowering floors.
+- [x] Verify hosted CI and authorized Docker smoke runs. Record prerequisites,
+  cleanup and evidence limits. Missing resources still block execution.
+
+**Open installation and rollback gates for the pilot**
+
+- [ ] Verify a persistent installation with account-bound identity, preserved
+  authority floors and package-owned uninstall across real process restarts.
+- [ ] Roll back between two real package versions. Require fresh authority
+  before use, fail closed on incompatible state and preserve identity, floors
+  and unrelated resources. Repeat Stage 8 with the Stage 9 providers.
+
 ### 9. Close real identity, provisioning and pilot installation gaps
 
 **Depends on:** 8 and approved deployment/key-provider decisions from 1;
-**status:** planned. Implement reviewed connector/operator key providers and
+**status:** provider selection in progress. The first integration boundary is
+[identity.Signer](../../../client/nbsr-go-client/internal/identity/types.go).
+[MemorySigner](../../../client/nbsr-go-client/internal/identity/signer.go) is test-only.
+[Windows enrollment storage](../../../client/nbsr-go-client/internal/authority/enrollment_state_windows.go)
+protects enrollment state. Persistent signing key custody still needs a provider.
+
+Implement reviewed connector/operator key providers and
 explicit service delegation, configured bootstrap/initial-enrollment adapters,
 and the native Windows persistent device signer. Reuse DPAPI enrollment-state
 storage and transactional idempotency without equating either with key custody.
