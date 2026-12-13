@@ -95,6 +95,48 @@ të redaktuara pa çelësa, kredenciale ose të dhëna të klientëve.
   testimi. Rikthimi nga backup-i i Connector-it të instaluar mbetet i
   paprovuar. [Prova e filesystem-it](../../docs/reviews/2026-10-11-inclusion-filesystem-matching-module.md).
 
+- [Etapa 8](../../docs/reviews/2026-12-12-stage8-kvm.json) provoi paketën
+  në zhvillim me katër role në një host. Për pilot duhet përsëritur
+  [pranimi i paketës](README.md#stage-8-local-acceptance) me ofruesit realë.
+- [Etapa 9](../../docs/reviews/2026-12-13-stage9-softhsm.json) kaloi 7/7
+  në provën `post_review` me SoftHSM2. Dy procese të reja rihapën të njëjtin
+  çelës brenda një nisjeje të VM-së. Mbeten të paprovuara ruajtja në pajisjen
+  fizike, instalimi i qëndrueshëm dhe kthimi te versioni i mëparshëm.
+
+### Simulimi lokal i Etapës 10
+
+[Procedura e zhvillimit](README.md#stage-10-local-role-simulation) përdor
+role testuese. NBSR cakton paketën, admini e instalon përkohësisht dhe e
+rikthen, klienti kërkon provën, ndërsa vëzhguesi kontrollon raportet.
+Klienti nuk merr leje për rikthim. Këto role nuk zëvendësojnë llogaritë e
+veçanta, auditimin e pavarur ose miratimin e pilotit.
+
+Simulimi përfundoi në [Docker Desktop](../../docs/reviews/2026-12-13-stage10-local.json)
+dhe në [Ubuntu KVM](../../docs/reviews/2026-12-13-stage10-kvm.json). Kaluan
+gjashtë skenarët në secilin mjedis. Pas rikthimit të skedarit të klientit,
+prova u përsërit në një projekt të ri. Rilidhja e të njëjtit tunel dhe
+rikthimi mes dy versioneve të instaluara mbeten për pilotin real.
+
+### Regjistri i vendimit për Etapën 10
+
+**MOS E NIS · Pa trafik · Vendimi për pranim ende i hapur.**
+Përdor një kopje private për çdo kandidat. Shëno vetëm referenca të
+redaktuara për miratimet dhe provat. Mos vendos sekrete ose adresa private
+në repo. Çdo rresht i paplotësuar më poshtë e bllokon nisjen.
+
+| Vendimi para nisjes | Gjendja | Çka duhet lidhur me kandidatin |
+| --- | --- | --- |
+| Përgjegjësit | E papërcaktuar | Pronari i shërbimit, operatori i autoritetit, admini që bën restart dhe rollback, kontakti i mbështetjes dhe personi që mund ta ndalë pilotin. |
+| Topologjia dhe lejet | E pamiratuar | Një host, një gateway, një shërbim, klientët e lejuar, egress-i dhe provat e besimit e të delegimit. |
+| Kufijtë | Të pamiratuar | Fillimi dhe fundi në UTC, numri maksimal i kërkesave, kufijtë e burimeve, ndërprerja e lejuar, afatet për rilidhje e ndalje dhe pragjet për ndërprerje të menjëhershme. |
+| Paketa dhe identiteti | Të paverifikuar | Versionet dhe SHA-256 të kandidatit, konfigurimit e versionit për rikthim, provat me ofruesit realë dhe rezultatet e Etapës 8 me këto versione. |
+| Auditimi | I paverifikuar | [Auditimi përfundimtar](../../docs/superpowers/plans/2026-10-10-single-instance-operator-package.md#explicit-final-security-audit-gate-user-approved-2026-10-11), trajtimi i gjetjeve, riprovimi dhe rishikimi i pavarur. |
+| Leja e nisjes | Mungon | Miratimi i datuar për këtë kandidat, topologji dhe dritare pasi të plotësohen kriteret më poshtë. |
+
+Pas provës, lidhe vendimin **PRANO** ose **REFUZO** me rezultatet për çdo
+kriter, maksimumet e matura, dështimet, restart-in dhe rollback-un e kryer
+nga admini, pastrimin dhe kufizimet. Një provë e pakryer mbetet e papranuar.
+
 ### Para nisjes — ende për t'u verifikuar
 
 | Kriteri | Rezultati i pritshëm | Evidenca për t'u ruajtur |

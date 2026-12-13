@@ -390,3 +390,50 @@ GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 GOPROXY=off go test -c -mod=rea
    check for remaining workers, remove only the owned tmpfs state and verify
    absence. Retain the report and manifest outside the guest, verify their
    disk digest and power-off, then remove the owned overlay and workspace.
+
+## Stage 10 local role simulation
+
+The development rehearsal passed all six scenarios on
+[Docker Desktop](../../docs/reviews/2026-12-13-stage10-local.json) and in
+[Ubuntu KVM](../../docs/reviews/2026-12-13-stage10-kvm.json). Both matrices
+in the guest delivered one permitted request each. The three revocation
+cases per matrix returned 403 with zero origin requests. Each interruption
+of a pending request produced one origin request and no client success.
+The guest used a host fixture controller over virtio serial. The commands
+below cover local Compose only. Customer traffic remains unauthorized.
+
+Use the Stage 8 Linux artifacts, original Git fixture bytes, pinned local
+image and offline configuration above. Run only in an authorized isolated
+Docker environment. The command includes the four Stage 8 interruptions.
+Use a new evidence path and keep the original artifacts read-only.
+
+```powershell
+$cfg = "deploy/single-instance/config.example.json"
+python -B deploy/single-instance/package.py check8 --artifacts "$ARTIFACTS" --evidence "$OUT/check10.json"
+if ($LASTEXITCODE) { throw "preflight failed" }
+python -B deploy/single-instance/package.py simulate10 --artifacts "$ARTIFACTS" --config $cfg --evidence "$OUT/simulation"
+if ($LASTEXITCODE) { throw "inspect partial receipts before retry" }
+```
+
+The NBSR operator binds the fixture inventory. The admin stages a private
+temporary copy. The customer can request the exercise and is denied rollback.
+The observer compares the recorded results with the validated six projects.
+These are scripted permissions within one controller. They do not authenticate
+people or create separate OS accounts. The four isolated Compose roles remain
+application, gateway, connector and origin. The application sandbox still
+hosts the client and test operator processes together.
+
+After the first matrix and four interruptions, with workers down, the admin
+replaces the staged client with inert incompatible bytes. Require rejection
+by digest, restoration of the original binary, then the complete second
+matrix with fresh grants. No incompatible binary runs. This exercises file
+rollback inside one trial. It cannot prove an upgrade between two signed
+releases, crash recovery, or persistent service installation.
+
+Check simulation.json for the ordered events, customer denial, candidate and
+restored hashes, installation_removed and passed. Both ready and
+pilot_authorized must stay false at completion. Inspect accept/owner-*.json
+and accept/cycle-*.json as in Stage 8. Check project-filtered container,
+network and volume inventories independently. A fresh second project does
+not demonstrate in-place tunnel reconnection. Run the existing Connector
+expiry and reconnect tests and the Stage 9 recovery tests separately.

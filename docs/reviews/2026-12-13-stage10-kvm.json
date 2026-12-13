@@ -1,0 +1,280 @@
+{
+  "base": "f48933c6a0514ed03aa7a0fa09c7d45be6af9b57",
+  "scope": "Stage 10 development rehearsal, Ubuntu 24.04.5 KVM guest, two vCPUs, 4096 MiB, no external NIC. All four Compose roles ran in one guest. The host controller supplied public fixtures over virtio serial.",
+  "source_sha256": {
+    "deploy/single-instance/package.py": "32323d77ce7778b7d5ee0f09879bafbbcd58bfeb1a16807d96a6210e27af0c88",
+    "deploy/single-instance/test_package.py": "5d3f299615811263f048a091df55f8b6721853c96d67b1b6dc506519ada3d6ee"
+  },
+  "local_diff_sha256": "a6987988a7082ff42534c0dc072c12d6d1be38ea9518f213f47184a05f915dcd",
+  "input_manifest_sha256": "c21a35d5302304beefdb1433bde31dadab4c074d492d1f81a6589fc3a28552cd",
+  "disk_sha256": "05127c3c976ef397fb741987305f62f89515fb16c505670727dd53446538244c",
+  "guest": {
+    "engine": "Docker version 29.9.3, build 5457199",
+    "compose": "Docker Compose version v2.40.3",
+    "kernel": "6.8.0-147-generic",
+    "utc": "Sun Dec 13 11:56:09 UTC 2026"
+  },
+  "final": {
+    "tmp": 0,
+    "utc": "Sun Dec 13 11:56:54 UTC 2026",
+    "containers": 0,
+    "volumes": 0,
+    "network_inventory_unchanged": true
+  },
+  "simulation": {
+    "profile": "stage10-local-fixture",
+    "passed": true,
+    "ready": false,
+    "pilot_authorized": false,
+    "events": [
+      {
+        "role": "nbsr_operator",
+        "action": "bind"
+      },
+      {
+        "role": "admin",
+        "action": "install"
+      },
+      {
+        "role": "customer",
+        "action": "exercise"
+      },
+      {
+        "role": "admin",
+        "action": "rollback"
+      },
+      {
+        "role": "observer",
+        "action": "review"
+      }
+    ],
+    "installation_removed": true,
+    "config_sha256": "34731e8fbbe91dad683db995c8501c0c975766193e961540d1c74c25d2a7f2af",
+    "customer_rollback_denied": true,
+    "candidate_sha256": "bc1fc99d8fbab286bd85ba5e5bd5acaddecf7f9b5e36dceead9458cccb6307f7",
+    "candidate_rejected": true,
+    "restored_sha256": "daa204ada46ae0f044f884c98b9c41d14c58abea77fe3b2327ca58858967adc1"
+  },
+  "rows": [
+    {
+      "row": "1",
+      "seconds": 13.554,
+      "phase": "matrix_passed",
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "direct_origin": "ENETUNREACH",
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "cases": [
+        {
+          "case": "allow",
+          "response": 200,
+          "origin_requests": 1,
+          "connections": 1
+        },
+        {
+          "case": "controller",
+          "response": 403,
+          "origin_requests": 0,
+          "connections": 0
+        },
+        {
+          "case": "normal",
+          "response": 403,
+          "origin_requests": 0,
+          "connections": 0
+        },
+        {
+          "case": "emergency",
+          "response": 403,
+          "origin_requests": 0,
+          "connections": 0
+        }
+      ],
+      "owner_sha256": "59a539f153ecb6af0fa5ad65f8c69055eace188d27aeba42ae5b7f088c0ef069",
+      "cycle_sha256": "25d4ec468fee3efc5daf9c4db67a7007f4f50137dba11c7075a43061754d5516"
+    },
+    {
+      "row": "startup",
+      "seconds": 2.56,
+      "phase": "startup_interrupted",
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "cases": [],
+      "owner_sha256": "49e8f462a429475310b163377d35203228ed7b4567a12c29b1756ea473765252",
+      "cycle_sha256": "3c74cde5a5ae80f76da9927911cb1f76ddc9e3f5b4922acb8a8146114462b0ef"
+    },
+    {
+      "row": "silent",
+      "seconds": 8.394,
+      "phase": "interruption_verified",
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "direct_origin": "ENETUNREACH",
+      "final_origin_requests": 1,
+      "withdraw_seconds": 3.295504699999995,
+      "joined_seconds": 3.8870095270000036,
+      "client_success": false,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 1,
+        "application": 1
+      },
+      "cases": [],
+      "owner_sha256": "26428995363315a21cf0bbd8c4e0198f30bd69895f5df183aabd9f0dd38e3189",
+      "cycle_sha256": "754cd69a7b3fa88706eca2e4c4cdaf072b614938c6c12367e1a6b801049b9c90"
+    },
+    {
+      "row": "tunnel",
+      "seconds": 4.755,
+      "phase": "interruption_verified",
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "direct_origin": "ENETUNREACH",
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.07148509600000352,
+      "joined_seconds": 0.5642318550000027,
+      "client_success": false,
+      "connector_transport_detached": true,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "cases": [],
+      "owner_sha256": "ccff07fec581cc9be575aec7121026b2bd637f5b8ff22def005827090ff645b9",
+      "cycle_sha256": "6d7812e5f653561ecef389d4238c3352750f9bccc6e5f093ce561548f1d5f22e"
+    },
+    {
+      "row": "gateway",
+      "seconds": 5.23,
+      "phase": "interruption_verified",
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "direct_origin": "ENETUNREACH",
+      "final_origin_requests": 1,
+      "withdraw_seconds": 0.13055475000000172,
+      "joined_seconds": 0.6100459889999996,
+      "client_success": false,
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 137,
+        "application": 0
+      },
+      "cases": [],
+      "owner_sha256": "068261b436545759216ecf31671e3947f407abe1c9c271970270707a8df9a9d9",
+      "cycle_sha256": "9fa6a12b52582fcc6e2b042bc00dcf91aad7d15af5ecbf9bae49bece583712cb"
+    },
+    {
+      "row": "2",
+      "seconds": 8.512,
+      "phase": "matrix_passed",
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "direct_origin": "ENETUNREACH",
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "cases": [
+        {
+          "case": "allow",
+          "response": 200,
+          "origin_requests": 1,
+          "connections": 1
+        },
+        {
+          "case": "controller",
+          "response": 403,
+          "origin_requests": 0,
+          "connections": 0
+        },
+        {
+          "case": "normal",
+          "response": 403,
+          "origin_requests": 0,
+          "connections": 0
+        },
+        {
+          "case": "emergency",
+          "response": 403,
+          "origin_requests": 0,
+          "connections": 0
+        }
+      ],
+      "owner_sha256": "e61e5b8bfc2d12ac0aa381f92c7a511b3808d9cb9d1102c64ea9534dca7ddc90",
+      "cycle_sha256": "62a102a3819e6306024c836baf1d4b20e78afee3662695b267e3ca1f7853a3ee"
+    }
+  ],
+  "matched_grants": 11,
+  "limits": [
+    "One application sandbox contains the test operator and client processes. No OS role isolation or external authority.",
+    "Expiry, reconnect and recovery are separate component tests. Two successful matrices use different projects.",
+    "Temporary client file restored after digest rejection. No persistent installation, two-release upgrade, independent security audit or customer approval."
+  ],
+  "result": "6/6 PASS",
+  "host_cleanup": {
+    "open_user_processes_before": 0,
+    "open_user_processes_after": 0,
+    "workspace_absent": true,
+    "verified_at": 1797163053
+  },
+  "pins": [
+    "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94  tools/noble-server-cloudimg-amd64.img",
+    "41ba36d860aa0b0cd995f4ca8856d80249b244577e704929b55be13fbd1ebd2f  tools/linux",
+    "bf276ffc12872256080890698b42db0dc9c5a469c896d8b59af6bc4e723cd186  tools/ramdisk",
+    "9e7c744f371ad3803cb5d13cb0733ad59c68daa4cb3eee6397d05ee5b26668b3  payload.tar",
+    "c21a35d5302304beefdb1433bde31dadab4c074d492d1f81a6589fc3a28552cd  MANIFEST"
+  ],
+  "preparation": [
+    "Two bounded image transfers timed out. Resumed and confirmed SHA-256 before boot.",
+    "The Stage 8 base bundle contained older go-connector and package.py inputs. The first packaging check stopped. Verified against the accepted manifest and applied the local Stage 10 sources before boot."
+  ],
+  "local_record": "2026-12-13-stage10-local.json",
+  "reproduction": "deploy/single-instance/README.md#stage-10-local-role-simulation",
+  "local_diff_scope": "Pre-publication patch used for the trial. Source hashes identify the tested runner and tests independently of later documentation.",
+  "receipt_checks": "Compared all 11 unique grant digests and epochs in order with controller output. Verified the sealed result disk, six owner and cycle pairs, and identical before/after Docker inventories.",
+  "controller_sha256": {
+    "controller.py": "84c9b68ba8170ed71eb0c0263d1f90a7f9d42da0a2bcdaa6e310cc5d073df45b",
+    "guest.py": "358b8f7b64933c8f32cf02f7605de05a93c549faa456c289050802d4e68b054e",
+    "boot.sh": "958b6a6f62722c4f11359802bbe30fb7b9a28d2fed3af7b1c5806b97dcca07e1",
+    "setup.sh": "84b56f5cd83c5115acd14fbd0067e6d37d1f22cf958d21296bd63b5298fc0ec4",
+    "trial1.log": "32169dfb30fdcef0f9e3b203d80bad28d07603493cad90d10b46f0b3424b1c04",
+    "trial1/console.log": "86da193161a3b9b4b5ec21ca546e3cfc3880dd90e71e4b8e113eecfb5aa94ca1",
+    "trial1/simulation.json": "51e64061ec25c5498bb3e5b5bf45866669a594cf9c4e2bf145be86028f682dba",
+    "cleanup.json": "24d6c3abe4a9198dec134fd4353a9099b734d3da5297268e089d437473571a57"
+  }
+}

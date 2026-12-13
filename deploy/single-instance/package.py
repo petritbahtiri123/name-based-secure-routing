@@ -479,10 +479,125 @@ def verify_interruption(report, fault):
         require(any(report["exit_codes"][name] != 0 for name in report["failed_while_silent"]))
 
 
-def cycles(artifacts, config, output, *, faults=False):
+class PilotFixture:
+    """Scripted responsibilities only. No OS identities or customer authorization."""
+
+    owners = {"bind": "nbsr_operator", "install": "admin", "exercise": "customer",
+              "rollback": "admin", "review": "observer"}
+
+    def __init__(self, report):
+        self.report = report
+        self.steps = []
+
+    def perform(self, role, action, operation):
+        if self.owners.get(action) != role or action not in self.owners:
+            raise PermissionError("fixture role denied")
+        require(len(self.steps) < len(self.owners) and list(self.owners)[len(self.steps)] == action)
+        result = operation()
+        self.steps.append(action)
+        self.report["events"].append(dict(role=role, action=action))
+        return result
+
+    def rollback(self, installed):
+        # Exercise the actual local file replacement while all workers are down.
+        # No invalid file is ever handed to Docker.
+        client = installed / "nbsr-client"
+        backup = installed / "previous"
+        candidate = installed / "candidate"
+        expected = self.pins[client.name]
+        require(sha256(read_input(client)).hexdigest() == expected)
+        candidate.write_bytes(b"stage10-incompatible-fixture")
+        client.rename(backup)
+        try:
+            candidate.replace(client)
+            self.report["candidate_sha256"] = sha256(read_input(client)).hexdigest()
+            require(self.report["candidate_sha256"] != expected)
+            require(self.mismatches(installed) == {client.name})
+            self.report["candidate_rejected"] = True
+        finally:
+            backup.replace(client)
+        require(not self.mismatches(installed))
+        self.report["restored_sha256"] = expected
+
+    def mismatches(self, installed):
+        return {name for name, digest in self.pins.items()
+                if sha256(read_input(installed / name)).hexdigest() != digest}
+
+    def install(self, artifacts, installed):
+        for name, digest in self.pins.items():
+            data = read_input(CONNECTOR / name if name == WORKER else artifacts / name)
+            require(sha256(data).hexdigest() == digest)
+            (installed / name).write_bytes(data)
+        require(not self.mismatches(installed))
+
+
+def simulate10(artifacts, config, output):
+    output.mkdir(mode=0o700)
+    report = dict(profile="stage10-local-fixture", passed=False, ready=False,
+                  pilot_authorized=False, events=[], installation_removed=False)
+    roles = PilotFixture(report)
+    installed = None
+    with (output / "simulation.json").open("x", encoding="utf-8") as receipt:
+        try:
+            def bind():
+                record = json.loads(read_input(ROOT / "docs/reviews/2026-12-12-stage7-closure.json"))
+                pins = stage8_pins(record["artifacts_sha256"])
+                require(set(pins) == {name for _, files in ROLES.values() for name in files})
+                report["config_sha256"] = cycle_inputs(config)["offline_config_sha256"]
+                require(report["config_sha256"] ==
+                        json.loads(read_input(ROOT / "docs/reviews/2026-12-12-stage8-kvm.json"))["config_sha256"])
+                return pins
+
+            roles.pins = roles.perform("nbsr_operator", "bind", bind)
+            with tempfile.TemporaryDirectory(prefix="nbsr-s10-") as tmp:
+                installed = Path(tmp).resolve()
+                roles.perform("admin", "install", lambda: roles.install(artifacts, installed))
+                try:
+                    roles.perform("customer", "rollback", lambda: None)
+                except PermissionError:
+                    report["customer_rollback_denied"] = True
+                else:
+                    raise ValueError("customer had admin permissions")
+                request = roles.perform("customer", "exercise", lambda: cycle_inputs(config))
+                require(request["offline_config_sha256"] == report["config_sha256"])
+
+                def restore_client():
+                    roles.perform("admin", "rollback", lambda: roles.rollback(installed))
+
+                validated = cycles(installed, config, output / "accept", faults=True,
+                                   expected_inputs=request, before_repeat=restore_client)
+            require(not installed.exists())
+
+            def review():
+                projects = set()
+                for row in (1, *FAULTS, 2):
+                    root = output / "accept"
+                    owner = json.loads(read_input(root / f"owner-{row}.json"))
+                    result = json.loads(read_input(root / f"cycle-{row}.json"))
+                    require(owner["project"] == result["project"] and owner["artifacts"] == roles.pins)
+                    require(result["project"] not in projects and
+                            json.dumps(result, sort_keys=True) == validated[row])
+                    projects.add(result["project"])
+                    require(result["passed"] is True and result["cleanup_confirmed"] is True and
+                            result["ready"] is False and result["repeat_down"] is True)
+                require(report["candidate_rejected"] is True and
+                        report["restored_sha256"] == roles.pins["nbsr-client"])
+
+            roles.perform("observer", "review", review)
+            report["passed"] = True
+        except Exception as exc:
+            report["error"] = type(exc).__name__
+            raise
+        finally:
+            report["installation_removed"] = installed is not None and not installed.exists()
+            json.dump(report, receipt, indent=2)
+
+
+def cycles(artifacts, config, output, *, faults=False, before_repeat=None, expected_inputs=None):
     """Run two disposable matrices, optionally with interruption trials between them."""
     output.mkdir(mode=0o700)
     inputs = cycle_inputs(config)
+    require(expected_inputs is None or inputs == expected_inputs)
     record = json.loads(read_input(ROOT / "docs/reviews/2026-12-12-stage7-closure.json"))
     require(record["image"] == IMAGE and record["profile"] == pair.LIVE)
     projects, grants = set(), set()
@@ -501,12 +616,15 @@ def cycles(artifacts, config, output, *, faults=False):
             owner.flush()
             os.fsync(owner.fileno())
 
+    validated = {}
     plan = (1, *FAULTS, 2) if faults else (1, 2)
     for number, index in enumerate(plan, 1):
         fault = index if index in FAULTS else None
         report = dict(phase="inputs", passed=False, ready=False)
         with (output / f"cycle-{index}.json").open("x", encoding="utf-8") as receipt:
             try:
+                if index == 2 and before_repeat is not None:
+                    before_repeat()
                 execute(artifacts, True, report, fault=fault, before_create=before_create)
                 require(len(projects) == number and report["project"] in projects)
                 require(not report["ready"] and report["cleanup_confirmed"] and report["repeat_down"])
@@ -527,16 +645,18 @@ def cycles(artifacts, config, output, *, faults=False):
                 require(all(p.poll() is not None for p in pair.vm.processes))
                 pair.vm.processes.clear()
                 report["passed"] = True
+                validated[index] = json.dumps(report, sort_keys=True)
             except Exception as exc:
                 report["error"] = type(exc).__name__
                 raise
             finally:
                 json.dump(report, receipt, indent=2)
+    return validated
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("action", choices=("check", "check8", "trial", "cycles", "accept"))
+    parser.add_argument("action", choices=("check", "check8", "trial", "cycles", "accept", "simulate10"))
     parser.add_argument("--config", type=Path)
     parser.add_argument("--interrupt", choices=(*ROLES, *CHILDREN, "stop"))
     parser.add_argument("--artifacts", type=Path, required=True)
@@ -544,8 +664,16 @@ def main():
     args = parser.parse_args()
     if args.interrupt and args.action != "trial":
         parser.error("interrupt requires a disposable trial")
-    if (args.action in ("cycles", "accept")) != (args.config is not None):
-        parser.error("--config is required only for cycles and accept")
+    if (args.action in ("cycles", "accept", "simulate10")) != (args.config is not None):
+        parser.error("--config is required for cycles, accept and simulate10")
+    if args.action == "simulate10":
+        try:
+            simulate10(args.artifacts.absolute(), args.config.absolute(), args.evidence.absolute())
+        except Exception as exc:
+            print(json.dumps(dict(passed=False, ready=False, pilot_authorized=False, error=type(exc).__name__)))
+            return 2
+        print(json.dumps(dict(passed=True, ready=False, pilot_authorized=False)))
+        return 0
     if args.action in ("cycles", "accept"):
         try:
             cycles(args.artifacts.absolute(), args.config.absolute(), args.evidence.absolute(),

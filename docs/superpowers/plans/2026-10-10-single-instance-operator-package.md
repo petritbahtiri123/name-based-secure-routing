@@ -984,7 +984,13 @@ before integration. Limit the pilot to platforms with verified persistence.
 
 ### 10. Run and close one bounded customer pilot
 
-**Depends on:** 9; **status:** planned; **finish line B**. Obtain approval for
+**Depends on:** 9. **Status:** development rehearsal complete on Docker Desktop and Ubuntu KVM. **Finish line B** remains open.
+[Local evidence](../../reviews/2026-12-13-stage10-local.json) covers six disposable projects, scripted roles and file rollback.
+[Ubuntu KVM evidence](../../reviews/2026-12-13-stage10-kvm.json) confirms all six scenarios,
+11 distinct grants and cleanup. The two successful matrices used fresh projects.
+The [pilot decision record](../../../deploy/single-instance/ADMIN-QUICKSTART.md#regjistri-i-vendimit-për-etapën-10)
+tracks outstanding provider, installation, audit and customer approvals.
+No customer traffic is authorized. Obtain approval for
 the exact customer host, reachable gateway, trust/delegation, one compatible
 service, permitted egress and operator responsibilities. Agree finite duration,
 request/resource bounds, failure/abort criteria, support owner and rollback

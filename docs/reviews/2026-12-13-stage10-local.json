@@ -1,0 +1,301 @@
+{
+  "scope": "Local Stage 10 rehearsal only. Scripted roles, public fixtures and disposable Compose projects. Customer pilot blocked.",
+  "base": "f48933c6a0514ed03aa7a0fa09c7d45be6af9b57",
+  "source_sha256": {
+    "deploy/single-instance/package.py": "32323d77ce7778b7d5ee0f09879bafbbcd58bfeb1a16807d96a6210e27af0c88",
+    "deploy/single-instance/test_package.py": "5d3f299615811263f048a091df55f8b6721853c96d67b1b6dc506519ada3d6ee"
+  },
+  "reproduction": "deploy/single-instance/README.md#stage-10-local-role-simulation",
+  "simulation": {
+    "profile": "stage10-local-fixture",
+    "passed": true,
+    "ready": false,
+    "pilot_authorized": false,
+    "events": [
+      {
+        "role": "nbsr_operator",
+        "action": "bind"
+      },
+      {
+        "role": "admin",
+        "action": "install"
+      },
+      {
+        "role": "customer",
+        "action": "exercise"
+      },
+      {
+        "role": "admin",
+        "action": "rollback"
+      },
+      {
+        "role": "observer",
+        "action": "review"
+      }
+    ],
+    "installation_removed": true,
+    "config_sha256": "34731e8fbbe91dad683db995c8501c0c975766193e961540d1c74c25d2a7f2af",
+    "customer_rollback_denied": true,
+    "candidate_sha256": "bc1fc99d8fbab286bd85ba5e5bd5acaddecf7f9b5e36dceead9458cccb6307f7",
+    "candidate_rejected": true,
+    "restored_sha256": "daa204ada46ae0f044f884c98b9c41d14c58abea77fe3b2327ca58858967adc1"
+  },
+  "rows": [
+    {
+      "phase": "matrix_passed",
+      "seconds": 11.655,
+      "direct_origin": "ENETUNREACH",
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "row": "1",
+      "owner_sha256": "a246fd3eff20b7f973cfc7a31dccd51084b2d601d00445f0b9ca28d7c6cf6c64",
+      "cycle_sha256": "6f852216604a64c03aacf3e68817088177164954d4cf0c88c1fb480987952dfc",
+      "postflight": {
+        "containers": 0,
+        "networks": 0,
+        "volumes": 0
+      },
+      "cases": [
+        {
+          "case": "allow",
+          "response": 200,
+          "origin_requests": 1
+        },
+        {
+          "case": "controller",
+          "response": 403,
+          "origin_requests": 0
+        },
+        {
+          "case": "normal",
+          "response": 403,
+          "origin_requests": 0
+        },
+        {
+          "case": "emergency",
+          "response": 403,
+          "origin_requests": 0
+        }
+      ]
+    },
+    {
+      "phase": "startup_interrupted",
+      "seconds": 5.547,
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "row": "startup",
+      "owner_sha256": "5b12185f95bd988bead313612e2e8992292f44e9e2d82acffe84f970125e13d6",
+      "cycle_sha256": "5a9b7677a8b84f94adc2f70faefae89300db5a1c6980461bc6ecd7b5a59266b1",
+      "postflight": {
+        "containers": 0,
+        "networks": 0,
+        "volumes": 0
+      },
+      "cases": []
+    },
+    {
+      "phase": "interruption_verified",
+      "seconds": 13.308,
+      "final_origin_requests": 1,
+      "client_success": false,
+      "direct_origin": "ENETUNREACH",
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 1,
+        "application": 1
+      },
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "joined_seconds": 4.633541999995941,
+      "producers_stopped_seconds": 4.057228899997426,
+      "withdraw_seconds": 3.6119045999948867,
+      "row": "silent",
+      "owner_sha256": "c3e3a87de7454a01c849578d574931d77463f3eaa6bf3b768c65e8f02eef02c4",
+      "cycle_sha256": "4b4ce83fa8dd768b826d3d480c994acdcccf59a2b2a6c0c080551c63efddaa30",
+      "postflight": {
+        "containers": 0,
+        "networks": 0,
+        "volumes": 0
+      },
+      "cases": []
+    },
+    {
+      "phase": "interruption_verified",
+      "seconds": 9.495,
+      "final_origin_requests": 1,
+      "client_success": false,
+      "direct_origin": "ENETUNREACH",
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "joined_seconds": 1.4023960000049556,
+      "producers_stopped_seconds": 0.7031699999934062,
+      "withdraw_seconds": 0.20770569999876898,
+      "row": "tunnel",
+      "owner_sha256": "ad86277e7aff7a523ca6cb0e9a3de89bdc202e45a31472b3a2b23cab1a53546f",
+      "cycle_sha256": "51601192a26c576b1091bfac29985dcf1765ec00de5eb622b9c350db1df3c6e2",
+      "postflight": {
+        "containers": 0,
+        "networks": 0,
+        "volumes": 0
+      },
+      "cases": []
+    },
+    {
+      "phase": "interruption_verified",
+      "seconds": 8.673,
+      "final_origin_requests": 1,
+      "client_success": false,
+      "direct_origin": "ENETUNREACH",
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 137,
+        "application": 0
+      },
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "joined_seconds": 1.3514222999947378,
+      "producers_stopped_seconds": 0.8188380999927176,
+      "withdraw_seconds": 0.3100628999964101,
+      "row": "gateway",
+      "owner_sha256": "4ad98f73a29ac16223fcad3ccdade5cbf6b730bee4571969ae6741ddc46d5af3",
+      "cycle_sha256": "36d82d4ded1c1cbaf5c10a8190837005ec3a5f1f99c7431bd9d51876b8751c93",
+      "postflight": {
+        "containers": 0,
+        "networks": 0,
+        "volumes": 0
+      },
+      "cases": []
+    },
+    {
+      "phase": "matrix_passed",
+      "seconds": 11.423,
+      "direct_origin": "ENETUNREACH",
+      "exit_codes": {
+        "origin": 0,
+        "connector": 0,
+        "gateway": 0,
+        "application": 0
+      },
+      "remaining": {
+        "containers": 0,
+        "networks": 0,
+        "attach_clients": 0
+      },
+      "cleanup_confirmed": true,
+      "row": "2",
+      "owner_sha256": "90d0d4a25964519ccdff6c99f41d7a235ec03aa0a4604f76c563d633dec71eb3",
+      "cycle_sha256": "e2f361e249f5c3f4250dbe983f7798dd46834d07e890ec01ebe3c3d6833fdfa1",
+      "postflight": {
+        "containers": 0,
+        "networks": 0,
+        "volumes": 0
+      },
+      "cases": [
+        {
+          "case": "allow",
+          "response": 200,
+          "origin_requests": 1
+        },
+        {
+          "case": "controller",
+          "response": 403,
+          "origin_requests": 0
+        },
+        {
+          "case": "normal",
+          "response": 403,
+          "origin_requests": 0
+        },
+        {
+          "case": "emergency",
+          "response": 403,
+          "origin_requests": 0
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "python2": {
+      "passed": 348,
+      "skipped": []
+    },
+    "peer10": {
+      "passed": 33,
+      "skipped": [
+        "TestDevelopmentDockerReconnectProcess",
+        "TestDevelopmentLoopbackProcess",
+        "TestStage3ComposedProcess"
+      ]
+    },
+    "go10": {
+      "passed": 381,
+      "skipped": [
+        "TestStage6EnrollmentWorker",
+        "TestStage6DevelopmentOperator",
+        "TestDevelopmentRegistrationRevocationProcess",
+        "TestDevelopmentRegistrationNativeProcess"
+      ]
+    }
+  },
+  "earlier_attempts": [
+    "Sparse checkout omitted request.cbor. Offline suite initially 157 passed and 5 failed. Original Git vector restored in isolated materialization, 162 passed.",
+    "Partial local copies lacked Python helpers, Stage 8 record and Go internal/cbor. One preflight rejected a local path. No guard changed. Isolated Git inputs passed check8.",
+    "First Compose run completed. Two additional tests exposed duplicated project and edited receipt acceptance in the observer. Both rejected after the fix. All six projects rerun."
+  ],
+  "artifacts_sha256": {
+    "stage5_local.py": "0647a956a9228c19afdee6f51ce2bf0cc6d562ca2986e139b720865bf026a9ff",
+    "go-connector": "2c1a022ce4e1b1e246fff25a589fd8a17faa7582ad34c12e0f318e628b2fe866",
+    "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+    "rust-stage3-live": "0b81db892938a7ad88dd314fc60a9a1a286da179e7cf601f0b172f43e65ad274",
+    "connector_gateway_route_development.json": "4d8f1aa64a19eab7f9dc694d39ee7c169785dd88c3abddc1310e728a4fe92811",
+    "go-stage6": "d9a18fff2fc855b7d73036ad603ba264b03db4fab444462cbfa6a4bbb77508bf",
+    "nbsr-client": "daa204ada46ae0f044f884c98b9c41d14c58abea77fe3b2327ca58858967adc1",
+    "nbsr-operator": "0ee5e031f4e639d9cc7532546d5e2380e419a07cc0abe40feaa104a5709ccfb1",
+    "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+    "route-grant-sign1.cose": "fbb7f3d48699fca2eedd7b2f331613c81edccfdcd5f2348726bde8aa022fa56f",
+    "test-only-route-grant-ed25519-public.hex": "40d359139cfd8af4ff3ebfbf9c8845468ca7876582189c11d3293b832f660632",
+    "test-only-session-ed25519-seed.hex": "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a"
+  },
+  "image": "nbsr-stage7-development@sha256:e4389520dce8fbce90b9e515ff1b2865b6bd2206c6571df6df4f7bfd6d64b194",
+  "compose_sha256": "7afb3946d4b9c9760ea27eb3cf99f4e8b274b5bdf306652c93b0954cc9c736dc",
+  "unique_grants": 11,
+  "limits": [
+    "One application sandbox contains the test operator and client processes. No OS role isolation or external authority.",
+    "Expiry, reconnect and recovery are separate component tests. Two successful matrices use different projects.",
+    "Temporary client file restored after digest rejection. No persistent installation, two-release upgrade, independent security audit or customer approval."
+  ]
+}

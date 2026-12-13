@@ -865,3 +865,12 @@ initialize a host token. Check the exact test inventory locally with the
 README command before repeating a guest trial. Keep the pinned module, original development
 registry, skip rejection and cleanup checks. Two process restarts with
 fixture state cannot establish hardware custody or persistent installation.
+
+## Stage 10 local simulation
+
+Follow deploy/single-instance/README.md for simulate10. Reuse check8,
+the original artifacts and all Stage 8 interruption and cleanup guards.
+Run the package, config and connector test_vm_pair checks with the original
+Git fixtures. Retain both matrices and failed attempts. Role events model
+responsibilities only. A temporary file rollback cannot qualify a customer
+installation. Keep pilot authorization false and the external audit open.

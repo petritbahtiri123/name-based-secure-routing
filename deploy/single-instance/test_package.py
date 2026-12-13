@@ -221,3 +221,83 @@ def test_success_before_abort_is_not_a_failed_request(package, monkeypatch, mark
     monkeypatch.setattr(package.pair.vm, "each", lambda q, seconds: iter(q))
     with pytest.raises(ValueError):
         package.verify_client_failure([b"", marker])
+
+
+def test_stage10_permissions_and_order(package):
+    roles = package.PilotFixture({"events": []})
+    for action, allowed in roles.owners.items():
+        for role in ("customer", "admin", "nbsr_operator", "observer", "unknown"):
+            if role != allowed:
+                with pytest.raises(PermissionError):
+                    roles.perform(role, action, lambda: pytest.fail("unauthorized action ran"))
+    with pytest.raises(ValueError):
+        roles.perform("observer", "review", lambda: pytest.fail("early acceptance"))
+    assert not roles.report["events"]
+
+
+@pytest.mark.parametrize("failure", [None, "missing", "tampered", "cleanup", "rejected", "owner", "duplicate", "edited"])
+def test_stage10_local_rollback(package, tmp_path, monkeypatch, failure):
+    from hashlib import sha256
+
+    source = tmp_path / "artifacts"
+    source.mkdir()
+    pins = {}
+    for _, names in package.ROLES.values():
+        for name in names:
+            if name == package.WORKER:
+                data = (package.CONNECTOR / name).read_bytes()
+            else:
+                data = name.encode()
+                (source / name).write_bytes(data)
+            pins[name] = sha256(data).hexdigest()
+    monkeypatch.setattr(package, "stage8_pins", lambda previous: pins)
+    config = package.HERE / "config.example.json"
+    monkeypatch.setattr(package, "cycle_inputs", lambda path: {
+        "offline_config_sha256": json.loads((package.ROOT / "docs/reviews/2026-12-12-stage8-kvm.json")
+                                             .read_bytes())["config_sha256"]})
+    target = source / "nbsr-client"
+    if failure == "tampered":
+        target.write_bytes(b"changed")
+    initial = target.read_bytes()
+    seen = []
+
+    def cycles(installed, cfg, out, *, faults, before_repeat, expected_inputs):
+        assert faults and cfg == config and installed != source
+        seen.append(installed)
+        out.mkdir()
+        if failure == "rejected":
+            monkeypatch.setattr(package.PilotFixture, "mismatches", lambda self, path: set())
+        before_repeat()
+        assert (installed / target.name).read_bytes() == initial
+        validated = {}
+        for row in (1, *package.FAULTS, 2):
+            project = 1 if failure == "duplicate" else row
+            (out / f"owner-{row}.json").write_text(json.dumps(dict(project=project, artifacts=pins)))
+            if failure == "missing" and row == 2:
+                continue
+            result = dict(project="other" if failure == "owner" else project, passed=True, ready=False,
+                          repeat_down=True, cleanup_confirmed=failure != "cleanup")
+            validated[row] = json.dumps(result, sort_keys=True)
+            if failure == "edited":
+                result["remaining"] = {"containers": 1}
+            (out / f"cycle-{row}.json").write_text(json.dumps(result))
+        return validated
+
+    monkeypatch.setattr(package, "cycles", cycles)
+    out = tmp_path / "result"
+    monkeypatch.setattr(sys, "argv", ["package", "simulate10", "--artifacts", str(source),
+                                     "--config", str(config), "--evidence", str(out)])
+    assert package.main() == (2 if failure else 0)
+    report = json.loads((out / "simulation.json").read_bytes())
+    assert report["passed"] is (failure is None)
+    assert report["ready"] is report["pilot_authorized"] is False
+    assert report["installation_removed"] and all(not path.exists() for path in seen)
+    assert target.read_bytes() == initial
+    assert bool(seen) is (failure != "tampered")
+    if not failure:
+        assert report["customer_rollback_denied"] and report["candidate_rejected"]
+        assert report["restored_sha256"] == pins[target.name]
+        assert [item["role"] for item in report["events"]] == [
+            "nbsr_operator", "admin", "customer", "admin", "observer"]
+    assert package.main() == 2
+    assert report == json.loads((out / "simulation.json").read_bytes())
