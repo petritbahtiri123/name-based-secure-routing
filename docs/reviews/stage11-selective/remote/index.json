@@ -1,0 +1,80 @@
+{
+  "sel-026b4d1a9d4b": {
+    "profile": "Ubuntu",
+    "mode": "terminate",
+    "frames": {
+      "A": 2,
+      "B": 4
+    },
+    "status": "PASS",
+    "cleanup": "verified",
+    "original_report_sha256": "af606d783537cec7d56ec2f2b14cf84f8eb4da019ddecf2367bff1067551ccfb",
+    "report_sha256": "5d3fc627141612dc3a81f1e5be318145205a74529921b22b8c8247d95c6f5842",
+    "receipt_sha256": "8b62a8cef6d83457e0fbc8933af3cc37ef5c1c7c95427124e38c4707a76ce0ef"
+  },
+  "sel-3fdc50bc940a": {
+    "profile": "Ubuntu",
+    "mode": "deny",
+    "frames": {
+      "A": 4,
+      "B": 4
+    },
+    "status": "PASS",
+    "cleanup": "verified",
+    "original_report_sha256": "7b7693b6940dc271bf4f1d677e0554d51b436ed8e79116b546c3c3534be4b77a",
+    "report_sha256": "f4889fac50094c31ff2fe3e26a18dc36174dbc00dc3fa1308dea31f7a94e4d15",
+    "receipt_sha256": "409f6aadf34b9681efc57503e95b6a77069d3a906b1c6072a1c1a36bf6f8bdc0"
+  },
+  "sel-23f98a22d594": {
+    "profile": "SPHERE",
+    "mode": "terminate",
+    "frames": {
+      "A": 2,
+      "B": 4
+    },
+    "status": "PASS",
+    "cleanup": "verified_after_recovery",
+    "original_report_sha256": "b1bf66d3e8956e5b15d85b92ca29c7e2842ac2b2c1bf39721f3e33e2b367980b",
+    "report_sha256": "91534504f970a9b1610ad77094248e3e5b8522fc01aebfc2af064b09ccf6d188",
+    "receipt_sha256": "a49620730c1758e7d481215dd82ec2b05a84f10fa7230cfed6a5ff58a01c223f"
+  },
+  "sel-536070436860": {
+    "profile": "SPHERE",
+    "mode": "deny",
+    "frames": {
+      "A": 4,
+      "B": 4
+    },
+    "status": "PASS",
+    "cleanup": "verified",
+    "original_report_sha256": "70d9e7a65ed071f2f381498b6aa35c7e93f7e7ad4188cbdaa35cb4cbc980c253",
+    "report_sha256": "0b68f2d6ba032adfe2004a2c64c0944755740ef4974d51e13c191325cee476d3",
+    "receipt_sha256": "3b8d47f614f54f30d457a0f2395a96899fbb766d4ad8f30a3e21a0a653f65f91"
+  },
+  "sel-774a96f36a54": {
+    "profile": "Ubuntu-Windows-SSH-SPHERE",
+    "mode": "terminate",
+    "frames": {
+      "A": 2,
+      "B": 4
+    },
+    "status": "PASS",
+    "cleanup": "verified",
+    "original_report_sha256": "4f94a49f62f38a542d8b0f9031269cd690cce1a040ef2272697e41331d3ca802",
+    "report_sha256": "e69b4fa87d75bfe62c20f405bc7d713b7219357d15a07883c4400fec952175ca",
+    "receipt_sha256": "27aea6a9d231389c8b6fb599aa4b79e6f575b62bd1b35a87c5f9c245a440a6c0"
+  },
+  "sel-bd80b7eec5c5": {
+    "profile": "Ubuntu-Windows-SSH-SPHERE",
+    "mode": "deny",
+    "frames": {
+      "A": 4,
+      "B": 4
+    },
+    "status": "PASS",
+    "cleanup": "verified",
+    "original_report_sha256": "8d49e560e07b974929fad33a23754a0ed933587c2580f596932d12c46947b46b",
+    "report_sha256": "d82a158f6ccf21463198ee43c8f8e63c820937123c670ca40eb8bdf52d82efca",
+    "receipt_sha256": "85828d8724d341b8a9c75638fd8e71b837e996fa8838342c7f6bc96c3f39be28"
+  }
+}

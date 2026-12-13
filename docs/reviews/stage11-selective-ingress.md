@@ -1,6 +1,6 @@
 # Selective revocation during active traffic
 
-[Full two-gateway results](#final-evidence) · [Reproduction](#fresh-reproduction) · [Verified manifest](stage11-selective/verified.json)
+[Six remote development trials](stage11-selective/remote/README.md) | [Full two-gateway results](#final-evidence) · [Reproduction](#fresh-reproduction) · [Verified manifest](stage11-selective/verified.json)
 
 **Historical ingress-only profile.** For the full selective trial see below. This is a
 separate test profile. The synthetic TCP origin attaches directly to the

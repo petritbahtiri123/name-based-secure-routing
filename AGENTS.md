@@ -908,3 +908,7 @@ only in a disposable source snapshot. Preserve historical transport pins.
 Keep both policy controls, exact remote reset, post-decision frames, the
 single-owner check and verified cleanup. This is a test issuer and a
 one-use stream admission probe, not production credential invalidation.
+
+For the remote selective trials see docs/reviews/stage11-selective/remote/README.md.
+Keep the SSH-relayed cross-host results separate from direct UDP preflight
+and retain the initial SPHERE cleanup failure with its recovery receipt.

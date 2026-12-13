@@ -1,0 +1,7 @@
+{
+  "worktrees_absent": {
+    "client": true,
+    "server": true
+  },
+  "reason": "initial cwd probe failed on unrelated proc entries; checked owned worker names and exact run directories"
+}

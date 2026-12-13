@@ -1,0 +1,20 @@
+{
+  "tag": "sel-3fdc50bc940a",
+  "passed": true,
+  "clean": true,
+  "mode": "deny",
+  "adapter": "fa1fd6ed0fdfbd9fee30f10ed89901e7744b7d5b0116534fec2ee4cf7a10bf20",
+  "inputs": {
+    "connector": "4379d58ec01ae72e9be789f33ed08f07f5a03b77fd58f54c78b8f35904973986",
+    "rust-stage3-live": "d8a9879aa6aafe1c8cd40772dc87872c9b14558d3117619abc8b6ce4bfa595ea",
+    "wirepeer": "2ea6116a06c108833b3a093c7a2c215a9675daf3c5c0c7fb106e78c257f9237c"
+  },
+  "verified": true,
+  "run": "s11-sel-e8cd4b477baa",
+  "residue": [
+    "",
+    "",
+    ""
+  ],
+  "seconds": 35.72441010001057
+}

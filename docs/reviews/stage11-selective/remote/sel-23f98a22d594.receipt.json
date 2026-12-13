@@ -1,0 +1,18 @@
+{
+  "mode": "terminate",
+  "tag": "sel-23f98a22d594",
+  "clean": false,
+  "passed": true,
+  "verified": {
+    "client": {
+      "wirepeer": "1853681f49c376f2eaec91bd6bf3e220f1c146ee3867a1e49719d501e351f426",
+      "connector": "277cd00750bde215a46e74938c19c660e946c389bbec15d2ab91799ab032af21",
+      "seed": "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a"
+    },
+    "server": {
+      "wirepeer": "1853681f49c376f2eaec91bd6bf3e220f1c146ee3867a1e49719d501e351f426",
+      "rust-stage3-live": "9a4cc47c3d6d22073c625e608676286a9c73554ffec2b9c8d6b1d606263194a4"
+    }
+  },
+  "seconds": 40.86724469999899
+}

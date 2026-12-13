@@ -1,0 +1,47 @@
+{
+  "mode": "deny",
+  "tag": "sel-bd80b7eec5c5",
+  "clean": true,
+  "passed": true,
+  "verified": {
+    "client": {
+      "wirepeer": "1853681f49c376f2eaec91bd6bf3e220f1c146ee3867a1e49719d501e351f426",
+      "connector": "277cd00750bde215a46e74938c19c660e946c389bbec15d2ab91799ab032af21"
+    },
+    "server": {
+      "rust-stage3-live": "9a4cc47c3d6d22073c625e608676286a9c73554ffec2b9c8d6b1d606263194a4"
+    },
+    "ubuntu": {
+      "wirepeer": "300f5d7b56abae1da276c559e491474f04fe7f3500e0f54bda8da699b43c9a3a",
+      "seed": "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a"
+    }
+  },
+  "relay_clean": true,
+  "relay": {
+    "datagrams": {
+      "As": 26,
+      "Au": 23,
+      "Bs": 26,
+      "Bu": 23
+    },
+    "released": {
+      "Bu": true,
+      "Au": true,
+      "As": true,
+      "Bs": true
+    },
+    "exits": {
+      "Au": 0,
+      "As": 0,
+      "Bu": 0,
+      "Bs": 0
+    },
+    "errors": []
+  },
+  "worktrees_absent": {
+    "client": true,
+    "server": true,
+    "ubuntu": true
+  },
+  "seconds": 49.6578382000007
+}
