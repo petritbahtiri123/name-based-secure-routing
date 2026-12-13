@@ -301,3 +301,22 @@ def test_stage10_local_rollback(package, tmp_path, monkeypatch, failure):
             "nbsr_operator", "admin", "customer", "admin", "observer"]
     assert package.main() == 2
     assert report == json.loads((out / "simulation.json").read_bytes())
+
+
+def test_stage11_inherits_all_other_stage8_pins(package):
+    record = json.loads((package.ROOT / "docs/reviews/2026-12-12-stage6-live.json").read_bytes())
+    old = package.stage8_pins(record["artifacts"])
+    new = package.stage11_pins(record["artifacts"])
+    assert old.keys() == new.keys()
+    assert {k for k in old if old[k] != new[k]} == {"go-stage6", "nbsr-client", "nbsr-operator"}
+    assert all(len(bytes.fromhex(value)) == 32 for value in new.values())
+
+
+@pytest.mark.parametrize("action,fault", [("trial", "tunnel"), ("stage11", "operator"), ("check8", "gateway")])
+def test_interrupt_requires_matching_profile(package, monkeypatch, tmp_path, action, fault):
+    evidence = tmp_path / "never.json"
+    monkeypatch.setattr(sys, "argv", ["package.py", action, "--interrupt", fault,
+                                     "--artifacts", str(tmp_path), "--evidence", str(evidence)])
+    with pytest.raises(SystemExit) as failure:
+        package.main()
+    assert failure.value.code == 2 and not evidence.exists()

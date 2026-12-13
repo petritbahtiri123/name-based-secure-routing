@@ -437,3 +437,134 @@ and accept/cycle-*.json as in Stage 8. Check project-filtered container,
 network and volume inventories independently. A fresh second project does
 not demonstrate in-place tunnel reconnection. Run the existing Connector
 expiry and reconnect tests and the Stage 9 recovery tests separately.
+
+## Stage 11 two-session development trial
+
+Use the offline checks and isolation requirements above. The separate
+`stage11` action requires the Stage 8 inventory with exactly three new
+Linux/amd64 pins in `stage11_pins`. The historical commands and manifests
+remain unchanged. From a complete checkout with the original Git vectors,
+run the following with provisioned caches and the usual resource supervisor.
+
+```sh
+export GOPROXY=off GOTOOLCHAIN=local GOWORK=off
+TAGS=connector_development,stage6_quic,stage11_quic
+(cd interop/nbsr-go-peer && go test -race -mod=readonly -p 2 -tags "$TAGS" ./wirepeer ./internal/authority ./internal/transport ./internal/streamcredit)
+python -B -m pytest -q -p no:cacheprovider tests/test_stage11_dns.py deploy/single-instance/test_package.py deploy/single-instance/test_validate_config.py interop/nbsr-go-peer/connector/test_vm_pair.py
+python -B deploy/single-instance/package.py stage11 --artifacts "$ARTIFACTS" --evidence "$OUT/matrix.json"
+```
+
+Run the last command separately with `--interrupt startup`, `silent`, `tunnel`
+and `gateway`, each with a fresh evidence path. Inspect the project label
+after each exit for zero containers, networks and volumes. Do not accept
+an interrupted or missing worker as a verified denial.
+
+The Go development worker hosts both the client and A on separate
+loopback QUIC endpoints with ephemeral mutual TLS. A checks a one-use
+workload grant and fresh PoP before the separate operator issues the
+outbound grant. A opens its own existing QUIC session to Rust B. B checks
+the service grant, proof and Connector registration. CONNECT and the
+application exchange traverse the new ingress. The controller checks the
+outbound grant with the Name Node fixture and a local UDP DNS exchange
+before releasing it to A. This checks a synthetic mapping, not address
+selection by an OS resolver. The inbound workload issuer and keys are
+ephemeral test fixtures. B uses the existing public development vectors.
+
+For the full matrix require ordered ingress receipts, fresh outbound
+grant digests, one allowed origin request, zero origin connections on
+each of the three R2 denials, blocked direct origin access, and confirmed
+cleanup. Interruptions after dispatch can already have one pending request.
+This profile has no independent client host, external DNS, production
+authority, persistent deployment or pilot readiness claim.
+
+### Split workload on the development VM pair
+
+The separate `--stage11-split` profile starts the workload as a child
+of A with its own ephemeral proof key. A verifies the inbound grant and
+PoP before obtaining a separate outbound grant. Require the exact child
+response and successful reap for every case. DNS remains controller-local.
+Keep the original Compose pins unchanged. Build the worker with the
+`connector_development,stage6_quic,stage11_quic` tags and bind both
+launchers to its SHA-256. Use a fresh artifacts directory and evidence
+files. From the repository root in PowerShell, with the existing isolated
+Linux container and the two test hosts separately authorized:
+
+```powershell
+$runner = "interop/nbsr-go-peer/connector/vm_pair_stage5.py"
+$flags = @("--stage6", "--profile", "development", "--enroll-initial", "--live-development", "--stage11-split")
+python -B $runner @flags --artifacts $artifacts --local-container $containerId --evidence $localResult
+if ($LASTEXITCODE) { throw "Local trial failed" }
+python -B $runner @flags --artifacts $artifacts --verified-local $localResult --evidence $pairResult
+```
+
+The workload, A, Connector and private service share the client VM's
+network namespace. Rust B runs on the server VM. A successful pair report
+covers one allow and three active revocations on port 8443. It does not
+certify direct access prevention. A separate same-namespace process
+obtained HTTP 200 from the temporary service in the SPHERE control.
+Keep isolation open until the workload can reach A but cannot reach
+the origin, while the Connector still delivers the allowed request.
+Do not count a disconnected workload as a successful isolation check.
+
+### Stage 11 isolated Ubuntu workload
+
+The five-container trial uses the existing signed development matrix and
+an additional internal ingress network. The workload runs only on ingress.
+A joins ingress and transport, B joins transport, the Connector joins
+transport and origin, and the service joins only origin. No ports are
+published. The operator remains a fixture process in A. DNS runs on the
+test controller. This is separate from the pinned four-container package
+and from the two-host SPHERE profile.
+
+Use the demo module and compiler mapping above. Add the following linker
+setting to the Linux authority test worker only, and bind both launchers
+to the resulting worker hash.
+
+```text
+-X nbsr.local/client/nbsr-go-client/internal/authority_test.stage11Containers=isolated
+```
+
+Build the workload from the peer module with the same tags and an
+independent test executable. The controller mounts
+`interop/nbsr-go-peer/connector/stage11_workload.py` and that executable
+as `workload.py` and `go-ingress` in the workload container. Start the
+script using Python with bytecode disabled. Supply its attached process
+and queue to `IsolatedWorkload` with the existing receipt reader and
+writer. Pass this object to `run_signed` only with a supervised Compose
+lifecycle. A binds an ephemeral port on 10.203.17.2, with the workload
+on 10.203.17.3. The controller forwards only public bootstrap fields.
+Require the process receipt after every verified response. Host PIDs
+cannot identify a peer across PID namespaces.
+
+Require ENETUNREACH from the workload, A and B while the service is
+listening. Confirm one allowed request through the Connector and zero
+connections for each active R2 denial. A fault after S7_PENDING has
+already reached the origin. Record that request separately from any
+completed response. A killed origin cannot provide a final sink count.
+Record component tests of grant policy, proof replay, registration expiry
+and restart floors separately from requests through both gateways.
+The test controller and its per-run manifests are retained with the
+trial evidence. These results do not establish cross-host isolation.
+
+#### Evidence boundary for the five-container trial
+
+The `package.py stage11` command above selects the historical four-container
+package. The five-container trial used a separate controller and generated
+Compose file retained outside Git. Rebuilding the current sources does not
+reproduce the historical pins. The retained Ubuntu trial used base
+`f2f9251162400f4e5423f54ab1fdf31645f5dd83` with uncommitted changes.
+Its SHA256SUMS file has SHA-256
+`ad0af848078284dfe7185daafb16322a800d86cbb19029c2b5e7daaecdb703aa`.
+
+The 16 entries in the trial summary cover different test levels.
+`s11iso79dd4bddfe` delivered one allowed request and denied three
+active revocations. The wrong workload, unlisted grant at A, wrong
+service at B and restart floor checks used component fixtures. Loss of
+the operator was checked on restart. The four interruption reports
+cover failure **after** one pending request. The origin termination
+case has no final sink receipt. Cleanup covered all 12 project labels,
+including the initial failed attempt. The [reviewed rerun](../../docs/reviews/2026-12-13-stage11-development.json)
+closes Stage 11 for isolated development only. It repeated the signed matrix
+and four active interruptions with the corrected controller. All five
+projects passed independent cleanup checks. The earlier shared-network
+SPHERE result remains a failed direct-access control.

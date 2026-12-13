@@ -52,10 +52,20 @@ def stage8_pins(previous):
     return {**previous, "go-connector": "2c1a022ce4e1b1e246fff25a589fd8a17faa7582ad34c12e0f318e628b2fe866"}
 
 
-def prepare(artifacts, root, stage8=False):
+def stage11_pins(previous):
+    # Only the opt-in ingress worker and its two hash-bound launchers differ.
+    return {**stage8_pins(previous),
+            "go-stage6": "9f3a5379bebdc581363eaa904758765bca1eed448f197c3a50627fed5fb1e46e",
+            "nbsr-client": "bdaf041b11fec09be51423cd2cbf4f516d61888ef722012f4511cc2fb0b19451",
+            "nbsr-operator": "54ada0c8de932afe0965e2affcbde96e3ceb17d4f61a39d2904bd990d34b6a6b"}
+
+
+def prepare(artifacts, root, stage8=False, *, stage11=False):
     # Only the reviewed executable/public input inventory crosses into the sandbox.
     record = json.loads(read_input(ROOT / "docs/reviews/2026-12-12-stage6-live.json"))
     pins = stage8_pins(record["artifacts"]) if stage8 else record["artifacts"]
+    if stage11:
+        pins = stage11_pins(record["artifacts"])
     require(record["profile"] == pair.LIVE and set(pins) == {f for _, names in ROLES.values() for f in names})
     hashes = {}
     for role, (_, files) in ROLES.items():
@@ -259,7 +269,7 @@ class Lifecycle:
         require(self.report["producers_stopped_seconds"] <= DRAIN_SECONDS)
 
 
-def execute(artifacts, trial, report, fault=None, *, before_create=None, check8=False):
+def execute(artifacts, trial, report, fault=None, *, before_create=None, check8=False, stage11=False):
     from scripts.stage6_local_current import render
 
     vm = pair.vm
@@ -288,7 +298,12 @@ def execute(artifacts, trial, report, fault=None, *, before_create=None, check8=
                         networks=len(docker("network", "ls", "-q", "--filter", label).splitlines()))
 
         report["phase"] = "inputs"
-        pins = prepare(artifacts, root, check8 or before_create is not None)
+        if stage11:
+            require(trial and fault in (None, *FAULTS) and not before_create and not check8)
+            report["ingress"] = []
+            pins = prepare(artifacts, root, stage11=True)
+        else:
+            pins = prepare(artifacts, root, check8 or before_create is not None)
         supervisor = sha256(read_input(HERE / "supervisor.py").replace(b"\r\n", b"\n")).hexdigest()
         report.update(sha256=pins, compose_sha256=COMPOSE_SHA, supervisor_sha256=supervisor)
         report["phase"] = "preflight"
@@ -354,7 +369,7 @@ def execute(artifacts, trial, report, fault=None, *, before_create=None, check8=
                         expected = [supervisor + "  /opt/supervisor.py", *(pins[f] + "  " + f for f in files)]
                         require(observed.splitlines() == expected)
                     report["mounted_inputs_verified"] = True
-                    if before_create:
+                    if before_create or stage11:
                         # Lifecycle.begin has already consumed S7_LISTEN. The following
                         # allowed request must reach this same listener via the Connector.
                         report["direct_origin"] = check_origin_isolation(docker, ids["application"])
@@ -656,13 +671,16 @@ def cycles(artifacts, config, output, *, faults=False, before_repeat=None, expec
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("action", choices=("check", "check8", "trial", "cycles", "accept", "simulate10"))
+    parser.add_argument("action", choices=("check", "check8", "stage11", "trial", "cycles", "accept", "simulate10"))
     parser.add_argument("--config", type=Path)
-    parser.add_argument("--interrupt", choices=(*ROLES, *CHILDREN, "stop"))
+    parser.add_argument("--interrupt", choices=tuple(dict.fromkeys((*ROLES, *CHILDREN, "stop", *FAULTS))))
     parser.add_argument("--artifacts", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
     args = parser.parse_args()
-    if args.interrupt and args.action != "trial":
+    if args.interrupt and not (
+        (args.action == "trial" and args.interrupt in (*ROLES, *CHILDREN, "stop"))
+        or (args.action == "stage11" and args.interrupt in FAULTS)
+    ):
         parser.error("interrupt requires a disposable trial")
     if (args.action in ("cycles", "accept", "simulate10")) != (args.config is not None):
         parser.error("--config is required for cycles, accept and simulate10")
@@ -687,8 +705,11 @@ def main():
     report = dict(phase="input", passed=False, ready=False)
     with args.evidence.open("x", encoding="utf-8") as output:
         try:
-            execute(args.artifacts.absolute(), args.action == "trial", report, args.interrupt,
-                    check8=args.action == "check8")
+            execute(args.artifacts.absolute(), args.action in ("trial", "stage11"), report, args.interrupt,
+                    check8=args.action == "check8", stage11=args.action == "stage11")
+            if args.action == "stage11" and args.interrupt:
+                verify_interruption(report, args.interrupt)
+                require(report["ingress"] == ([] if args.interrupt == "startup" else ["allow"]))
             report["passed"] = True
         except Exception as exc:
             report["error"] = type(exc).__name__

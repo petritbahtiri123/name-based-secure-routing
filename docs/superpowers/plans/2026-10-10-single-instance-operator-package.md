@@ -1006,6 +1006,20 @@ artifacts; do not generalize the one-host result to WAN or capacity.
   explicit accept/reject against agreed criteria and a list of limitations.
   Do not call a skipped or partially executed pilot successful.
 
+### 11. Isolated end-to-end development verification
+
+**Closed for the development profile only.** This follow-up leaves the ten
+original milestones and the customer pilot gate unchanged.
+The [Ubuntu Docker evidence](../../reviews/2026-12-13-stage11-development.json)
+covers five data-path containers on three internal networks. One allowed
+request reached the origin. Three active revocations prevented dispatch.
+Direct access from the workload and both gateways was blocked. Each of four
+interruption trials withdrew readiness with one request already pending.
+All five projects were removed and their absence was checked independently.
+
+The 16 scenarios include component and restart checks. They do not establish
+16 independent end-to-end runs, cross-host isolation or production readiness.
+
 ### Optional distribution and work beyond these ten milestones
 
 Registry publication is **not required** for either finish line: approved local

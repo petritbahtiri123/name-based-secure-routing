@@ -26,7 +26,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def matrix(client, server, remote, rows, ports, application=None, epoch=None, scenario=None, deliver=None, lifecycle=None):
+def matrix(client, server, remote, rows, ports, application=None, epoch=None, scenario=None, deliver=None, lifecycle=None, *, split=False, workload=None):
     revoked = scenario not in (None, "allow")
     denial = f"S7_REVOKED mode={scenario} dispatch=0"
     status = 403 if revoked else 200
@@ -103,6 +103,9 @@ def matrix(client, server, remote, rows, ports, application=None, epoch=None, sc
                     else:
                         lifecycle.withdraw("released")
                 if line == b"S6_QUIC_RELEASED":
+                    if workload is not None:
+                        workload.confirm(scenario)
+                        vm.write(application[0], b"S11_VERIFIED\n")
                     vm.write(application[0], line + b"\n")
             elif line == b"S4_GO_READ":
                 got = s4.next_receipt(cq)
@@ -137,6 +140,11 @@ def matrix(client, server, remote, rows, ports, application=None, epoch=None, sc
                 if application:
                     app, aq = application
                     if scenario:
+                        if split:
+                            expected_child = (b"S11_CHILD response_verified=true isolated=true" if workload is not None
+                                              else b"S11_CHILD response_verified=true reaped=true")
+                            if s4.next_receipt(aq) != expected_child:
+                                raise ValueError("client process did not confirm the response and exit")
                         if live_denial and s4.next_receipt(aq) != b"S6_RESTART_REVOKED":
                             raise ValueError("missing revoked restart")
                         if s4.next_receipt(aq) != f"S7_CLIENT status={status} mode={scenario}".encode():
@@ -259,8 +267,28 @@ def check_matrix(report):
         raise ValueError("matrix grant reuse")
 
 
-def run_signed(client, server, app, report, ports, supply, *, lifecycle=None):
+def verify_split(report, dns_source):
+    if (report.get("split_process") is not True or report.get("dns_source") != dns_source
+            or report.get("ingress") != list(fixture.MATRIX) or report.get("profile") != LIVE):
+        raise ValueError("missing split process evidence")
+    if report.get("mode") == "compose":
+        if report.get("workload_confirmed") != list(fixture.MATRIX):
+            raise ValueError("missing isolated workload results")
+        for key in ("workload_direct_origin", "direct_origin", "gateway_direct_origin"):
+            if report.get(key) != "ENETUNREACH":
+                raise ValueError("missing origin isolation receipt")
+    check_matrix(report)
+    from scripts.core_v02_vectors.fixtures import FIXTURES
+    for row in report["epochs"]:
+        if row.get("client_verified_and_reaped") is not True or row.get("dns_route") != FIXTURES.route_id.hex():
+            raise ValueError("unverified client or route")
+
+
+def run_signed(client, server, app, report, ports, supply, *, lifecycle=None, workload=None):
+    split = report.get("split_process") is True
     live = report["profile"] == LIVE
+    if workload is not None and not (live and split and lifecycle and report["mode"] == "compose"):
+        raise ValueError("isolated workload requires supervised split Compose")
     if live:
         from scripts.stage6_local_current import issue_development_grant, signed_revocations
     # Compose reuses split endpoint checks without the SSH launcher.
@@ -294,10 +322,24 @@ def run_signed(client, server, app, report, ports, supply, *, lifecycle=None):
         vm.write(app[0], b"S6_START\n")
         deliver = None
         if live:
+            if "ingress" in report:
+                if workload is not None:
+                    workload.exchange(app, label, epoch)
+                marker = (b"S11_INGRESS child=true quic=true pop=true port=8443" if split
+                          else b"S11_INGRESS quic=true pop=true port=8443")
+                if workload is not None:
+                    marker = b"S11_INGRESS isolated=true quic=true pop=true port=8443"
+                if s4.next_receipt(app[1]) != marker:
+                    raise ValueError("missing authenticated ingress before issuance")
+                report["ingress"].append(label)
             if s4.next_receipt(app[1]) != b"S6_PERSISTED fresh=true" or s4.next_receipt(app[1]) != b"S6_ISSUE":
                 raise ValueError("missing verified startup or issuance")
             validate_epoch(data, LIVE)
             grant = issue_development_grant(epoch)
+            if "ingress" in report:
+                from scripts.stage11_dns import resolve_once
+                mapping = resolve_once("service.example", bytes.fromhex(grant), now=epoch)
+                receipt["dns_route"] = mapping.route_binding
             vm.write(app[0], grant.encode() + b"\n")
             receipt.update(persisted_start=True, dynamic_issue=True)
             if label != "allow":
@@ -310,11 +352,17 @@ def run_signed(client, server, app, report, ports, supply, *, lifecycle=None):
                     receipt["r2_sha256"] = hashlib.sha256(bytes.fromhex(row["wire"])).hexdigest()
                     return row["wire"]
         receipt["grant_sha256"] = hashlib.sha256(bytes.fromhex(grant)).hexdigest()
-        matrix(client, server, remote, report["cases"], ports, app, epoch, label, deliver, lifecycle)
+        matrix(client, server, remote, report["cases"], ports, app, epoch, label, deliver, lifecycle, split=split, workload=workload)
+        if split:
+            receipt["client_verified_and_reaped"] = True
+            if workload is not None:
+                report.setdefault("workload_confirmed", []).append(label)
         if live and label != "allow":
             receipt["revoked_restart_denied"] = True
         validate_epoch(data, report["profile"])
     finish(client, server, app)
+    if "ingress" in report and report["ingress"] != list(fixture.MATRIX):
+        raise ValueError("missing ingress cases")
     check_matrix(report)
 
 
@@ -384,7 +432,10 @@ def main():
     parser.add_argument("--matrix-digest")
     parser.add_argument("--live-development", action="store_true")
     parser.add_argument("--local-container")
+    parser.add_argument("--stage11-split", action="store_true")
     args = parser.parse_args()
+    if args.stage11_split and not args.live_development:
+        parser.error("split client needs the live development matrix")
     if args.live_development:
         if (not args.stage6 or args.signed_matrix or args.local_current is not None or args.local_restart
                 or args.matrix_digest is not None or (args.verified_local is None) != (args.local_container is not None)):
@@ -458,8 +509,13 @@ def main():
         report.update(profile=LIVE if args.live_development else SIGNED)
     if args.live_development:
         report["generator"] = digest(Path(sys.modules["scripts.stage6_local_current"].__file__))
+    if args.stage11_split:
+        from scripts import stage11_dns
+        report.update(ingress=[], split_process=True, dns_source=digest(Path(stage11_dns.__file__)))
     if remote:
         local = json.loads(args.verified_local.read_text())
+        if args.stage11_split:
+            verify_split(local, report["dns_source"])
         if args.live_development and local.get("generator") != report["generator"]:
             raise ValueError("live generator drift")
         if args.signed_matrix:
@@ -586,6 +642,8 @@ def main():
         client, server = launch("client"), launch("server")
         if args.signed_matrix:
             run_signed(client, server, application, report, ports, supply)
+            if args.stage11_split:
+                verify_split(report, report["dns_source"])
         else:
             if application:
                 vm.write(application[0], b"S6_START\n")

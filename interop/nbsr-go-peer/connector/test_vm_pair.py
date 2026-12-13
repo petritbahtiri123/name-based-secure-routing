@@ -17,6 +17,10 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 class VmPairTests(unittest.TestCase):
+    def setUp(self):
+        # Mock SSH processes must never escape into a later package trial.
+        self.enterContext(patch.object(vm, "processes", []))
+
     def test_two_session_peer_requires_complete_evidence_and_socket_cleanup(self):
         complete = b"test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.01s"
         receipt = b"STAGE4_BOUND_PASS pending=4 streams=8 credits=64"
@@ -169,6 +173,83 @@ class VmPairTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "live receipt"):
                 pair.check_matrix(report)
             epochs[2][key] = value
+
+        from scripts.core_v02_vectors.fixtures import FIXTURES
+
+        report.update(split_process=True, dns_source="d" * 64, ingress=list(pair.fixture.MATRIX))
+        for row in epochs:
+            row.update(client_verified_and_reaped=True, dns_route=FIXTURES.route_id.hex())
+        pair.verify_split(report, "d" * 64)
+        report["mode"] = "compose"
+        with self.assertRaisesRegex(ValueError, "isolated workload"):
+            pair.verify_split(report, "d" * 64)
+        report["workload_confirmed"] = list(pair.fixture.MATRIX)
+        for key in ("direct_origin", "gateway_direct_origin", "workload_direct_origin"):
+            with self.assertRaisesRegex(ValueError, "origin isolation"):
+                pair.verify_split(report, "d" * 64)
+            report[key] = "ENETUNREACH"
+        pair.verify_split(report, "d" * 64)
+        for target, key, bad in (
+            (report, "workload_direct_origin", "ECONNREFUSED"),
+            (report, "workload_confirmed", report["workload_confirmed"][:-1]),
+            (report, "ingress", report["ingress"][::-1]),
+            (report, "dns_source", "e" * 64),
+            (report, "split_process", 1),
+            (epochs[0], "client_verified_and_reaped", False),
+            (epochs[-1], "dns_route", ""),
+        ):
+            original = target[key]
+            target[key] = bad
+            with self.assertRaises(ValueError):
+                pair.verify_split(report, "d" * 64)
+            target[key] = original
+
+    def test_container_bootstrap_rejects_non_objects_and_duplicate_fields(self):
+        from stage11_workload import IsolatedWorkload
+
+        hello = b'{"PID":2,"Leaf":"fixture","Proof":"fixture"}'
+        duplicate = b'{"Address":"wrong","Address":"10.203.17.2:1234","Epoch":10,' \
+                    b'"Denied":false,"Server":"s","Issuer":"i","Grant":"g"}'
+        for messages, expected in (
+            ([b'["PID","Leaf","Proof"]'], 1),
+            ([b'{"PID":1,"PID":2,"Leaf":"fixture","Proof":"fixture"}'], 1),
+            ([hello, duplicate], 2),
+        ):
+            with self.subTest(messages=messages):
+                rows = iter([b"WAIT allow", *messages])
+                send = Mock()
+                peer = IsolatedWorkload(("workload", None), lambda _: next(rows), send)
+                with self.assertRaises(ValueError):
+                    peer.exchange(("gateway", None), "allow", 10)
+                self.assertEqual(send.call_count, expected)
+
+    def test_container_handshake_rejects_wrong_route_and_missing_reap(self):
+        from stage11_workload import IsolatedWorkload
+
+        public = b'{"PID":2,"Leaf":"fixture","Proof":"fixture"}'
+        admission = dict(Address="10.203.17.2:1234", Epoch=10, Denied=False,
+                         Server="fixture", Issuer="fixture", Grant="fixture")
+
+        def worker(data, tail):
+            rows = iter([b"WAIT allow", public, json.dumps(data).encode(), b"PASS", tail])
+            send = Mock()
+            peer = IsolatedWorkload(("workload", None), lambda _: next(rows), send)
+            return peer, send
+
+        for change in (dict(Address="10.203.16.3:18081"), dict(Epoch=11), dict(Denied=True),
+                       dict(Address="10.203.17.2:65536"), dict(extra=True)):
+            peer, send = worker({**admission, **change}, b"REAPED allow")
+            with self.assertRaises(ValueError):
+                peer.exchange(("gateway", None), "allow", 10)
+            self.assertEqual(send.call_count, 2)
+        for tail in (b"REAPED normal", b"REAPED allow"):
+            peer, _ = worker(admission, tail)
+            peer.exchange(("gateway", None), "allow", 10)
+            if tail == b"REAPED allow":
+                peer.confirm("allow")
+            with self.assertRaises(ValueError):
+                peer.confirm("allow")
+
 
     def test_live_matrix_rejects_mixed_modes_before_start(self):
         import vm_pair_stage5 as pair

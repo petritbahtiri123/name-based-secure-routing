@@ -874,3 +874,29 @@ Run the package, config and connector test_vm_pair checks with the original
 Git fixtures. Retain both matrices and failed attempts. Role events model
 responsibilities only. A temporary file rollback cannot qualify a customer
 installation. Keep pilot authorization false and the external audit open.
+
+## Stage 11 two-session development fixture
+
+Follow deploy/single-instance/README.md for the opt-in stage11 action.
+Keep the three new artifact pins separate from the Stage 6/8 inventories.
+The worker uses the demo module replacements and the authority package
+compiler path mapping to the worker directory for the federation registry.
+A blanket -trimpath on the worker breaks that lookup. Check the ingress
+receipt before outbound grant issuance and retain all failed trials.
+Client and A share a process. The DNS gate runs on the controller.
+
+For the separate SPHERE profile in deploy/single-instance/README.md use
+`--stage11-split` only with the live development matrix. Require a verified
+local result from the same binaries, runner and DNS fixture. The Compose
+pins above still describe the original same-process client. Process
+separation alone does not establish private origin isolation. Record a
+direct access control separately, even when all four routed cases pass.
+
+For the isolated five-container Stage 11 trial, use the separate Linux
+worker selection documented in deploy/single-instance/README.md. Keep
+the original package and pair pins unchanged. Require independent workload
+completion, deny direct origin access from all three non-Connector roles
+and retain pending request counts on interruption. Run the connector
+test_vm_pair, package and Stage 11 DNS tests plus the tagged wirepeer
+tests. A skipped container-only test in a host run needs separate evidence
+from the isolated workload. Keep machine-specific SSH launchers outside Git.

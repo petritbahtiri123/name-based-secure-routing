@@ -1,0 +1,438 @@
+{
+  "status": "closed for isolated development only",
+  "production_ready": false,
+  "pilot_authorized": false,
+  "cross_host_verified": false,
+  "base": "f2f9251162400f4e5423f54ab1fdf31645f5dd83",
+  "tested_patch_sha256": "1dddf8bf1ee354737e5753babd0709e00ff34514f0b97a15d15c3cb74aa3cbf1",
+  "scope": "Ubuntu Docker, 5 data-path containers, 3 internal networks. Windows controller, operator in A, synthetic authority. Mixed test levels, no cross-host trial.",
+  "source_sha256_lf": {
+    "client/nbsr-go-client/internal/authority/runtime_stage6_development_test.go": "d41ea733b27d58f401387a8995c30da5aa8ac2bd35a7e6958e5671571020ee99",
+    "deploy/single-instance/package.py": "01c382c3413e35bc31aae0581d39223ea52618201d8c985224ab46fbf1687cc7",
+    "deploy/single-instance/test_package.py": "531865695bd87173670c03aec952441aeb462c3b47a4fbb580dec6b360976ec3",
+    "interop/nbsr-go-peer/connector/test_vm_pair.py": "442c5ba8be95b21ed07ee7cbec90a020cbe2a713181166180ace9ec2eb4ac7d8",
+    "interop/nbsr-go-peer/connector/vm_pair_stage5.py": "360a4ad615d95fc1738bd4ee1d64dd9f25ffc71d60cae24b3067145c81695ed9",
+    "client/nbsr-go-client/internal/authority/runtime_stage11_test.go": "1ea5fe8b01850a17d4eb80ba3be8f3b43565dfe8e8ecc18fbf7fd6a97327834e",
+    "interop/nbsr-go-peer/connector/stage11_workload.py": "df83c43dcf82a11f5eb147a94bbcf20bc1c07f32f3a2487105c002a08231eda4",
+    "interop/nbsr-go-peer/wirepeer/stage11_containers.go": "b893dcdf27b598a36f5fb748f41f22a55840c1bd38f35d73fe8c18c195054348",
+    "interop/nbsr-go-peer/wirepeer/stage11_ingress.go": "93a601c29c0c47ad1efb4cf8128d594d19628a8c15e9bdc13438a94b42c2a8be",
+    "interop/nbsr-go-peer/wirepeer/stage11_ingress_test.go": "17821074ddf8fc40ac422d22fe65445d52b8d526fa7682ecc29681b0a399fef1",
+    "scripts/stage11_dns.py": "8268e59815018ab556877b4a9783d58b205a71a828fae8f60f0e8f666d300f17",
+    "tests/test_stage11_dns.py": "9243ac5dba226bf68e6de51f2f556bc71ac75f067e870915f7ed08e57939c253"
+  },
+  "image": "python@sha256:d13fa0424035d290decef3d575cea23d1b7d5952cdf429df8f5542c71e961576",
+  "artifacts": {
+    "stage5_local.py": "0647a956a9228c19afdee6f51ce2bf0cc6d562ca2986e139b720865bf026a9ff",
+    "supervisor.py": "9858498d8e84d8e50cb3c8f5c2d1610924fbf6121d08ae06fe5601d37df661b5",
+    "go-connector": "2c1a022ce4e1b1e246fff25a589fd8a17faa7582ad34c12e0f318e628b2fe866",
+    "origin-connector": "d9dbfd1ebf4d27b563bcd91a1e331f16fffab0c3eb3ded1da9419fb6dd2197fe",
+    "rust-stage3-live": "0b81db892938a7ad88dd314fc60a9a1a286da179e7cf601f0b172f43e65ad274",
+    "connector_gateway_route_development.json": "4d8f1aa64a19eab7f9dc694d39ee7c169785dd88c3abddc1310e728a4fe92811",
+    "go-stage6": "04b566c60c35c75d78459b45aa3dde7a554853d8e9500b365356855e3c8cabfc",
+    "nbsr-client": "3b2c7e5440a9683f0910885864d90fb64ad896f2719e9a0846064d27e19f0584",
+    "nbsr-operator": "a4f2f6e6a774cabe9618037b0bc0c05c47038a4717afd73225903b54d86aea32",
+    "federation-v0.1-development.json": "ed880f236a2b4b5e11e281e58c540534e1cd27f7c752d3990291cf1be55c80d0",
+    "route-grant-sign1.cose": "fbb7f3d48699fca2eedd7b2f331613c81edccfdcd5f2348726bde8aa022fa56f",
+    "test-only-route-grant-ed25519-public.hex": "40d359139cfd8af4ff3ebfbf9c8845468ca7876582189c11d3293b832f660632",
+    "test-only-session-ed25519-seed.hex": "295e6fc5a9aae5c29c37dc0f466258ff4c619a596f26a38cb8e22873ee0c944a",
+    "go-ingress": "f5bed0ffc810e94aa8c786012ab9f4ab0be3c1381208bb14e0f15b66e2538309",
+    "workload.py": "6876ad67be4e319d5d33f0e743c3bd60ccfc0c4a3ed947662dd561139b4727b5"
+  },
+  "runs": [
+    {
+      "project": "s11iso9e008f7bb5",
+      "interruption": null,
+      "exit": {
+        "application": 0,
+        "connector": 0,
+        "gateway": 0,
+        "origin": 0,
+        "workload": 0
+      },
+      "seconds": 41.81878259999212,
+      "cleanup": true,
+      "remaining": {
+        "container": 0,
+        "network": 0,
+        "volume": 0
+      },
+      "direct_origin": "ENETUNREACH",
+      "gateway_direct_origin": "ENETUNREACH",
+      "workload_direct_origin": "ENETUNREACH",
+      "report_sha256": "7f51a283606d3bbe745928be89bee0c30989d9df1b78b345de5f35f8ed221b61",
+      "controller_sha256": "78919d832ff37a3aaa71b3c3b74d145937b4e686a378b8249adff1166759dec3",
+      "compose_sha256": "cbf9cedd696c4ec085f6ad9919e82bae363558e01a511a83063f5096e859e0f1"
+    },
+    {
+      "project": "s11isod2b836083d",
+      "interruption": "application",
+      "exit": {
+        "application": 137,
+        "connector": 0,
+        "gateway": 1,
+        "origin": 0,
+        "workload": 3
+      },
+      "seconds": 41.42901640001219,
+      "cleanup": true,
+      "remaining": {
+        "container": 0,
+        "network": 0,
+        "volume": 0
+      },
+      "direct_origin": "ENETUNREACH",
+      "gateway_direct_origin": "ENETUNREACH",
+      "workload_direct_origin": "ENETUNREACH",
+      "report_sha256": "5c793d4b90a83bb36401995620145acd355b8b4f3557cdf70dcfdab97fec87bf",
+      "controller_sha256": "7d6d3b7d1cf364a43746bab04def8526a04a028d68a87c0d688c73304d641149",
+      "compose_sha256": "d090633d5e172c2237ceea8fdbbc566cd652dc4a8a54785a1c9d452fa7c92e43",
+      "pending_at_origin": 1,
+      "client_success": false,
+      "withdraw_seconds": 0.5640286999987438,
+      "joined_seconds": 12.053121499993722,
+      "final_origin_requests": 1
+    },
+    {
+      "project": "s11iso8376a26ed2",
+      "interruption": "gateway",
+      "exit": {
+        "application": 1,
+        "connector": 1,
+        "gateway": 137,
+        "origin": 0,
+        "workload": 3
+      },
+      "seconds": 37.34643760000472,
+      "cleanup": true,
+      "remaining": {
+        "container": 0,
+        "network": 0,
+        "volume": 0
+      },
+      "direct_origin": "ENETUNREACH",
+      "gateway_direct_origin": "ENETUNREACH",
+      "workload_direct_origin": "ENETUNREACH",
+      "report_sha256": "7f644d3ae3168fcb1ea82c2ec723004561fb4e5164a12e7d50da3dedb717290a",
+      "controller_sha256": "7d6d3b7d1cf364a43746bab04def8526a04a028d68a87c0d688c73304d641149",
+      "compose_sha256": "142313b56eb2a674a133ac804e9edddc2d81f358ee235647a8fd39f044a4923e",
+      "pending_at_origin": 1,
+      "client_success": false,
+      "withdraw_seconds": 0.5782637999946019,
+      "joined_seconds": 11.809924699991825,
+      "final_origin_requests": 1
+    },
+    {
+      "project": "s11isoff32af450f",
+      "interruption": "connector",
+      "exit": {
+        "application": 1,
+        "connector": 137,
+        "gateway": 1,
+        "origin": 0,
+        "workload": 3
+      },
+      "seconds": 39.611812500006636,
+      "cleanup": true,
+      "remaining": {
+        "container": 0,
+        "network": 0,
+        "volume": 0
+      },
+      "direct_origin": "ENETUNREACH",
+      "gateway_direct_origin": "ENETUNREACH",
+      "workload_direct_origin": "ENETUNREACH",
+      "report_sha256": "7f30a614ae168d9bb2053fa5c620cb848d31afbb7ff4c5d8b473874a10e45a5f",
+      "controller_sha256": "7d6d3b7d1cf364a43746bab04def8526a04a028d68a87c0d688c73304d641149",
+      "compose_sha256": "8850a3eb6d269904a5f5593c7283b5e322b8b5912d94ddea9471394c71d20020",
+      "pending_at_origin": 1,
+      "client_success": false,
+      "withdraw_seconds": 0.6350433999905363,
+      "joined_seconds": 12.197990699991351,
+      "final_origin_requests": 1
+    },
+    {
+      "project": "s11iso264164b588",
+      "interruption": "origin",
+      "exit": {
+        "application": 1,
+        "connector": 0,
+        "gateway": 1,
+        "origin": 137,
+        "workload": 3
+      },
+      "seconds": 43.484411700002966,
+      "cleanup": true,
+      "remaining": {
+        "container": 0,
+        "network": 0,
+        "volume": 0
+      },
+      "direct_origin": "ENETUNREACH",
+      "gateway_direct_origin": "ENETUNREACH",
+      "workload_direct_origin": "ENETUNREACH",
+      "report_sha256": "66d5ebb4a13005741a9162beda90f0268287765a131d5fdd6d55c8ebe20c7f4e",
+      "controller_sha256": "7d6d3b7d1cf364a43746bab04def8526a04a028d68a87c0d688c73304d641149",
+      "compose_sha256": "048e3e07391dabf5a0c3e9fa45f39da47a7f8c81f3a83aeac93ffae4c5ff6f5d",
+      "pending_at_origin": 1,
+      "client_success": false,
+      "withdraw_seconds": 0.6013186000054702,
+      "joined_seconds": 12.175531200002297
+    }
+  ],
+  "requests": [
+    {
+      "case": "allow",
+      "origin_requests": 1,
+      "connections": 1,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": false,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 200,
+      "proxy_released": true
+    },
+    {
+      "case": "controller",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    },
+    {
+      "case": "normal",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    },
+    {
+      "case": "emergency",
+      "origin_requests": 0,
+      "connections": 0,
+      "disconnect_confirmed": false,
+      "client_udp_releases": 2,
+      "verified_revocation": true,
+      "application_quic": true,
+      "connector_quic": true,
+      "port": 8443,
+      "enrollment": "separate-fixture-http2",
+      "fresh_pop": true,
+      "restart_denied": true,
+      "stale_proof_rejected": true,
+      "response": 403,
+      "proxy_released": true
+    }
+  ],
+  "component_tests": {
+    "TestStage11Proof": {
+      "role": "application",
+      "result": "pass"
+    },
+    "TestFinalCheckRejectsExpiryRevocationAndGeneration": {
+      "role": "application",
+      "result": "pass"
+    },
+    "TestRestartRejectsFloorRollbackAndRequiresFreshnessAfterEachLoad": {
+      "role": "application",
+      "result": "pass"
+    },
+    "gateway_admission::gateway_signed_wrong_name_is_not_registration_authority": {
+      "role": "gateway",
+      "result": "pass"
+    },
+    "gateway_admission::gateway_valid_grant_pop_and_replay": {
+      "role": "gateway",
+      "result": "pass"
+    },
+    "gateway_admission::gateway_pending_request_rejected_at_registration_expiry": {
+      "role": "gateway",
+      "result": "pass"
+    },
+    "gateway_admission::gateway_clock_loss_withdraws_new_admission_without_releasing_owner": {
+      "role": "gateway",
+      "result": "pass"
+    },
+    "native_anchor_commit_reopen_retry_and_stale_writer": {
+      "role": "gateway",
+      "result": "pass"
+    },
+    "commissioned_fixture::native_reconnect_after_registration_expiry_requires_fresh_authority": {
+      "role": "gateway",
+      "result": "pass"
+    },
+    "commissioned_fixture::native_reconnect_stale_publication_blocks_new_use": {
+      "role": "gateway",
+      "result": "pass"
+    },
+    "connector_p2d::native_hello_p2d_expiry_and_reconnect": {
+      "role": "gateway",
+      "result": "pass"
+    }
+  },
+  "scenarios": [
+    {
+      "id": 1,
+      "scenario": "Allow",
+      "scope": "routed",
+      "evidence": "HTTP 200, one origin connection and one request",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    },
+    {
+      "id": 2,
+      "scenario": "Unauthorized workload",
+      "scope": "component A",
+      "evidence": "TestStage11Proof: another valid signer cannot use this grant",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    },
+    {
+      "id": 3,
+      "scenario": "Policy denial A",
+      "scope": "component A",
+      "evidence": "TestStage11Proof: correct signature, unlisted grant digest",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    },
+    {
+      "id": 4,
+      "scenario": "Policy denial B",
+      "scope": "component B",
+      "evidence": "gateway_signed_wrong_name_is_not_registration_authority: signed wrong service refused before reservation",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    },
+    {
+      "id": 5,
+      "scenario": "Registration expiry",
+      "scope": "control and component B",
+      "evidence": "old registration rejected before fresh session, gateway_pending_request_rejected_at_registration_expiry",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    },
+    {
+      "id": 6,
+      "scenario": "Active revocation",
+      "scope": "routed",
+      "evidence": "controller, normal, emergency each returned 403 with zero origin connections",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    },
+    {
+      "id": 7,
+      "scenario": "Gateway A outage",
+      "scope": "active interruption",
+      "evidence": "One request pending at interruption, no successful client completion. Final sink count one.",
+      "report": "s11isod2b836083d.json",
+      "result": "PASS"
+    },
+    {
+      "id": 8,
+      "scenario": "Gateway B outage",
+      "scope": "active interruption",
+      "evidence": "One request pending at interruption, no successful client completion. Final sink count one.",
+      "report": "s11iso8376a26ed2.json",
+      "result": "PASS"
+    },
+    {
+      "id": 9,
+      "scenario": "Connector outage",
+      "scope": "active interruption",
+      "evidence": "One request pending at interruption, no successful client completion. Final sink count one.",
+      "report": "s11isoff32af450f.json",
+      "result": "PASS"
+    },
+    {
+      "id": 10,
+      "scenario": "Origin outage",
+      "scope": "active interruption",
+      "evidence": "One request pending at interruption, no successful client completion. No post-kill sink receipt.",
+      "report": "s11iso264164b588.json",
+      "result": "PASS"
+    },
+    {
+      "id": 11,
+      "scenario": "Authority unavailable",
+      "scope": "restart",
+      "evidence": "Stage6HTTPFixture stopped the operator. Restart rejected, route and client not ready.",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    },
+    {
+      "id": 12,
+      "scenario": "Proof replay",
+      "scope": "control and component",
+      "evidence": "TestStage11Proof, gateway_valid_grant_pop_and_replay and stale_proof_rejected at B",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    },
+    {
+      "id": 13,
+      "scenario": "Blocked direct access",
+      "scope": "network",
+      "evidence": "ENETUNREACH from workload, A and B with positive routed control on same listener",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    },
+    {
+      "id": 14,
+      "scenario": "Reconnect and re-register",
+      "scope": "control",
+      "evidence": "Two sessions per routed case, expiry, new authority and delivery. Native P2D expiry and reconnect checked separately.",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    },
+    {
+      "id": 15,
+      "scenario": "Restart and rollback",
+      "scope": "components A and B",
+      "evidence": "TestRestartRejectsFloorRollbackAndRequiresFreshnessAfterEachLoad and native_anchor_commit_reopen_retry_and_stale_writer. No host snapshot restoration.",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    },
+    {
+      "id": 16,
+      "scenario": "Telemetry and cleanup",
+      "scope": "controller",
+      "evidence": "Ordered receipts, per-case grant digests and workload reaping. No shared trace ID. Label inventory and staging directories verified absent.",
+      "report": "s11iso9e008f7bb5.json",
+      "result": "PASS"
+    }
+  ],
+  "previous_failure": "s11iso6061be3466 lost the origin receipt by delaying cancellation. Cancel at readiness withdrawal and observe the workload separately. Earlier shared-namespace SPHERE direct access remains a failed isolation control.",
+  "limits": [
+    "Sixteen scenarios at mixed levels. Four signed requests traversed both gateways in the uninterrupted matrix.",
+    "Faults were injected with one request pending. The killed origin cannot supply a final sink receipt.",
+    "Fixture operator runs in A. No customer traffic, real authority, persistent host restore or production claim."
+  ],
+  "cleanup_report_sha256": "be3a19d52df7f70d4f281e327be109b1190323c2f3c205e561bda9d4fc4bcc74",
+  "manifest_sha256": "ea7d517c3b3e260226f93a0044b2cb83967df9acbe7c79ffd1d1742e54eaa2b1",
+  "publication_note": "source_sha256_lf describes tested sources. Only stage11_workload.py lost an extra trailing blank line at publication. Its parsed Python AST was verified unchanged.",
+  "published_workload_sha256": "2d5b2d3590d7ed92efe4de7ede2f70688e0ed73f010daa483cb7ab3f332329dd"
+}

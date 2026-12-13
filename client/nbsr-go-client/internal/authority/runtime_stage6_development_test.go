@@ -138,12 +138,28 @@ func fixtureTLS(t *testing.T, r io.Reader) wirepeer.Readiness {
 	return wirepeer.Readiness{ALPN: wirepeer.ALPN, Endpoint: cfg.Endpoint, ServerName: "destination.edge", CADER: path(0), ClientCertDER: path(1), ClientKeyDER: path(2), TLSVersion: "1.3", QUICVersion: "v1"}
 }
 
+// Only the separate stage11_quic test build installs this one-shot ingress.
+var stage11Isolated bool
+var stage11Ingress func(*testing.T, context.Context) (io.ReadWriter, func() error)
+
 func TestStage6PairRelay(t *testing.T) {
 	if mode := os.Getenv("NBSR_STAGE6_PAIR"); mode != "vm" && mode != "local" {
 		t.Skip("explicit internal Linux fixture only")
 	}
 	if os.Getenv("NBSR_STAGE6_INITIAL") != "development" {
 		t.Fatal("explicit development enrollment required")
+	}
+	var edge io.ReadWriter
+	var finishIngress func() error
+	if stage11Ingress != nil {
+		ingressCtx, cancelIngress := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancelIngress()
+		edge, finishIngress = stage11Ingress(t, ingressCtx)
+		if stage11Isolated {
+			fmt.Println("S11_INGRESS isolated=true quic=true pop=true port=8443")
+		} else {
+			fmt.Println("S11_INGRESS child=true quic=true pop=true port=8443")
+		}
 	}
 	binding, intent, wire, now, restartWithoutOperator := authority.Stage6HTTPFixture(t)
 	result, err := resolution.NewResult(resolution.ResultInput{PresentationName: "service.example", ServiceIdentity: intent.ServiceIdentity, Intent: intent, RecordExpiresAt: intent.ExpiresAt}, now)
@@ -210,7 +226,19 @@ func TestStage6PairRelay(t *testing.T) {
 	default:
 		t.Fatal("unknown matrix case")
 	}
-	if _, err = io.WriteString(conn, connect); err != nil {
+	send := func(payload string) error {
+		if edge == nil {
+			_, err := io.WriteString(conn, payload)
+			return err
+		}
+		raw := make([]byte, len(payload))
+		if _, err := io.ReadFull(edge, raw); err != nil || string(raw) != payload {
+			return errors.New("incorrect child request")
+		}
+		_, err := conn.Write(raw)
+		return err
+	}
+	if err = send(connect); err != nil {
 		t.Fatal(err)
 	}
 	flow, stream, err := server.AcceptRoute(ctx)
@@ -224,9 +252,14 @@ func TestStage6PairRelay(t *testing.T) {
 		if _, err := io.ReadFull(conn, b); err != nil || string(b) != want {
 			t.Fatal("unexpected proxy response", err)
 		}
+		if edge != nil {
+			if _, err := edge.Write(b); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	readExact(accepted)
-	if _, err = io.WriteString(conn, request); err != nil {
+	if err = send(request); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = io.CopyN(stream, flow.Downstream, int64(len(request))); err != nil {
@@ -239,6 +272,16 @@ func TestStage6PairRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	readExact(response)
+	if edge != nil {
+		if err = finishIngress(); err != nil {
+			t.Fatal(err)
+		}
+		if stage11Isolated {
+			fmt.Println("S11_CHILD response_verified=true isolated=true")
+		} else {
+			fmt.Println("S11_CHILD response_verified=true reaped=true")
+		}
+	}
 	var extra [1]byte
 	if n, err := stream.Read(extra[:]); n != 0 || err != io.EOF {
 		t.Fatal("missing exact response FIN")
