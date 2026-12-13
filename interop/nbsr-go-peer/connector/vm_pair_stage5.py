@@ -268,6 +268,11 @@ def check_matrix(report):
 
 
 def verify_split(report, dns_source):
+    from scripts.core_v02_vectors.fixtures import FIXTURES
+    check_split_receipts(report, dns_source, FIXTURES.route_id.hex())
+
+
+def check_split_receipts(report, dns_source, expected_route):
     if (report.get("split_process") is not True or report.get("dns_source") != dns_source
             or report.get("ingress") != list(fixture.MATRIX) or report.get("profile") != LIVE):
         raise ValueError("missing split process evidence")
@@ -278,9 +283,8 @@ def verify_split(report, dns_source):
             if report.get(key) != "ENETUNREACH":
                 raise ValueError("missing origin isolation receipt")
     check_matrix(report)
-    from scripts.core_v02_vectors.fixtures import FIXTURES
     for row in report["epochs"]:
-        if row.get("client_verified_and_reaped") is not True or row.get("dns_route") != FIXTURES.route_id.hex():
+        if row.get("client_verified_and_reaped") is not True or row.get("dns_route") != expected_route:
             raise ValueError("unverified client or route")
 
 

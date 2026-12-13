@@ -174,21 +174,22 @@ class VmPairTests(unittest.TestCase):
                 pair.check_matrix(report)
             epochs[2][key] = value
 
-        from scripts.core_v02_vectors.fixtures import FIXTURES
+        # The Go job runs these receipt checks with Python's standard library only.
+        route = "202122232425262728292a2b2c2d2e2f"
 
         report.update(split_process=True, dns_source="d" * 64, ingress=list(pair.fixture.MATRIX))
         for row in epochs:
-            row.update(client_verified_and_reaped=True, dns_route=FIXTURES.route_id.hex())
-        pair.verify_split(report, "d" * 64)
+            row.update(client_verified_and_reaped=True, dns_route=route)
+        pair.check_split_receipts(report, "d" * 64, route)
         report["mode"] = "compose"
         with self.assertRaisesRegex(ValueError, "isolated workload"):
-            pair.verify_split(report, "d" * 64)
+            pair.check_split_receipts(report, "d" * 64, route)
         report["workload_confirmed"] = list(pair.fixture.MATRIX)
         for key in ("direct_origin", "gateway_direct_origin", "workload_direct_origin"):
             with self.assertRaisesRegex(ValueError, "origin isolation"):
-                pair.verify_split(report, "d" * 64)
+                pair.check_split_receipts(report, "d" * 64, route)
             report[key] = "ENETUNREACH"
-        pair.verify_split(report, "d" * 64)
+        pair.check_split_receipts(report, "d" * 64, route)
         for target, key, bad in (
             (report, "workload_direct_origin", "ECONNREFUSED"),
             (report, "workload_confirmed", report["workload_confirmed"][:-1]),
@@ -197,11 +198,12 @@ class VmPairTests(unittest.TestCase):
             (report, "split_process", 1),
             (epochs[0], "client_verified_and_reaped", False),
             (epochs[-1], "dns_route", ""),
+            (epochs[-1], "dns_route", "0" * 32),
         ):
             original = target[key]
             target[key] = bad
             with self.assertRaises(ValueError):
-                pair.verify_split(report, "d" * 64)
+                pair.check_split_receipts(report, "d" * 64, route)
             target[key] = original
 
     def test_container_bootstrap_rejects_non_objects_and_duplicate_fields(self):
