@@ -123,12 +123,13 @@ def main() -> None:
     (EVIDENCE / "analysis.json").write_text(json.dumps(analysis, indent=2) + "\n", encoding="utf-8", newline="\n")
     (EVIDENCE / "observer-effect.json").write_text(json.dumps(observer, indent=2) + "\n", encoding="utf-8", newline="\n")
 
+    decision = "accepted" if analysis["accepted"] else "not accepted"
     lines = [
         "# P2B Stream-Establishment Profile",
         "",
         "## Executive summary",
         "",
-        "P2B is accepted. Classification **A — NBSR control/admission path dominated**. No optimization was implemented.",
+        f"P2B is {decision}. Classification **A — NBSR control/admission path dominated**. No optimization was implemented.",
         "",
     ]
     for load in (50, 90):

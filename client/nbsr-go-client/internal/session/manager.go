@@ -212,6 +212,17 @@ func (manager *Manager) validateSessionSpec(spec TransportSessionSpec) (identity
 	return device, proof, nil
 }
 
+func (manager *Manager) stateCostFitsLocked(cost uint64) bool {
+	remaining := manager.limits.MaxStateBytes
+	for _, used := range [...]uint64{manager.sessionBytes, manager.channelBytes, manager.streamBytes} {
+		if used > remaining {
+			return false
+		}
+		remaining -= used
+	}
+	return cost <= remaining
+}
+
 func (manager *Manager) reserveSessionLocked(spec TransportSessionSpec) error {
 	if spec.Generation <= manager.highestGeneration || manager.sessions[spec.Generation] != nil {
 		return ErrGenerationClosed
@@ -220,7 +231,7 @@ func (manager *Manager) reserveSessionLocked(spec TransportSessionSpec) error {
 		return ErrSessionCapacity
 	}
 	cost := transportSessionCost(spec)
-	if manager.sessionBytes+manager.channelBytes > manager.limits.MaxStateBytes || cost > manager.limits.MaxStateBytes-manager.sessionBytes-manager.channelBytes {
+	if !manager.stateCostFitsLocked(cost) {
 		return ErrSessionCapacity
 	}
 	group := manager.byReuse[spec.ReuseKey]
@@ -480,7 +491,7 @@ func (manager *Manager) validateChannelRequestLocked(entry *transportEntry, requ
 		return ErrChannelCapacity
 	}
 	cost := serviceChannelCost(request)
-	if manager.sessionBytes+manager.channelBytes > manager.limits.MaxStateBytes || cost > manager.limits.MaxStateBytes-manager.sessionBytes-manager.channelBytes {
+	if !manager.stateCostFitsLocked(cost) {
 		return ErrChannelCapacity
 	}
 	return nil

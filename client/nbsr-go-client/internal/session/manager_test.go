@@ -586,3 +586,36 @@ func TestLogicalStateBoundsAndTeardownAccounting(t *testing.T) {
 		t.Fatalf("oversized reuse key = %v, want ErrSessionCapacity", err)
 	}
 }
+
+func TestStreamBytesCountTowardAdmissionBudget(t *testing.T) {
+	f := newFixture(t)
+	m := f.manager
+	spec := f.sessionSpec(1)
+	req := f.channelRequest(1, 1)
+	entry := &transportEntry{snapshot: TransportSessionSnapshot{
+		State: TransportCurrent, AuthorityGeneration: authority.AuthorityGeneration(req.AuthorityGeneration),
+		ProofThumbprint: req.ProofThumbprint,
+	}}
+	m.sessionBytes, m.channelBytes, m.streamBytes = 256, 128, applicationStreamCost
+	used := m.Usage().StateBytes
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, tc := range []struct {
+		name  string
+		cost  uint64
+		check func() error
+		full  error
+	}{
+		{"session", transportSessionCost(spec), func() error { return m.reserveSessionLocked(spec) }, ErrSessionCapacity},
+		{"channel", serviceChannelCost(req), func() error { return m.validateChannelRequestLocked(entry, req, 0) }, ErrChannelCapacity},
+	} {
+		m.limits.MaxStateBytes = used + tc.cost
+		if err := tc.check(); err != nil {
+			t.Errorf("%s exact fit: %v", tc.name, err)
+		}
+		m.limits.MaxStateBytes--
+		if err := tc.check(); err != tc.full {
+			t.Errorf("%s one byte short: got %v, want %v", tc.name, err, tc.full)
+		}
+	}
+}

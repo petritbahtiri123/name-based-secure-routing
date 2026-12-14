@@ -256,7 +256,11 @@ def wait_ready(path: Path, process: subprocess.Popen[str]) -> dict[str, Any]:
     while not path.exists() and process.poll() is None and time.monotonic() < deadline:
         time.sleep(0.01)
     if not path.exists():
-        raise RuntimeError(process.stderr.read() if process.stderr else "peer readiness timeout")
+        # A live pipe can wait for EOF and prevent the owner's finally block from running.
+        if process.poll() is None:
+            raise RuntimeError("peer readiness timeout")
+        detail = process.stderr.read() if process.stderr else ""
+        raise RuntimeError(detail or f"peer exited before readiness (exit {process.returncode})")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
