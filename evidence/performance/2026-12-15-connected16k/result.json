@@ -1,0 +1,70 @@
+{
+  "application_gbps": 0.2621407827068527,
+  "attempt": 29,
+  "base_source_sha": "f50dccd253bf83b5c27b2445261a9b4cc8dc5d38",
+  "cleanup": {
+    "destination": "verified",
+    "runtime_ownership": "ALL_11_ZERO",
+    "source": "verified"
+  },
+  "counts": {
+    "completed": 320000,
+    "errors": 0,
+    "issued": 320000,
+    "missed": 0,
+    "offered": 320000,
+    "timeouts": 0
+  },
+  "date": "2026-12-15",
+  "median_of_steady_window_quantiles_ns": {
+    "p50": 273218,
+    "p95": 309496,
+    "p99": 351548
+  },
+  "missed_by_attempt": {
+    "19": 16,
+    "20": 232,
+    "21": 80,
+    "22": 88,
+    "23": 72,
+    "24": 144,
+    "25": 23,
+    "26": 80,
+    "27": 63,
+    "28": 136
+  },
+  "paired_validation": "PAIRED_VALIDATORS_ACCEPTED",
+  "runtime_source_sha": "47d2ae41df49fedd21768db5fa6be71377acebf3",
+  "sha256": {
+    "clock_trace": "95ed8129627dab1071ef1d4b72fa793eb35bb3fd3576b8f3021d7146617b61d7",
+    "controller_archive": "8126c6a4fec08992ac19e6e94863226f502cc30bada3f37d57feaaaa38b6306d",
+    "destination_binary": "bfdd00369b77ce272d187d7558b51ddb29a0e28e05bfccf6de4f4898ea4f8d23",
+    "local_evidence_index": "1b0fb3e13f1e68b731f4e371964e178b516f69826fa525dc8845a97bfbfbd05e",
+    "paired_result": "1fbe7935620ce85f53faba74eee4a9ec29a1de3e5b8e91680a2fb1f4d543a007",
+    "runtime_patch": "00aedfcb842eeeeb076c2e43b978dd127e5c5fc3292cce3bdf2644e7c2339417",
+    "snapshot": "bc32b38071aac3ad6f50e10402e7278a7ce8ba3388c832929436a58ae1853a8c",
+    "source_binary": "fb1183a486bce963b4e10b11ff3bf21fd99c54d9b787beec2d96abe21b037c0e"
+  },
+  "status": "PASS_CONTROLLED_FINITE_PAIR",
+  "strict16k_qualified": false,
+  "sustained_capacity": "NOT_ESTABLISHED",
+  "timing": {
+    "bracket_ms": 250,
+    "future_drift_guarantee": false,
+    "horizon_seconds": 127,
+    "live_rounds_per_role": 128,
+    "preflight_rounds_per_role": 128,
+    "profile": "experimental-xdc-v1",
+    "tls_seconds": 75
+  },
+  "workload": {
+    "depth": 1,
+    "drain_ns": 245463,
+    "measurement_seconds": 20,
+    "pacing_window_ms": 10,
+    "payload_bytes": 1024,
+    "rate_per_second": 16000,
+    "streams": 8,
+    "warmup_seconds": 3
+  }
+}
