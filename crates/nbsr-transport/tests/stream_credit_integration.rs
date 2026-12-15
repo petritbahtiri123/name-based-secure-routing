@@ -955,3 +955,102 @@ async fn revoked_channel_interrupts_pending_ack_wait() {
         Ok(Err(TransportError::ApplicationStreamRejected))
     ));
 }
+
+#[cfg(feature = "benchmark-harness")]
+#[path = "../src/bin/benchmark_support/p2c_admission.rs"]
+mod p2c_admission;
+
+#[cfg(feature = "benchmark-harness")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn p2c_paced_exchange_crosses_two_refills_without_replay_reset() {
+    let (listener, source, destination) = connection_pair().await;
+    let (mut tx, mut rx) = prime_control_stream(&source, &destination).await;
+    let (sender, channel) = credited_session(&source);
+    let (receiver, _) = credited_session(&destination);
+    let id = channel.channel_id;
+    p2c_admission::validate(97, 1024, 843.75);
+    for i in 0..97 {
+        let (sent, echoed) = tokio::join!(
+            p2c_admission::exchange(&source, &sender, &mut tx, id, Some(&[0x5a; 1024]), i),
+            p2c_admission::exchange(&destination, &receiver, &mut rx, id, None, i)
+        );
+        assert_eq!(sent.reply, echoed.reply);
+        for timing in [sent, echoed] {
+            assert!(timing.admitted <= timing.completed);
+            assert!(timing.cleanup_ns <= timing.completed.elapsed().as_nanos());
+            if (i + 1) % 48 != 0 {
+                assert_eq!(timing.refill_ns, 0);
+            }
+        }
+        for state in [&sender, &receiver] {
+            let snapshot = state.inspect(|s| s.stream_credit_snapshot(id)).unwrap();
+            assert_eq!(snapshot.current_epoch, 1 + (i + 1) / 48);
+            assert_eq!(snapshot.active_epochs, 1);
+            assert_eq!(snapshot.pending_refill, None);
+            assert_eq!(snapshot.replay_entries, (i + 1) as usize);
+        }
+    }
+    source.close().await.unwrap();
+    destination.close().await.unwrap();
+    listener.close().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn p2c_revocation_after_read_blocks_backend_commit() {
+    let (listener, source, destination) = connection_pair().await;
+    let _controls = prime_control_stream(&source, &destination).await;
+    let (sender, channel) = credited_session(&source);
+    let (receiver, _) = credited_session(&destination);
+    let id = channel.channel_id;
+    let revoke = route_revoke(&channel);
+    let mut backend = Vec::new();
+    for revoked in [false, true] {
+        let (opened, accepted) = tokio::join!(
+            source.open_credited_session_stream(&sender, id),
+            destination.accept_credited_session_stream(&receiver, id)
+        );
+        let mut out = opened.unwrap();
+        let mut incoming = accepted.unwrap();
+        let stream_id = incoming.id();
+        let barrier = tokio::sync::Barrier::new(2);
+        let committed = tokio::sync::Barrier::new(2);
+        let forward = async {
+            let bytes = incoming.receive_payload().await.unwrap();
+            barrier.wait().await;
+            committed.wait().await;
+            receiver.inspect(|s| {
+                s.application_stream_permit(id, stream_id)?;
+                backend.extend_from_slice(&bytes);
+                Ok::<(), SessionReject>(())
+            })
+        };
+        let change = async {
+            out.send_payload(if revoked { b"denied" } else { b"ok" })
+                .await
+                .unwrap();
+            barrier.wait().await;
+            if revoked {
+                receiver
+                    .update(|s| destination.accept_route_revoke(s, id, &revoke))
+                    .unwrap();
+            }
+            committed.wait().await;
+        };
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(forward, change)
+        })
+        .await
+        .expect("backend barrier deadline");
+        assert_eq!(result.is_err(), revoked);
+        assert_eq!(backend, b"ok", "no bytes forwarded after revocation");
+        sender.update(|s| s.release_stream(id, stream_id)).unwrap();
+        if !revoked {
+            receiver
+                .update(|s| s.release_stream(id, stream_id))
+                .unwrap();
+        }
+    }
+    source.close().await.unwrap();
+    destination.close().await.unwrap();
+    listener.close().await.unwrap();
+}

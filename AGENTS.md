@@ -912,3 +912,11 @@ one-use stream admission probe, not production credential invalidation.
 For the remote selective trials see docs/reviews/stage11-selective/remote/README.md.
 Keep the SSH-relayed cross-host results separate from direct UDP preflight
 and retain the initial SPHERE cleanup failure with its recovery receipt.
+
+## Local stream credit benchmark
+
+For P2C see docs/benchmarks/P2C_STREAM_ESTABLISHMENT.md. Keep credit-v1
+explicit on both loopback peers. Preserve same-stream ACCEPT, replay checks
+and the one-operation bound. CI selects tests/performance/test_p2c_profile.py
+and Rust peer, stream_credit_vectors and stream_credit_integration checks.
+Live cells require a separate loopback and temporary test PKI authorization.

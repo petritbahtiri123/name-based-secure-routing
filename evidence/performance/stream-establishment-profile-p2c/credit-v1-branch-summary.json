@@ -1,0 +1,263 @@
+{
+  "scope": "Windows IPv4 loopback release check, temporary test PKI, no injected loss",
+  "base": "19a8999ee330ac2fbcec107e3eea0e124d2c18dd",
+  "lock_sha256": "3597ef2faa161fbd54f7ca990aa4d7028203e411f50758093bdc4410f0efbbc6",
+  "changes": {
+    "crates/nbsr-transport/src/bin/benchmark_support/p2c_admission.rs": "9308f905609f50c6f2385316cd9ba11d33ee597c461419a4664b166716b3ba94",
+    "crates/nbsr-transport/src/bin/perf_rust_source.rs": "3dd73f9b52b3ca33ce8b464463b16c583c70fe760c2568d4354bdd60f6487daf",
+    "crates/nbsr-transport/src/bin/wp8_interop_server.rs": "d5930119190ca752a96831a3363246d120ddb71cc7aafb9313871d081e6407f3",
+    "crates/nbsr-transport/tests/stream_credit_integration.rs": "9655e5c410aceebab3943c60fd34b7f8aeac6f186499d544dca1a6895506d775",
+    "crates/nbsr-transport/tests/stream_credit_vectors.rs": "b10a63a88f73693c1469dff0ce3048fe11f369873f9b5b8e2655808731b25971",
+    "scripts/ci/check.py": "2ae8aa4599054ab0f0d45498a5c9ee188702a37dfb148aa288ac938da91315a9",
+    "scripts/performance/p2c_profile.py": "7e113a7ed46b7f32eb1bc079fba0285240bf0f94328597489b86d7e040d19668",
+    "scripts/run_p2c_profile.py": "ef1b2116b21cc99f1dac48b9f2a66f201db83d8ae209d390c3c937552c42bb0a"
+  },
+  "payload_bytes": 1024,
+  "outstanding": 1,
+  "order": [
+    "legacy then credit-v1",
+    "credit-v1 then legacy"
+  ],
+  "runs": [
+    {
+      "trial": "0-credit-v1-16",
+      "mode": "credit-v1",
+      "rate": 16,
+      "seconds": 1,
+      "binary_sha256": {
+        "client": "c3301e26349161db64d75b3c6f6e4c3be7c9c1327f46e68cc30955d36a60ffd8",
+        "server": "4ec285a33f909714cb53e4eaa799bad9ae8fcadce8026254c64f1033503feed5"
+      },
+      "cleanup": {
+        "remaining": [],
+        "worker_exit": 0
+      },
+      "metrics": {
+        "completed": 16,
+        "duration_ns": 939497200,
+        "throughput": 17.03038604053317,
+        "mean_ns": 632156.25,
+        "max_ns": 1997200,
+        "p50_ns": 517400,
+        "p95_ns": 1997200,
+        "p99_ns": 1997200,
+        "p999_ns": 1997200,
+        "start_to_response_p50_ns": 517200,
+        "start_to_response_p95_ns": 1997100,
+        "start_to_response_p99_ns": 1997100,
+        "start_to_response_p999_ns": 1997100,
+        "cpu_ns_per_op": null
+      }
+    },
+    {
+      "trial": "0-credit-v1-97",
+      "mode": "credit-v1",
+      "rate": 97,
+      "seconds": 1,
+      "binary_sha256": {
+        "client": "c3301e26349161db64d75b3c6f6e4c3be7c9c1327f46e68cc30955d36a60ffd8",
+        "server": "4ec285a33f909714cb53e4eaa799bad9ae8fcadce8026254c64f1033503feed5"
+      },
+      "cleanup": {
+        "remaining": [],
+        "worker_exit": 0
+      },
+      "metrics": {
+        "completed": 97,
+        "duration_ns": 991365900,
+        "throughput": 97.84480180324944,
+        "mean_ns": 453421.6494845361,
+        "max_ns": 1675178,
+        "p50_ns": 424088,
+        "p95_ns": 730541,
+        "p99_ns": 1675178,
+        "p999_ns": 1675178,
+        "start_to_response_p50_ns": 423800,
+        "start_to_response_p95_ns": 729300,
+        "start_to_response_p99_ns": 1675000,
+        "start_to_response_p999_ns": 1675000,
+        "cpu_ns_per_op": 9181701.030927835
+      }
+    },
+    {
+      "trial": "0-direct-16",
+      "mode": "direct",
+      "rate": 16,
+      "seconds": 1,
+      "binary_sha256": {
+        "client": "7ee2f9ecb6d78d912ee237cdc5fbcb7feb1277626ef93222e2367f3e69fd1229",
+        "server": "7ee2f9ecb6d78d912ee237cdc5fbcb7feb1277626ef93222e2367f3e69fd1229"
+      },
+      "cleanup": {
+        "remaining": [],
+        "worker_exit": 0
+      },
+      "metrics": {
+        "completed": 16,
+        "duration_ns": 937773700,
+        "throughput": 17.061685564438413,
+        "mean_ns": 309193.75,
+        "max_ns": 631000,
+        "p50_ns": 273800,
+        "p95_ns": 631000,
+        "p99_ns": 631000,
+        "p999_ns": 631000,
+        "start_to_response_p50_ns": 273000,
+        "start_to_response_p95_ns": 626100,
+        "start_to_response_p99_ns": 626100,
+        "start_to_response_p999_ns": 626100,
+        "cpu_ns_per_op": null
+      }
+    },
+    {
+      "trial": "0-legacy-16",
+      "mode": "legacy",
+      "rate": 16,
+      "seconds": 1,
+      "binary_sha256": {
+        "client": "c3301e26349161db64d75b3c6f6e4c3be7c9c1327f46e68cc30955d36a60ffd8",
+        "server": "4ec285a33f909714cb53e4eaa799bad9ae8fcadce8026254c64f1033503feed5"
+      },
+      "cleanup": {
+        "remaining": [],
+        "worker_exit": 0
+      },
+      "metrics": {
+        "completed": 16,
+        "duration_ns": 939124700,
+        "throughput": 17.037141074023502,
+        "mean_ns": 697687.5,
+        "max_ns": 1620900,
+        "p50_ns": 622600,
+        "p95_ns": 1620900,
+        "p99_ns": 1620900,
+        "p999_ns": 1620900,
+        "start_to_response_p50_ns": 622500,
+        "start_to_response_p95_ns": 1620800,
+        "start_to_response_p99_ns": 1620800,
+        "start_to_response_p999_ns": 1620800,
+        "cpu_ns_per_op": null
+      }
+    },
+    {
+      "trial": "1-credit-v1-4000",
+      "mode": "credit-v1",
+      "rate": 4000,
+      "seconds": 2,
+      "binary_sha256": {
+        "client": "c3301e26349161db64d75b3c6f6e4c3be7c9c1327f46e68cc30955d36a60ffd8",
+        "server": "4ec285a33f909714cb53e4eaa799bad9ae8fcadce8026254c64f1033503feed5"
+      },
+      "cleanup": {
+        "remaining": [],
+        "worker_exit": 0
+      },
+      "metrics": {
+        "completed": 8000,
+        "duration_ns": 2001553300,
+        "throughput": 3996.895810868489,
+        "mean_ns": 1735177.3875,
+        "max_ns": 11500600,
+        "p50_ns": 283000,
+        "p95_ns": 8753700,
+        "p99_ns": 11042200,
+        "p999_ns": 11424300,
+        "start_to_response_p50_ns": 212400,
+        "start_to_response_p95_ns": 287000,
+        "start_to_response_p99_ns": 380500,
+        "start_to_response_p999_ns": 607800,
+        "cpu_ns_per_op": 277343.75
+      }
+    },
+    {
+      "trial": "1-legacy-4000",
+      "mode": "legacy",
+      "rate": 4000,
+      "seconds": 2,
+      "binary_sha256": {
+        "client": "c3301e26349161db64d75b3c6f6e4c3be7c9c1327f46e68cc30955d36a60ffd8",
+        "server": "4ec285a33f909714cb53e4eaa799bad9ae8fcadce8026254c64f1033503feed5"
+      },
+      "cleanup": {
+        "remaining": [],
+        "worker_exit": 0
+      },
+      "metrics": {
+        "completed": 8000,
+        "duration_ns": 2189543500,
+        "throughput": 3653.7296472986263,
+        "mean_ns": 98034949.3125,
+        "max_ns": 189790500,
+        "p50_ns": 100330000,
+        "p95_ns": 179229300,
+        "p99_ns": 186829300,
+        "p999_ns": 188067000,
+        "start_to_response_p50_ns": 251500,
+        "start_to_response_p95_ns": 323100,
+        "start_to_response_p99_ns": 404900,
+        "start_to_response_p999_ns": 579600,
+        "cpu_ns_per_op": 314453.125
+      }
+    },
+    {
+      "trial": "2-credit-v1-4000",
+      "mode": "credit-v1",
+      "rate": 4000,
+      "seconds": 2,
+      "binary_sha256": {
+        "client": "c3301e26349161db64d75b3c6f6e4c3be7c9c1327f46e68cc30955d36a60ffd8",
+        "server": "4ec285a33f909714cb53e4eaa799bad9ae8fcadce8026254c64f1033503feed5"
+      },
+      "cleanup": {
+        "remaining": [],
+        "worker_exit": 0
+      },
+      "metrics": {
+        "completed": 8000,
+        "duration_ns": 2001373000,
+        "throughput": 3997.2558838357468,
+        "mean_ns": 444827.575,
+        "max_ns": 3364500,
+        "p50_ns": 228600,
+        "p95_ns": 1499100,
+        "p99_ns": 2568900,
+        "p999_ns": 3314700,
+        "start_to_response_p50_ns": 215200,
+        "start_to_response_p95_ns": 265000,
+        "start_to_response_p99_ns": 346200,
+        "start_to_response_p999_ns": 552600,
+        "cpu_ns_per_op": 273437.5
+      }
+    },
+    {
+      "trial": "2-legacy-4000",
+      "mode": "legacy",
+      "rate": 4000,
+      "seconds": 2,
+      "binary_sha256": {
+        "client": "c3301e26349161db64d75b3c6f6e4c3be7c9c1327f46e68cc30955d36a60ffd8",
+        "server": "4ec285a33f909714cb53e4eaa799bad9ae8fcadce8026254c64f1033503feed5"
+      },
+      "cleanup": {
+        "remaining": [],
+        "worker_exit": 0
+      },
+      "metrics": {
+        "completed": 8000,
+        "duration_ns": 2381637200,
+        "throughput": 3359.0338612446935,
+        "mean_ns": 255397808.5625,
+        "max_ns": 381884300,
+        "p50_ns": 293239500,
+        "p95_ns": 375951400,
+        "p99_ns": 379263700,
+        "p999_ns": 380902300,
+        "start_to_response_p50_ns": 258900,
+        "start_to_response_p95_ns": 403800,
+        "start_to_response_p99_ns": 546100,
+        "start_to_response_p999_ns": 794800,
+        "cpu_ns_per_op": 357421.875
+      }
+    }
+  ]
+}

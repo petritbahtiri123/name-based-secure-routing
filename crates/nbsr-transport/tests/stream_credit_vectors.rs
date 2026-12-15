@@ -103,6 +103,32 @@ fn rejects_malformed_prefices_and_out_of_range_slots_before_admission() {
 }
 
 #[test]
+fn p2c_bounded_preface_mutations_are_rejected_or_canonical() {
+    let wire = valid_preface();
+    for end in 0..wire.len() {
+        assert!(decode_stream_credit_preface(&wire[..end], context()).is_err());
+    }
+    for index in 0..wire.len() {
+        for byte in 0..=u8::MAX {
+            let mut candidate = wire.clone();
+            candidate[index] = byte;
+            if let Ok(parsed) = decode_stream_credit_preface(&candidate, context()) {
+                assert_eq!(parsed.quic_stream_id, context().quic_stream_id);
+                assert_eq!(parsed.channel_id, CHANNEL_ID);
+                assert_eq!(parsed.channel_generation, 1);
+                assert!(parsed.credit_slot < 64 && parsed.credit_epoch != 0);
+                assert_eq!(encode_stream_credit_preface(&parsed).unwrap(), candidate);
+            }
+        }
+    }
+    for length in [1, 128, 129, 4096] {
+        let mut extended = wire.clone();
+        extended.resize(wire.len() + length, 0);
+        assert!(decode_stream_credit_preface(&extended, context()).is_err());
+    }
+}
+
+#[test]
 fn decoder_derives_binding_rejections_from_bytes_and_authenticated_context() {
     assert_eq!(
         decode_stream_credit_preface(&vector("invalid/wrong-channel.cbor"), context()),

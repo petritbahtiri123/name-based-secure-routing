@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::{Command, Stdio};
 use std::sync::Arc;
+#[path = "benchmark_support/p2c_admission.rs"]
+mod p2c_admission;
 #[cfg(feature = "benchmark-harness")]
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
@@ -3345,6 +3347,25 @@ async fn run() {
         )
     });
     let p2d_mode = env::var("NBSR_P2D_MODE").ok();
+    let p2c_mode =
+        p2c_admission::parse(&env::args().collect::<Vec<_>>()).expect("invalid P2C configuration");
+    let p2c_credit = p2c_mode == p2c_admission::Mode::Credit;
+    if env::args().any(|arg| arg == "--admission-mode") {
+        assert!(env::var_os("NBSR_P2D_MODE").is_none());
+    }
+    if p2c_credit {
+        assert!(demo_backend_map.is_none());
+        assert!(env::var_os("NBSR_P2A_STREAMS").is_none());
+        assert!(env::var_os("NBSR_PERF_LIFECYCLE_ROOT").is_none());
+        p2c_admission::validate(
+            env::var("NBSR_PERF_STREAM_SAMPLES")
+                .unwrap()
+                .parse()
+                .unwrap(),
+            1024,
+            1.0,
+        );
+    }
     if demo_backend_map.is_some()
         && (p2d_mode.is_some()
             || env::var_os("NBSR_PERF_LIFECYCLE_ROOT").is_some()
@@ -3389,6 +3410,9 @@ async fn run() {
         .unwrap_or(0);
     #[cfg(not(feature = "benchmark-harness"))]
     let bind_address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    if p2c_credit {
+        assert!(bind_address.ip().is_loopback());
+    }
     let listener = TransportListener::bind(
         build_server_config(peer_policy, tls_material(&authority)).unwrap(),
         bind_address,
@@ -3554,7 +3578,7 @@ async fn run() {
         .map(|config| vec![config.trusted_issuer.clone()])
         .unwrap_or_else(|| vec![issuer()]);
     let trust_profile = TrustProfileId::new("federation-dev-v1").unwrap();
-    let mut session = if p2d_mode.is_some() {
+    let mut session = if p2d_mode.is_some() || p2c_credit {
         ControlSession::new_with_replay_history_limit(
             &connection,
             admission,
@@ -3603,7 +3627,7 @@ async fn run() {
     let channel: [u8; 16] = (0x40..0x50).collect::<Vec<_>>().try_into().unwrap();
     assert_eq!(admitted_channel.channel_id, channel);
     let accepted = route_accept();
-    if p2d_mode.as_deref() == Some("after") {
+    if p2d_mode.as_deref() == Some("after") || p2c_credit {
         session
             .select_stream_credit_profile(
                 channel,
@@ -3774,68 +3798,90 @@ async fn run() {
         .unwrap_or(1);
     assert!((1..=10_000_000).contains(&samples));
     let mut payload = Vec::new();
-    for index in 0..samples {
-        #[cfg(feature = "benchmark-harness")]
-        let profile_read = std::time::Instant::now();
-        let received = control.receive_envelope(CoreV02Limits::default()).await;
-        #[cfg(feature = "benchmark-harness")]
-        nbsr_transport::lifecycle_profile::global().record_ns(
-            nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationControlRead,
-            profile_read.elapsed().as_nanos() as u64,
-            received.is_ok(),
+    if p2c_credit {
+        let session = nbsr_transport::SharedControlSession::new(session);
+        let mut admission_ns = 0;
+        let mut exchange_ns = 0;
+        let mut cleanup_ns = 0;
+        let mut refill_ns = 0;
+        for index in 0..samples {
+            let start = std::time::Instant::now();
+            let m =
+                p2c_admission::exchange(&connection, &session, &mut control, channel, None, index)
+                    .await;
+            admission_ns += m.admitted.duration_since(start).as_nanos();
+            exchange_ns += m.completed.duration_since(m.admitted).as_nanos();
+            cleanup_ns += m.cleanup_ns;
+            refill_ns += m.refill_ns;
+            payload = m.reply;
+        }
+        println!(
+            "{{\"event\":\"p2c_destination\",\"mode\":\"credit-v1\",\"samples\":{samples},\"accept_including_wait_ns\":{admission_ns},\"exchange_ns\":{exchange_ns},\"cleanup_ns\":{cleanup_ns},\"refill_ns\":{refill_ns}}}"
         );
-        let stream = received.unwrap();
-        #[cfg(feature = "benchmark-harness")]
-        let profile_authorize = std::time::Instant::now();
-        let authorized = session.authorize_stream_open(channel, &stream);
-        #[cfg(feature = "benchmark-harness")]
-        nbsr_transport::lifecycle_profile::global().record_ns(
-            nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationAuthorize,
-            profile_authorize.elapsed().as_nanos() as u64,
-            authorized.is_ok(),
-        );
-        authorized.unwrap();
-        let stream_accepted = stream_accept(index);
-        session
-            .confirm_stream_accept(channel, &stream_accepted)
-            .unwrap();
-        #[cfg(feature = "benchmark-harness")]
-        let profile_response = std::time::Instant::now();
-        let sent = control.send_envelope(&stream_accepted).await;
-        #[cfg(feature = "benchmark-harness")]
-        nbsr_transport::lifecycle_profile::global().record_ns(
-            nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationResponseWrite,
-            profile_response.elapsed().as_nanos() as u64,
-            sent.is_ok(),
-        );
-        sent.unwrap();
-        let accepted = connection
-            .accept_session_stream(&mut session, channel)
-            .await;
-        let mut application = accepted.unwrap();
-        #[cfg(feature = "benchmark-harness")]
-        let profile_exchange = std::time::Instant::now();
-        let echoed = application.echo_once().await;
-        #[cfg(feature = "benchmark-harness")]
-        nbsr_transport::lifecycle_profile::global().record_ns(
-            nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationFirstExchange,
-            profile_exchange.elapsed().as_nanos() as u64,
-            echoed.is_ok(),
-        );
-        payload = echoed.unwrap();
-        #[cfg(feature = "benchmark-harness")]
-        let profile_release = std::time::Instant::now();
-        let released = session.release_stream(channel, 4 + 4 * index);
-        #[cfg(feature = "benchmark-harness")]
-        nbsr_transport::lifecycle_profile::global().record_ns(
-            nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationReleaseCleanup,
-            profile_release.elapsed().as_nanos() as u64,
-            released.is_ok(),
-        );
-        released.unwrap();
-        while session.pop_audit_event().is_some() {}
+    } else {
+        for index in 0..samples {
+            #[cfg(feature = "benchmark-harness")]
+            let profile_read = std::time::Instant::now();
+            let received = control.receive_envelope(CoreV02Limits::default()).await;
+            #[cfg(feature = "benchmark-harness")]
+            nbsr_transport::lifecycle_profile::global().record_ns(
+                nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationControlRead,
+                profile_read.elapsed().as_nanos() as u64,
+                received.is_ok(),
+            );
+            let stream = received.unwrap();
+            #[cfg(feature = "benchmark-harness")]
+            let profile_authorize = std::time::Instant::now();
+            let authorized = session.authorize_stream_open(channel, &stream);
+            #[cfg(feature = "benchmark-harness")]
+            nbsr_transport::lifecycle_profile::global().record_ns(
+                nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationAuthorize,
+                profile_authorize.elapsed().as_nanos() as u64,
+                authorized.is_ok(),
+            );
+            authorized.unwrap();
+            let stream_accepted = stream_accept(index);
+            session
+                .confirm_stream_accept(channel, &stream_accepted)
+                .unwrap();
+            #[cfg(feature = "benchmark-harness")]
+            let profile_response = std::time::Instant::now();
+            let sent = control.send_envelope(&stream_accepted).await;
+            #[cfg(feature = "benchmark-harness")]
+            nbsr_transport::lifecycle_profile::global().record_ns(
+                nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationResponseWrite,
+                profile_response.elapsed().as_nanos() as u64,
+                sent.is_ok(),
+            );
+            sent.unwrap();
+            let accepted = connection
+                .accept_session_stream(&mut session, channel)
+                .await;
+            let mut application = accepted.unwrap();
+            #[cfg(feature = "benchmark-harness")]
+            let profile_exchange = std::time::Instant::now();
+            let echoed = application.echo_once().await;
+            #[cfg(feature = "benchmark-harness")]
+            nbsr_transport::lifecycle_profile::global().record_ns(
+                nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationFirstExchange,
+                profile_exchange.elapsed().as_nanos() as u64,
+                echoed.is_ok(),
+            );
+            payload = echoed.unwrap();
+            #[cfg(feature = "benchmark-harness")]
+            let profile_release = std::time::Instant::now();
+            let released = session.release_stream(channel, 4 + 4 * index);
+            #[cfg(feature = "benchmark-harness")]
+            nbsr_transport::lifecycle_profile::global().record_ns(
+                nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationReleaseCleanup,
+                profile_release.elapsed().as_nanos() as u64,
+                released.is_ok(),
+            );
+            released.unwrap();
+            while session.pop_audit_event().is_some() {}
+        }
+        drop(session);
     }
-    drop(session);
     let digest = Sha256::digest(&payload);
     let digest_hex = digest
         .iter()

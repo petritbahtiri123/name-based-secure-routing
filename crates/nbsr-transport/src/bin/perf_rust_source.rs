@@ -4,6 +4,8 @@ use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+#[path = "benchmark_support/p2c_admission.rs"]
+mod p2c_admission;
 #[cfg(feature = "benchmark-harness")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -1244,6 +1246,21 @@ async fn run(
     let post_load_completion_ack =
         optional_argument("--post-load-completion-ack").map(PathBuf::from);
     let p2d_mode = optional_argument("--p2d-mode");
+    let p2c_mode =
+        p2c_admission::parse(&env::args().collect::<Vec<_>>()).expect("invalid P2C configuration");
+    let p2c_credit = p2c_mode == p2c_admission::Mode::Credit;
+    if p2c_credit {
+        assert!(p2d_mode.is_none());
+        assert!(endpoint.ip().is_loopback());
+        assert!(
+            !env::args().any(|arg| arg.starts_with("--p2a-") || arg.starts_with("--lifecycle-"))
+        );
+        p2c_admission::validate(
+            samples,
+            payload_bytes,
+            offered_rate.expect("P2C requires pacing"),
+        );
+    }
     #[cfg(feature = "benchmark-harness")]
     let p2d_concurrency =
         optional_argument("--p2d-concurrency").map(|value| value.parse::<usize>().unwrap());
@@ -1339,7 +1356,7 @@ async fn run(
     let admission = DestinationAdmission::new_federated(policy(), authorities()).unwrap();
     let trusted_issuers = vec![issuer()];
     let trust_profile = TrustProfileId::new("federation-dev-v1").unwrap();
-    let mut session = if p2d_mode.is_some() {
+    let mut session = if p2d_mode.is_some() || p2c_credit {
         ControlSession::new_with_replay_history_limit(
             &connection,
             admission,
@@ -1378,7 +1395,7 @@ async fn run(
         .await
         .unwrap();
     let channel: [u8; 16] = (0x40..0x50).collect::<Vec<_>>().try_into().unwrap();
-    if p2d_mode.as_deref() == Some("after") {
+    if p2d_mode.as_deref() == Some("after") || p2c_credit {
         session
             .select_stream_credit_profile(
                 channel,
@@ -1866,6 +1883,40 @@ async fn run(
             emit_diagnostic(measured_started.elapsed().as_nanos(), "post_cooldown");
         }
         println!("{final_record}");
+        return;
+    }
+    if p2c_credit {
+        let session = nbsr_transport::SharedControlSession::new(session);
+        let origin = Instant::now();
+        for index in 0..samples {
+            let offset = Duration::from_secs_f64(index as f64 / offered_rate.unwrap());
+            wait_until(origin + offset).await;
+            let started = Instant::now();
+            let m = p2c_admission::exchange(
+                &connection,
+                &session,
+                &mut control,
+                channel,
+                Some(&[0x5a; 1024]),
+                index,
+            )
+            .await;
+            let scheduled_ns = offset.as_nanos();
+            let started_ns = started.duration_since(origin).as_nanos();
+            let completed_ns = m.completed.duration_since(origin).as_nanos();
+            let request_ns = completed_ns - scheduled_ns;
+            let admission_ns = m.admitted.duration_since(started).as_nanos();
+            let service_ns = m.completed.duration_since(m.admitted).as_nanos();
+            println!(
+                "{{\"sample_id\":{index},\"success\":true,\"mode\":\"credit-v1\",\"scheduled_ns\":{scheduled_ns},\"started_ns\":{started_ns},\"completed_ns\":{completed_ns},\"request_latency_ns\":{request_ns},\"start_lateness_ns\":{},\"credit_admission_ns\":{admission_ns},\"service_latency_ns\":{service_ns},\"release_ns\":{},\"refill_ns\":{},\"bytes_transmitted\":1024,\"bytes_received\":{}}}",
+                started_ns - scheduled_ns,
+                m.cleanup_ns,
+                m.refill_ns,
+                m.reply.len()
+            );
+        }
+        drop(session);
+        connection.close().await.unwrap();
         return;
     }
     let payload = vec![0x5a; payload_bytes];
