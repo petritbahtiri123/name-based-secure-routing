@@ -1,0 +1,70 @@
+"""Offline comparison of the two read-only channel traces and the measured workload."""
+import json
+from hashlib import sha256
+from pathlib import Path
+from unittest import TestCase
+
+ROOT=Path(__file__).resolve().parent
+ROLES={"source","destination"}
+
+
+class ClockDiagnosis(TestCase):
+    def trace(self,suffix,digest,count,attempt="09"):
+        raw=(ROOT/("clock-diagnosis"+suffix+"-after-"+attempt+".json")).read_bytes()
+        self.assertEqual(sha256(raw).hexdigest(),digest)
+        data=json.loads(raw)
+        self.assertIs(data["diagnostic_only"],True)
+        self.assertIs(data["traffic_started"],False)
+        self.assertIs(data["pins_removed"],True)
+        self.assertEqual(data["status"],"DEADLINE_MISSED")
+        self.assertEqual(len(data["samples"]),count+1)
+        for i,pair in enumerate(data["samples"]):
+            self.assertEqual(set(pair),ROLES)
+            for row in pair.values():
+                self.assertEqual(row["index"],i)
+                self.assertIs(row["accepted"],i<count)
+                if i<count:
+                    self.assertLessEqual(row["dispatch"]+row["elapsed"],250000000)
+                else:
+                    self.assertGreaterEqual(row["expired"],250000000)
+                    self.assertNotIn("late_ns",row)
+        return data
+
+    def test_simultaneous_timeout_without_benchmark(self):
+        self.trace("","2d8f2a43c532fff121870a426fdbd27723a5ddfc22d097ac5e21d895a9048ad9",94)
+        data=self.trace("-tcp","6d12efddb11143337805ed336265d11418e8d7ebdb75a4db0595a56d4f6525e1",45)
+        for r,row in data["samples"][-1].items():
+            self.assertEqual(data["baseline"][r]["tx_queue"],0)
+            first,last=row["socket_at_timeout"],row["socket_after_wait"]
+            for key in ("bytes_acked","bytes_received","tx_queue","unacked"):
+                self.assertEqual(first[key],last[key])
+            self.assertEqual((first["tx_queue"],first["unacked"]),(44,"1"))
+            self.assertEqual((first["bytes_retrans"],last["bytes_retrans"]),("44","176"))
+            self.assertEqual(int(last["bytes_sent"])-int(first["bytes_sent"]),132)
+
+    def test_same_traffic_inputs(self):
+        inputs=[]
+        for suffix in ("06","07","09","10"):
+            root=ROOT/("attempt-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-"+suffix)
+            raw=(root/"xdc/validation-input.json").read_bytes()
+            self.assertIn(sha256(raw).hexdigest()+"  xdc/validation-input.json",
+                          (root/"evidence.sha256").read_text().splitlines())
+            data=json.loads(raw)
+            inputs.append((data["pins"],data["config"]))
+        self.assertEqual(inputs[0],inputs[1])
+        self.assertEqual(inputs[1],inputs[2])
+        self.assertEqual(inputs[2],inputs[3])
+    def test_existing_and_independent_channels_failed_together(self):
+        data=self.trace("-reachability","8667554e36797c864e0f8b9433bcfbd4ce6ae86fdd9d23d16efcb5de7921816a",22,"10")
+        for row in data["samples"][-1].values():
+            fresh=row["fresh_identity"]
+            self.assertFalse(fresh["confirmed"])
+            self.assertEqual(fresh["exit"],255)
+            self.assertLess(row["expired"],fresh["start_ns"])
+            self.assertLess(fresh["end_ns"],10_000_000_000)
+            first,last=row["socket_at_timeout"],row["socket_after_wait"]
+            self.assertEqual((first["tx_queue"],last["tx_queue"]),(44,44))
+            self.assertEqual(first["bytes_acked"],last["bytes_acked"])
+            self.assertEqual(first["bytes_received"],last["bytes_received"])
+            self.assertEqual((first["bytes_retrans"],last["bytes_retrans"]),("44","264"))
+            self.assertGreaterEqual(int(last["lastack"]),10000)

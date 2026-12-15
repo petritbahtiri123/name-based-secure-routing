@@ -1,0 +1,961 @@
+"""Isolated Linux service integration. Two processes, no network or native worker."""
+from contextlib import ExitStack
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+import multiprocessing
+import os
+from pathlib import Path
+import runpy
+import shutil
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+import finite16k_pair as pair
+import finite16k_service as service
+import launch_sphere16k_75 as launcher
+from finite16k_clock import ClockWatch, probe_record
+from holder_pipe_transport import HolderPipe
+import test_finite16k_pair as fixtures
+
+RUN = service.RUN
+ROLES = pair.ROLES
+RAW = Path(__file__).with_name(service.PACKAGE).read_bytes()
+
+
+def channel():
+    a, b = os.pipe()
+    c, d = os.pipe()
+    return HolderPipe(os.fdopen(b,"wb"), os.fdopen(c,"rb")), HolderPipe(os.fdopen(d,"wb"), os.fdopen(a,"rb"))
+
+
+# Public deterministic fixture only. No deployment key.
+def fixture_key():
+    return Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+
+
+def child(role, plan, state, links, clock, launch):
+    with launch:
+        if not launch.poll(3):
+            raise TimeoutError("missing service arguments")
+        args = launch.recv_bytes(512).decode("ascii").split()
+    if args[:-1] != ["--role", role, "--pair-sha256", pair.pin(plan), "--xdc-public"]:
+        raise ValueError("bad service arguments")
+    public = bytes.fromhex(args[-1])
+    for r, (host, guest) in links.items():
+        host.close_input()
+        host._stdout.close()
+        if r != role:
+            guest.close_input()
+            guest._stdout.close()
+    row = plan["roles"][role]
+    scope = row["scope"]
+    h = plan["lease"][role]
+    boot = scope["boot"]
+    unit = h["binding"]["unit"]
+    invocation = ("4" if role == "source" else "5")*32
+
+    def manager(name):
+        if name not in (scope["service"], unit):
+            raise ValueError("unknown unit")
+        tls = name == unit
+        return dict(Id=name, InvocationID=h["binding"]["invocation"] if tls else invocation,
+                    MainPID=str(row["pid"] if tls else os.getpid()), ActiveState="active", Job="",
+                    ControlGroup="/system.slice/"+name, SubState="running", ControlPID="0",
+                    LoadState="loaded", RuntimeMaxUSec="1min 15s",
+                    ActiveEnterTimestampMonotonic=str((h["not_after_ns"]-75*pair.NS)//1000),
+                    RuntimeDirectory=unit.removesuffix("-expiry.service"))
+
+    facts = dict(host=scope["host"], boot=boot, cgroup="/system.slice/"+scope["service"],
+                 invocation=invocation, uid=60002, gid=60002)
+    offset = 0
+    def now():
+        return scope["origin_ns"] + clock()-plan["t0"] + 100 + offset
+    captured = []
+    original = pair.ActiveChecks
+    def capture(*args):
+        active = original(*args)
+        captured.append(active)
+        return active
+    with (patch.object(pair, "ActiveChecks", capture),
+          patch.object(pair, "linux_facts", return_value=facts), patch.object(pair, "manager", manager),
+          patch.object(time, "monotonic_ns", now), patch.object(time, "clock_gettime_ns", lambda _:now())):
+        if role == "source" and os.getenv("NBSR_SERVICE_TMPFS") == "1":
+            target = service.inputs(RAW)["config"][role]
+            stage = Path(target["build_manifest"]).parent
+            os.chdir(target["checkout"])
+            runpy.run_path(str(stage/"finite16k_service.py"))["entry"](
+                role, pair.pin(plan), links[role][1], public=public)
+        else:
+            service.serve(RAW, plan, pair.pin(plan), role, state, links[role][1], public=public)
+
+        active, = captured
+        if "clock_policy" in plan:
+            if not active.closed:
+                raise AssertionError("experimental readback remained active")
+            return
+        offset = 25*pair.NS
+        active.check_cancelled()
+        offset = 60*pair.NS
+        try:
+            active.check_cancelled()
+        except TimeoutError:
+            return
+        raise AssertionError("active window was extended")
+
+
+@unittest.skipUnless(os.getenv("NBSR_PAIR_ISOLATED")=="1", "disposable Linux tmpfs required")
+class Services(unittest.TestCase):
+    def setUp(self):
+        self.ctx = ExitStack()
+        self.addCleanup(self.ctx.close)
+        self.ctx.enter_context(patch.object(fixtures, "R", RUN))
+        f = self.fixture = fixtures.Joined()
+        self.addCleanup(f.doCleanups)
+        f.setUp()
+        from hashlib import sha256
+        for r in ROLES:
+            first = f.args["initial_frames"][r][1]
+            rows = [tuple(n+i*pair.NS for n in first) for i in range(3)]
+            raw = pair.encode(probe_record(f.f.e[r], rows))
+            f.f.raw[r] = raw
+            f.f.proposal["expected_digests"][r] = sha256(raw).hexdigest()
+        self.plan = f.prepare()
+        self.states = {}
+        for role in (*ROLES, "xdc"):
+            path = self.ctx.enter_context(tempfile.TemporaryDirectory())
+            fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+            self.ctx.callback(os.close, fd)
+            self.states[role] = fd
+
+    def _monitor_case(self, role, exercise):
+        import subprocess
+        from unittest.mock import Mock
+        import finite16k_supervisor75 as supervisor
+        claims = {}
+        def claim(r):
+            claims[r] = pair.claim_guest(self.plan, pair.pin(self.plan), r,
+                self.plan["roles"][r]["argv"], state_fd=self.states[r])["claim"]
+        for r in ROLES:
+            self.fixture.claim(r, active=claim)
+
+        def run(r):
+            active = pair.ActiveChecks(self.plan, pair.pin(self.plan), claims, r, lambda:None)
+            start = active.window.last_mono + 1
+            ticks = iter(range(start, start+500))
+            time.monotonic_ns.side_effect = ticks
+            time.clock_gettime_ns.side_effect = ticks
+            monitor = supervisor.Supervisor75(active, RAW, self.states[r])
+            child = Mock(spec=subprocess.Popen, pid=501, returncode=0)
+            child.poll.side_effect = [None,0,0]
+            child.wait.return_value = 0
+            guards = dict(counters=Mock(), progress=Mock(), guard=Mock(), security_snapshot=Mock(),
+                          sample=Mock(return_value=dict(cpu_max="100000 100000", now=1)))
+            guards["progress"].origin = {"origin_lo_ns":active.window.origin+19*pair.NS}
+            with (patch.object(service, "_identity"), patch.object(os,"sched_getaffinity",return_value={0,1}),
+                  patch.object(supervisor, "_child_identity", return_value=(501,12))):
+                exercise(monitor,child,guards)
+        self.fixture.claim(role, active=run)
+
+    def test_stop_receipts(self):
+        import finite16k_stop75 as stop
+        def exercise(r):
+            state = self.states[r]
+            claim = pair.claim_guest(self.plan, pair.pin(self.plan), r,
+                self.plan["roles"][r]["argv"], state_fd=state)["claim"]
+            path = self.fixture.paths[r]
+            with patch.object(pair,"linux_facts",return_value=dict(pair.linux_facts(), invocation="7"*32)):
+                with self.assertRaisesRegex(ValueError,"stop identity"):
+                    stop.record(r,self.plan,state)
+            self.assertTrue((path/(r+"-key.der")).exists())
+            with patch.dict(os.environ, SERVICE_RESULT="success", EXIT_CODE="exited", EXIT_STATUS="0"):
+                receipt = stop.record(r,self.plan,state)
+            self.assertEqual(receipt["claim_sha256"],pair.pin(claim))
+            self.assertEqual(receipt["tls_cleanup"],"MATERIAL_REMOVED")
+            self.assertEqual(os.listdir(path),["load-entry.claim"])
+            with self.assertRaises(FileExistsError):
+                stop.record(r,self.plan,state)
+        for role in ROLES:
+            self.fixture.claim(role,active=exercise)
+
+    def test_stop_foreign_file(self):
+        import finite16k_stop75 as stop
+        def exercise(r):
+            state = self.states[r]
+            pair.claim_guest(self.plan, pair.pin(self.plan), r,
+                self.plan["roles"][r]["argv"], state_fd=state)
+            path = self.fixture.paths[r]
+            (path/"unexpected").touch()
+            self.addCleanup((path/"unexpected").unlink)
+            with self.assertRaisesRegex(ValueError,"inventory"):
+                stop.record(r,self.plan,state)
+            self.assertTrue((path/(r+"-key.der")).exists())
+            self.assertIn(b"UNCONFIRMED",service._owned_file(state,"unit-"+r+".json",1024))
+        self.fixture.claim("source",active=exercise)
+
+    def test_resource_limits_and_isolation(self):
+        from finite16k_runtime75 import _limits, _isolation
+        fields = dict(NoNewPrivs="1", CapInh="0", CapPrm="0", CapEff="0", CapBnd="0", CapAmb="0")
+        host = dict(mnt="mnt:[1]", user="user:[2]")
+        private = dict(mnt="mnt:[3]", user="user:[4]")
+        _isolation(fields, private, host)
+        with self.assertRaises(ValueError):
+            _isolation(dict(fields, CapBnd="20"), private, host)
+        with self.assertRaises(ValueError):
+            _isolation(fields, dict(private, user=host["user"]), host)
+        with tempfile.TemporaryDirectory() as root:
+            group = Path(root)
+            for name, value in (("cpu.max","100000 100000"),("memory.max","536870912"),
+                                ("memory.swap.max","0"),("pids.max","128")):
+                (group/name).write_text(value)
+            self.assertEqual(_limits(group), "100000 100000")
+            (group/"cpu.max").write_text("max 100000")
+            with self.assertRaises(ValueError):
+                _limits(group)
+
+    def _resource_case(self, low):
+        from finite16k_runtime75 import Resources
+        from throttle_intervals import CounterWatch
+        def exercise(monitor, child, guards):
+            row = dict(cpu_max="100000 100000", now=1, memory=0, tasks=2, available=4*1024**3,
+                       disk_free=0 if low else 4*1024**3, task_bytes=0, tx=0, rx=0, drops=0,
+                       errors=0, oom=0, pids_denied=0, route="eth1")
+            with (patch.object(Resources,"security_snapshot"),
+                  patch.object(Resources,"sample",side_effect=[row,dict(row,now=2)]),
+                  patch.object(CounterWatch,"poll"), patch.object(CounterWatch,"result",return_value={})):
+                if low:
+                    with self.assertRaisesRegex(RuntimeError,"reserve"):
+                        monitor.resource_owner({}, guards["progress"])
+                    self.assertTrue(monitor.active.closed)
+                    child.poll.assert_not_called()
+                else:
+                    owner = monitor.resource_owner({}, guards["progress"])
+                    self.assertTrue(owner(child)["postflight"])
+                    with self.assertRaisesRegex(RuntimeError,"consumed"):
+                        owner(child)
+                with self.assertRaisesRegex(RuntimeError,"consumed"):
+                    monitor.resource_owner({}, guards["progress"])
+        self._monitor_case("source" if low else "destination", exercise)
+
+    def test_resource_owner_once(self):
+        self._resource_case(False)
+
+    def test_resource_reserve_before_child(self):
+        self._resource_case(True)
+
+    def test_supervisor75_key_loss_after_signature_stops_ack(self):
+        def exercise(monitor, child, guards):
+            observation = monitor.observe()
+            statement = dict(native_admission=False, pair_sha256=monitor.digest,
+                             claims_sha256=monitor.claim_digest,
+                             observations={monitor.role:pair.pin(observation)})
+            (self.fixture.paths[monitor.role]/(monitor.role+"-key.der")).unlink()
+            with self.assertRaises(FileNotFoundError):
+                monitor.confirm_readback(statement)
+            self.assertTrue(monitor.active.closed)
+            with self.assertRaisesRegex(RuntimeError, "consumed"):
+                monitor.supervise(child, **guards)
+            child.poll.assert_not_called()
+        self._monitor_case("destination", exercise)
+
+    def test_supervisor75_wrong_readback_cannot_reopen(self):
+        def exercise(monitor, child, guards):
+            observation = monitor.observe()
+            statement = dict(native_admission=False, pair_sha256=monitor.digest,
+                             claims_sha256=monitor.claim_digest,
+                             observations={monitor.role:"0"*64})
+            with self.assertRaisesRegex(ValueError, "scope"):
+                monitor.confirm_readback(statement)
+            statement["observations"][monitor.role] = pair.pin(observation)
+            with self.assertRaisesRegex(RuntimeError, "consumed"):
+                monitor.confirm_readback(statement)
+        self._monitor_case("source", exercise)
+
+    def test_supervisor75_owned_endpoint_and_tls_postflight(self):
+        def exercise(monitor, child, guards):
+            result = monitor.supervise(child, **guards)
+            self.assertTrue(result["postflight"] and result["reaped"])
+            self.assertFalse(result["native_admission"])
+            guards["guard"].sample.assert_called_once()
+            guards["counters"].poll.assert_called_with(force=True)
+            with self.assertRaisesRegex(RuntimeError,"consumed"):
+                monitor.supervise(child, **guards)
+        for role in ROLES:
+            self._monitor_case(role, exercise)
+            for r in ROLES:
+                (self.fixture.paths[r]/"load-entry.claim").unlink()
+                os.unlink("load-entry.claim",dir_fd=self.states[r])
+
+    def test_supervisor75_child_command_and_parent(self):
+        import subprocess
+        import sys
+        import finite16k_supervisor75 as supervisor
+        args = [sys.executable, "-I", "-B", "-c", "import sys; sys.stdin.read()"]
+        row = dict(scope=dict(role="source", service="fixture.service"), argv=args)
+        with subprocess.Popen(args, stdin=subprocess.PIPE) as idle:
+            try:
+                with patch.object(supervisor, "read_cgroup", return_value="/system.slice/fixture.service"):
+                    pid, ticks = supervisor._child_identity(idle, "source", row)
+                    self.assertEqual(pid, idle.pid)
+                    self.assertGreater(ticks, 0)
+                    with self.assertRaisesRegex(ValueError, "command changed"):
+                        supervisor._child_identity(idle, "source", dict(row, argv=args+["extra"]))
+            finally:
+                supervisor._reap(idle)
+
+    def test_supervisor75_clock_veto_reaps_real_idle_child(self):
+        import subprocess
+        import sys
+        def exercise(monitor, child, guards):
+            def veto():
+                raise TimeoutError("XDC veto")
+            monitor.active.cancel = veto
+            with subprocess.Popen([sys.executable,"-I","-B","-c","import sys; sys.stdin.read()"],
+                                  stdin=subprocess.PIPE) as idle:
+                with self.assertRaisesRegex(TimeoutError,"XDC veto"):
+                    monitor.supervise(idle, **guards)
+                self.assertIsNotNone(idle.poll())
+                self.assertTrue(monitor.evidence["reaped"])
+                self.assertFalse(monitor.evidence["postflight"])
+                guards["guard"].sample.assert_not_called()
+        self._monitor_case("destination", exercise)
+
+    def _active_veto_case(self, role, signed=False):
+        """Inject a local veto after sampling. The pipe alone remains silent and open."""
+        import signal
+        import subprocess
+        import sys
+
+        def exercise(monitor, child, guards):
+            with ExitStack() as stack:
+                host, guest = channel()
+                for link in (host, guest):
+                    stack.callback(link._stdin.close)
+                    stack.callback(link._stdout.close)
+
+                def check():
+                    service._channel_check(guest)
+                    if monitor.evidence["samples"]:
+                        raise TimeoutError("injected local veto")
+
+                reason = "injected local veto"
+                if signed:
+                    from finite16k_veto import GuestFeed, enrollment, message
+                    key = fixture_key()
+                    name, record = enrollment(key.public_key().public_bytes_raw())
+                    release = ({"sha256":{name:pair.pin(record)}},{},{"site_public":"0"*64})
+                    monitor._counters = guards["counters"]
+                    feed = GuestFeed(monitor, guest, release, "a"*64)
+                    window = monitor.active.window
+                    stamp = max(window.last_mono+1, window.origin+3*pair.NS)
+                    n = (stamp-window.origin)//pair.NS+1
+                    def tick(*args):
+                        nonlocal stamp
+                        stamp += 1
+                        return stamp
+                    time.monotonic_ns.side_effect = tick
+                    time.clock_gettime_ns.side_effect = tick
+                    sig = key.sign(message(role,monitor.digest,"a"*64,n))
+                    os.write(host._stdin.fileno(), f"!{n:02d}:{sig.hex()}\n".encode())
+                    a,b = os.pipe()
+                    stack.callback(os.close,a)
+                    stack.callback(os.close,b)
+                    feed.arm(b)
+                    def expire(*args,**kwargs):
+                        nonlocal stamp
+                        stamp = feed.until
+                    guards["guard"].sample.side_effect = expire
+                    reason = "paired clock veto expired"
+                else:
+                    monitor.active.cancel = check
+                with subprocess.Popen([sys.executable, "-I", "-B", "-c", "import sys; sys.stdin.read()"],
+                                      stdin=subprocess.PIPE) as idle:
+                    with self.assertRaisesRegex(TimeoutError, reason):
+                        monitor.supervise(idle, **guards)
+                    self.assertEqual(idle.poll(), -signal.SIGKILL)
+                service._channel_check(guest)
+                guards["guard"].sample.assert_called_once()
+                self.assertTrue(monitor.evidence["reaped"])
+                self.assertFalse(monitor.evidence["postflight"])
+                monitor.active.cancel = lambda: None
+                with self.assertRaisesRegex(RuntimeError, "active checks closed"):
+                    monitor.active.check_cancelled()
+        self._monitor_case(role, exercise)
+
+    def test_source_veto_during_active_work(self):
+        self._active_veto_case("source")
+
+    def test_destination_veto_during_active_work(self):
+        self._active_veto_case("destination")
+
+    def test_supervisor75_source_silent_signed_channel(self):
+        self._active_veto_case("source", signed=True)
+
+    def test_supervisor75_destination_silent_signed_channel(self):
+        self._active_veto_case("destination", signed=True)
+
+    def test_supervisor75_original_cutoff_exclusive(self):
+        def exercise(monitor, child, guards):
+            cutoff = monitor.active.window.origin + 60*pair.NS
+            def expire(role):
+                time.monotonic_ns.side_effect = lambda:cutoff
+                time.clock_gettime_ns.side_effect = lambda _:cutoff
+                return dict(cpu_max="100000 100000", now=1)
+            guards["sample"].side_effect = expire
+            with self.assertRaisesRegex(TimeoutError,"active cutoff"):
+                monitor.supervise(child, **guards)
+            self.assertEqual(monitor.evidence["active_cutoff_ns"], cutoff)
+            self.assertEqual(len(monitor.evidence["samples"]),1)
+            self.assertIn("counter_trace", monitor.evidence)
+            self.assertTrue(monitor.evidence["reaped"])
+        self._monitor_case("destination", exercise)
+
+    def test_supervisor75_unconfirmed_exit_remains_unresolved(self):
+        import subprocess
+        def exercise(monitor, child, guards):
+            guards["security_snapshot"].side_effect = ValueError("refused")
+            child.wait.side_effect = subprocess.TimeoutExpired("owned",1)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                monitor.supervise(child, **guards)
+            child.kill.assert_called_once()
+            self.assertFalse(monitor.evidence["reaped"])
+            self.assertEqual(monitor.evidence["failure"], "ValueError")
+            self.assertEqual(monitor.evidence["reap_failure"], "TimeoutExpired")
+        self._monitor_case("source", exercise)
+
+    def test_supervisor75_rejects_replaced_tls_key(self):
+        def exercise(monitor, child, guards):
+            def remove_key(role):
+                (self.fixture.paths[role]/(role+"-key.der")).unlink()
+                return dict(cpu_max="100000 100000", now=1)
+            guards["sample"].side_effect = remove_key
+            with self.assertRaises(FileNotFoundError):
+                monitor.supervise(child, **guards)
+            self.assertTrue(monitor.evidence["reaped"])
+            self.assertFalse(monitor.evidence["postflight"])
+        self._monitor_case("source", exercise)
+
+    def test_altered_staging_and_pair_refused(self):
+        with self.assertRaisesRegex(ValueError, "package"):
+            service.inputs(RAW+b" ")
+        data = service.inputs(RAW)
+        for r in ROLES:
+            args = self.plan["roles"][r]["argv"]
+            pos = args.index("16000")
+            args[pos] = "20000"
+            with self.assertRaisesRegex(ValueError, "service and holder"):
+                service.validate_pair(data, self.plan, pair.pin(self.plan))
+            args[pos] = "16000"
+        self.plan["native_admission"] = True
+        with self.assertRaisesRegex(ValueError, "unsupported authority"):
+            service.validate_pair(data, self.plan, pair.pin(self.plan))
+        for fd in self.states.values():
+            self.assertEqual(os.listdir(fd), [])
+
+    def test_same_run_different_certificate_pair_refused(self):
+        self.plan["lease"]["destination"]["binding"]["source_cert"] = "0"*64
+        with self.assertRaisesRegex(ValueError, "different TLS pair"):
+            service.validate_pair(service.inputs(RAW), self.plan, pair.pin(self.plan))
+        for fd in self.states.values():
+            self.assertEqual(os.listdir(fd), [])
+
+    def test_persistent_claim_survives_failure_of_tls_claim(self):
+        role = "source"
+        existing = self.fixture.paths[role]/"load-entry.claim"
+        existing.write_text("prior attempt")
+        def consume(r):
+            pair.claim_guest(self.plan, pair.pin(self.plan), r, self.plan["roles"][r]["argv"],
+                             state_fd=self.states[r])
+        with self.assertRaises(FileExistsError):
+            self.fixture.claim(role, active=consume)
+        self.assertEqual(existing.read_text(), "prior attempt")
+        existing.unlink()
+        with self.assertRaises(FileExistsError):
+            self.fixture.claim(role, active=consume)
+        self.assertFalse(existing.exists())
+
+    def test_partner_eof_consumes_controller_attempt_and_closes_both_inputs(self):
+        links = {r:channel() for r in ROLES}
+        for endpoints in links.values():
+            for link in endpoints:
+                self.ctx.callback(link._stdin.close)
+                self.ctx.callback(link._stdout.close)
+        ticks = self.plan["prepared"]
+        watch = ClockWatch(RUN, self.plan["t0"], clock=lambda:ticks)
+        for r in ROLES:
+            first = self.plan["roles"][r]["first_sample"]
+            watch.rows[r] = [tuple(n+i*pair.NS for n in first) for i in range(19)]
+        watch.bind(self.plan)
+        links["source"][1].close_input()
+        with patch.object(time, "monotonic_ns", lambda:ticks), self.assertRaises(EOFError):
+            service.coordinate(RAW, self.plan, pair.pin(self.plan), watch,
+                               {r:links[r][0] for r in ROLES}, self.states["xdc"],
+                               issuer=service.permit.Issuer(self.plan, service.INPUT_SHA))
+        self.assertTrue(watch.failed)
+        self.assertEqual(os.listdir(self.states["xdc"]), ["load-entry.claim"])
+        for host, guest in links.values():
+            self.assertTrue(host._stdin.closed)
+            self.assertEqual(os.read(guest._stdout.fileno(), 1), b"")
+
+    def test_signature_requires_exact_pair_observation_and_external_key(self):
+        permit = service.permit
+        key = fixture_key()
+        public = key.public_key().public_bytes_raw()
+        requests = {r:dict(role=r) for r in ROLES}
+        observed = {r:dict(tls=r) for r in ROLES}
+        stmt = permit.transcript(self.plan, service.INPUT_SHA, {},
+                                 {r:pair.pin(requests[r]) for r in ROLES},
+                                 {r:pair.pin(observed[r]) for r in ROLES}, dict(count=3, sha256="1"*64))
+        def sign():
+            return dict(statement=stmt, reply={}, signature=key.sign(permit.DOMAIN+pair.encode(stmt)).hex())
+        def check(frame, trust=public):
+            return permit.verify(frame, trust, self.plan, service.INPUT_SHA, {}, "source",
+                                 requests["source"], observed["source"])
+        frame = sign()
+        self.assertEqual(check(frame), stmt)
+        with self.assertRaisesRegex(ValueError, "signature"):
+            check(frame, Ed25519PrivateKey.from_private_bytes(bytes(range(1,33))).public_key().public_bytes_raw())
+        for bad in ({}, dict(frame, public=public.hex()), dict(frame, signature="0"*128)):
+            with self.assertRaises(ValueError):
+                check(bad)
+        stmt["clocks"]["count"] = 4
+        with self.assertRaisesRegex(ValueError, "signature"):
+            check(frame)
+        stmt["clocks"]["count"] = 3
+        stmt["observations"]["destination"] = "a"*64
+        with self.assertRaisesRegex(ValueError, "signature"):
+            check(frame)
+        stmt["native_admission"] = True
+        with self.assertRaisesRegex(ValueError, "scope"):
+            check(sign())
+        stmt["native_admission"] = False
+        requests["source"]["nonce"] = "different"
+        with self.assertRaisesRegex(ValueError, "observation"):
+            check(sign())
+
+    def test_new_key_per_attempt_and_refusal_on_rebinding(self):
+        permit = service.permit
+        first = permit.Issuer(self.plan, service.INPUT_SHA)
+        other = permit.Issuer(self.plan, service.INPUT_SHA)
+        self.addCleanup(other.close)
+        self.addCleanup(first.close)
+        public = first.service_args("source")[-1]
+        self.assertEqual(public, first.service_args("destination")[-1])
+        self.assertNotEqual(public, other.service_args("source")[-1])
+        with self.assertRaisesRegex(ValueError, "outside original"):
+            first.issue(dict(self.plan, t0=0), service.INPUT_SHA, {}, {}, {}, None, None, None, 0)
+        with self.assertRaisesRegex(ValueError, "inactive"):
+            first.service_args("source")
+
+    def test_failed_signing_exchange_burns_issuer(self):
+        from unittest.mock import Mock
+        issuer = service.permit.Issuer(self.plan, service.INPUT_SHA)
+        challenge = Mock()
+        challenge.answer.side_effect = TimeoutError
+        args = (self.plan, service.INPUT_SHA, {}, {}, {}, challenge, self.states["xdc"], None, 0)
+        with self.assertRaises(TimeoutError):
+            issuer.issue(*args)
+        with self.assertRaisesRegex(ValueError, "consumed"):
+            issuer.issue(*args)
+        challenge.answer.assert_called_once()
+        self.assertEqual(os.listdir(self.states["xdc"]), [])
+
+    def stage_source(self):
+        # Only used inside the disposable container with a private tmpfs mounted at /home.
+        self.assertTrue(os.path.ismount("/home"))
+        target = service.inputs(RAW)["config"]["source"]
+        checkout = Path(target["checkout"])
+        self.assertFalse(checkout.parent.exists())
+        checkout.mkdir(parents=True)
+        stage = Path(target["build_manifest"]).parent
+        stage.mkdir(mode=0o700)
+        state = stage/"entry-state"
+        state.mkdir(mode=0o700)
+        fd = os.open(state, os.O_RDONLY|os.O_DIRECTORY)
+        self.ctx.callback(os.close, fd)
+        self.states["source"] = fd
+        binary = Path(target["binaries"])/service.PROGRAMS["source"]
+        binary.parent.mkdir()
+        shutil.copyfile(Path(os.environ["NBSR_TEST_BINARIES"])/binary.name, binary)
+        binary.chmod(0o500)
+
+    def clock_exchange(self, admin, links, clock):
+        from unittest.mock import Mock
+        from threading import Event
+        from phases import Phases
+        import json
+        t0 = self.plan["t0"]
+        now = t0-pair.NS
+        barrier, publish, resume, archive = (Event() for _ in range(4))
+        clocks, processes = {}, {}
+        for index, role in enumerate(ROLES):
+            clocks[role] = Mock()
+            clocks[role].read_line.return_value = json.dumps([RUN, role, pair.TARGETS[role][1]]).encode()+b"\n"
+            processes[role] = Mock(pid=index+1, stdin=clocks[role]._stdin, stdout=clocks[role]._stdout)
+            processes[role].poll.return_value = None
+        def tick():
+            return clock() if now is None else now
+        def wait(delay):
+            nonlocal now
+            if now == t0+18*pair.NS+500:
+                now = None
+                barrier.set()
+                if not resume.wait(2):
+                    return True
+                # Do not rewind the fixture after real pipe I/O. The watch still checks the round deadline.
+                now = max(clock(), t0+19*pair.NS+500)
+            elif now == t0+119*pair.NS+500:
+                publish.set()
+                if not archive.wait(2):
+                    return True
+                now += pair.NS
+            else:
+                now = t0+((now-t0)//pair.NS+1)*pair.NS+500
+            return False
+        def sample(link, index, **kw):
+            role = "source" if link is clocks["source"] else "destination"
+            return tuple(n+index*pair.NS for n in self.plan["roles"][role]["first_sample"])
+        with (patch.object(time, "monotonic_ns", tick),
+              patch("finite16k_clock.sample", side_effect=sample),
+              patch("holder_clock_settlement.settlement", return_value=lambda end:True)):
+            experimental = "clock_policy" in self.plan
+            owner = launcher.ObservedSession if experimental else service.ServiceClocks
+            session = owner(t0, clocks, processes)
+            session.stop.wait = wait
+            with session:
+                try:
+                    self.assertTrue(barrier.wait(1), repr(session.error))
+                    frames, inputs = session.watch.lease_inputs(self.fixture.f.e)
+                    self.assertEqual(frames, self.fixture.args["initial_frames"])
+                    self.assertEqual(inputs["records"], self.fixture.f.raw)
+                    self.assertEqual(inputs["expected_digests"], self.fixture.f.proposal["expected_digests"])
+                    phases = Phases(t0/pair.NS, clock=lambda:tick()/pair.NS)
+                    report = admin.exchange(session, {r:links[r][0] for r in ROLES}, self.states["xdc"])
+                    if experimental:
+                        session.check_active(self.plan, report["transcript_sha256"])
+                        self.assertFalse(any(ev.is_set() for ev in session.veto.values()))
+                    self.assertEqual(report["administrative"], self.plan["administrative"])
+                    self.assertEqual(report["pair_sha256"], pair.pin(self.plan))
+                    with self.assertRaisesRegex(ValueError, "unavailable"):
+                        admin.exchange(session, {}, self.states["xdc"])
+                    resume.set()
+                    self.assertTrue(publish.wait(2), (repr(session.error), session.thread.is_alive(), now, t0))
+                    def save(receipt):
+                        self.assertEqual(receipt["transcript_sha256"],report["transcript_sha256"])
+                        return json.loads(json.dumps(receipt))
+                    begin = session.watch.begin_archive
+                    def start(saved, owner):
+                        deadline = begin(saved, owner)
+                        archive.set()
+                        return deadline
+                    with patch.object(session.watch, "begin_archive", start):
+                        final = session.finish(report, phases, save)
+                    self.assertEqual(final["transcript_sha256"],report["transcript_sha256"])
+                    self.assertFalse(final["future_drift_guarantee"])
+                    if experimental:
+                        self.assertEqual(final["clock_policy"], launcher.observed_policy())
+                    for proc in processes.values():
+                        proc.poll.return_value = 0
+                    return report
+                finally:
+                    resume.set()
+                    archive.set()
+
+    def test_untied_or_replaced_administrative_role_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "stage the bound"):
+            launcher.AdministrativeSession(self.plan)
+        bound = launcher.bind_administrative_pair(self.plan)
+        self.assertNotEqual(pair.pin(bound), pair.pin(self.plan))
+        self.assertNotIn("administrative", self.plan)
+        bound["administrative"]["roles"]["source"] = bound["administrative"]["roles"]["destination"]
+        with self.assertRaisesRegex(ValueError, "different administrative"):
+            launcher.AdministrativeSession(bound)
+        self.assertTrue(all(not os.listdir(fd) for fd in self.states.values()))
+
+    def test_payload_replacement_before_service_arguments(self):
+        bound = launcher.bind_administrative_pair(self.plan)
+        pins = bound["administrative"]["payload_sha256"]
+        self.assertEqual(pins, {r:launcher.PAYLOADS[r][1] for r in ROLES})
+        admin = launcher.AdministrativeSession(bound)
+        self.addCleanup(admin.close)
+        with patch.dict(launcher.PAYLOADS, destination=(launcher.PAYLOADS["destination"][0],"0"*64)):
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                admin.service_arguments()
+        with self.assertRaisesRegex(ValueError,"already issued"):
+            admin.service_arguments()
+        pins["destination"] = pins["source"]
+        with self.assertRaisesRegex(ValueError,"different administrative"):
+            launcher.AdministrativeSession(bound)
+        self.assertTrue(all(not os.listdir(fd) for fd in self.states.values()))
+
+    def test_admin_archive_changed_after_pair_preparation(self):
+        bound = launcher.bind_administrative_pair(self.plan)
+        admin = launcher.AdministrativeSession(bound)
+        self.addCleanup(admin.close)
+        with patch.object(launcher, "ADMIN_SHA", "0"*64):
+            with self.assertRaisesRegex(ValueError, "unreviewed"):
+                admin.service_arguments()
+        with self.assertRaisesRegex(ValueError, "already issued"):
+            admin.service_arguments()
+
+    def test_admin_change_after_arguments_closes_both_pipes(self):
+        self._change_after_arguments(patch.object(launcher, "ADMIN_SHA", "f"*64), "unreviewed")
+
+    def test_payload_change_after_arguments_closes_both_pipes(self):
+        change = patch.dict(launcher.PAYLOADS,source=(launcher.PAYLOADS["source"][0],"f"*64))
+        self._change_after_arguments(change, "digest mismatch")
+
+    def _change_after_arguments(self, change, reason):
+        from threading import Event
+        from unittest.mock import Mock
+        admin = launcher.AdministrativeSession(launcher.bind_administrative_pair(self.plan))
+        self.ctx.callback(admin.close)
+        admin.service_arguments()
+        links = {}
+        for role in ROLES:
+            links[role], peer = channel()
+            for link in (links[role],peer):
+                self.ctx.callback(link._stdin.close)
+                self.ctx.callback(link._stdout.close)
+        session = Mock(stop=Event(),watch=ClockWatch(RUN, self.plan["t0"]))
+        with change:
+            with self.assertRaisesRegex(ValueError, reason):
+                admin.exchange(session, links, self.states["xdc"])
+        session.exchange.assert_not_called()
+        self.assertTrue(session.stop.is_set())
+        self.assertTrue(session.watch.failed)
+        self.assertTrue(all(link._stdin.closed for link in links.values()))
+        self.assertEqual(os.listdir(self.states["xdc"]), [])
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            admin.exchange(session, links, self.states["xdc"])
+
+    def test_experimental_cancellation_between_partial_reads(self):
+        from threading import Event
+        from unittest.mock import Mock
+        session = Mock(stop=Event(),veto={r:Event() for r in ROLES})
+        host,guest = channel()
+        for link in (host,guest):
+            self.ctx.callback(link._stdin.close)
+            self.ctx.callback(link._stdout.close)
+        cutoff = time.monotonic_ns()+2*pair.NS
+        os.write(guest._stdin.fileno(),b"partial")
+        watched = launcher._WatchedLink(session,self.plan,host)
+        original = host.read_line
+        def interrupted(until):
+            self.assertLess(until,cutoff)
+            try:
+                return original(until)
+            finally:
+                session.stop.set()
+        with patch.object(host,"read_line",side_effect=interrupted):
+            with self.assertRaises(InterruptedError):
+                watched.read_line(cutoff)
+        self.assertEqual(host._pending,b"partial")
+        with self.assertRaises(InterruptedError):
+            watched.write_frame(b"blocked\n",cutoff)
+
+    def test_experimental_service_veto(self):
+        for side in ("_stdin","_stdout"):
+            with self.subTest(side=side):
+                host, guest = channel()
+                for link in (host,guest):
+                    self.ctx.callback(link._stdin.close)
+                    self.ctx.callback(link._stdout.close)
+                service._channel_check(guest)
+                getattr(host,side).close()
+                with self.assertRaises(InterruptedError):
+                    service._channel_check(guest)
+
+    def test_experimental_guest_policy(self):
+        policy = launcher.observed_policy()
+        self.assertTrue(service._observed(dict(clock_policy=policy)))
+        for change in (dict(rounds=127),dict(bracket_ns=250000001),dict(future_drift_guarantee=0)):
+            with self.assertRaisesRegex(ValueError,"unsupported"):
+                service._observed(dict(clock_policy=policy | change))
+
+    def test_experimental_profile_is_not_interchangeable(self):
+        bound = launcher.bind_administrative_pair(self.plan, experimental=True)
+        with self.assertRaisesRegex(ValueError,"outside XDC"):
+            launcher.AdministrativeSession(bound)
+        bound["clock_policy"]["rounds"] = 127
+        with self.assertRaisesRegex(ValueError,"changed experimental"):
+            launcher.AdministrativeSession(bound,experimental=True)
+
+    def test_control_stage_binding(self):
+        import json
+        from io import BytesIO
+        from zipfile import ZipFile
+        from hashlib import sha256
+        plan = launcher.bind_administrative_pair(self.plan,experimental=True)
+        admin = launcher.AdministrativeSession(plan,experimental=True)
+        self.addCleanup(admin.close)
+        with self.assertRaises(ValueError):
+            admin.control_stages()
+        args = admin.service_arguments()
+        stages = admin.control_stages()
+        roles = launcher._administrative_inputs()[3]
+        for r,blob in stages.items():
+            self.assertLessEqual(len(blob),2097152)
+            with ZipFile(BytesIO(blob)) as archive:
+                self.assertEqual(archive.read("pair.json"),pair.encode(plan))
+                collector = archive.read("collector.zip")
+                self.assertEqual(sha256(collector).hexdigest(),plan["collector_sha256"])
+                with ZipFile(BytesIO(collector)) as scripts:
+                    self.assertEqual(len(scripts.namelist()),123)
+                    self.assertIn("scripts/performance/linux_native_finite_endpoint.py",scripts.namelist())
+                self.assertFalse(any(k.startswith("bin/") for k in archive.namelist()))
+                self.assertEqual(archive.getinfo("entry-state/").external_attr >> 16,0o40700)
+                info = json.loads(archive.read("stage.json"))
+                self.assertEqual(info["role"],r)
+                self.assertFalse(info["native_admission"])
+                self.assertEqual(info["binary"],roles[r]["binary"])
+                self.assertEqual(info["xdc_public"],args[r][-1])
+                start = roles[r]["actions"]["start_endpoint"]
+                full = start["systemd"]+["--"]+start["program"]+list(args[r][2:])
+                self.assertEqual(info["action_sha256"]["start_endpoint"],
+                                 sha256("\0".join(full).encode()).hexdigest())
+        with self.assertRaises(ValueError):
+            launcher._control_stage(plan,"source",roles["source"],args["destination"])
+        admin.close()
+        with self.assertRaises(ValueError):
+            admin.control_stages()
+
+    def test_substituted_service_install(self):
+        plan = launcher.bind_administrative_pair(self.plan,experimental=True)
+        plan["service_receipts"]["source"]["inode"] += 1
+        with self.assertRaisesRegex(ValueError,"changed service archive"):
+            launcher.AdministrativeSession(plan,experimental=True)
+        self.assertTrue(all(not os.listdir(fd) for fd in self.states.values()))
+
+    def test_verified_selection(self):
+        from zipfile import ZipFile
+        from io import BytesIO
+        import sphere16k_delta as delta
+        import finite16k_selection as selection
+        bound = launcher.bind_administrative_pair(self.plan,experimental=True)
+        bound["delta_receipts"]["source"]["inode"] += 1
+        with self.assertRaisesRegex(ValueError,"changed archive"):
+            launcher.AdministrativeSession(bound,experimental=True)
+        parent = Path(self.ctx.enter_context(tempfile.TemporaryDirectory()))
+        checkout = parent/"repo"
+        stage = parent/"stage"
+        stage.mkdir()
+        fd = os.open(stage,os.O_RDONLY|os.O_DIRECTORY)
+        self.ctx.callback(os.close,fd)
+        blob,expected = launcher._collector()
+        (stage/"collector.zip").write_bytes(blob)
+        _,raw,changed = delta.delta()
+        archive = parent/delta.NAME
+        archive.write_bytes(raw)
+        archive.chmod(0o400)
+        with ZipFile(BytesIO(blob)) as ref:
+            for name in expected:
+                if name not in changed:
+                    path = checkout/name
+                    path.parent.mkdir(parents=True,exist_ok=True)
+                    path.write_bytes(ref.read(name))
+                    path.chmod(0o400)
+        data = service.inputs(RAW)
+        for role in ROLES:
+            data["config"][role]["checkout"] = str(checkout)
+            receipt = bound["delta_receipts"][role]
+            receipt.update(device=archive.stat().st_dev,inode=archive.stat().st_ino)
+            with service._selection(data,bound,role,fd,stage) as selected:
+                self.assertEqual((selected/selection.ANCHOR).resolve(),checkout/selection.ANCHOR)
+                self.assertTrue((selected/selection.ENDPOINT).is_file())
+                self.assertFalse((checkout/selection.ENDPOINT).exists())
+            self.assertFalse(selected.exists())
+            receipt["inode"] += 1
+            with self.assertRaisesRegex(ValueError,"different transferred"):
+                with service._selection(data,bound,role,fd,stage):
+                    self.fail("accepted substituted archive")
+
+    def test_experimental_paired_pipes(self):
+        with patch.dict(os.environ, NBSR_SERVICE_TMPFS="0"):
+            self._paired_pipes(True)
+
+    def test_paired_pipes_and_persistent_consumption(self):
+        self._paired_pipes(False)
+
+    def _paired_pipes(self,experimental):
+        self.plan = launcher.bind_administrative_pair(self.plan,experimental=experimental)
+        if os.getenv("NBSR_SERVICE_TMPFS") == "1":
+            self.stage_source()
+        links = {r:channel() for r in ROLES}
+        for endpoints in links.values():
+            for link in endpoints:
+                self.ctx.callback(link._stdin.close)
+                self.ctx.callback(link._stdout.close)
+        ctx = multiprocessing.get_context("fork")
+        children = {}
+        senders = {}
+        real = time.monotonic_ns
+        start = real()
+        def clock():
+            return self.plan["prepared"]+real()-start
+        t0 = self.plan["t0"]
+        try:
+            for r in ROLES:
+                receiver, senders[r] = ctx.Pipe(duplex=False)
+                self.ctx.callback(senders[r].close)
+                proc = ctx.Process(target=child, args=(r,self.plan,self.states[r],links,clock,receiver))
+                proc.start()
+                receiver.close()
+                children[r] = proc
+            for host, guest in links.values():
+                guest.close_input()
+                guest._stdout.close()
+            # The private key does not exist until after both forks.
+            admin = launcher.AdministrativeSession(self.plan,experimental=experimental)
+            self.ctx.callback(admin.close)
+            args = admin.service_arguments()
+            if os.getenv("NBSR_SERVICE_TMPFS") == "1":
+                from io import BytesIO
+                from zipfile import ZipFile
+                stage = Path(service.inputs(RAW)["config"]["source"]["build_manifest"]).parent
+                with ZipFile(BytesIO(admin.control_stages()["source"])) as archive:
+                    for name in archive.namelist():
+                        if name == "entry-state/":
+                            continue
+                        self.assertEqual(Path(name).name,name)
+                        with (stage/name).open("xb") as f:
+                            f.write(archive.read(name))
+            for role, sender in senders.items():
+                sender.send_bytes(" ".join(args[role]).encode("ascii"))
+            report = self.clock_exchange(admin, links, clock)
+            for fd in self.states.values():
+                with self.assertRaises(FileExistsError):
+                    service.permit.consume_release(fd, {}, ready_ns=clock()+pair.NS, clock=clock)
+            self.assertIs(report["native_admission"], False)
+            self.assertEqual(report["status"], "PAIRED_SERVICE_READBACK_ONLY")
+            for r, proc in children.items():
+                proc.join(timeout=2)
+                self.assertEqual(proc.exitcode, 0)
+                claim = report["claims"][r]
+                self.assertEqual(claim["pid"], proc.pid)
+                self.assertEqual(links[r][0]._pending, b"")
+                self.assertEqual(os.read(links[r][0]._stdout.fileno(), 1), b"")
+                pair._check_claim(self.states[r], claim)
+                if r == "source" and os.getenv("NBSR_SERVICE_TMPFS") == "1":
+                    import finite16k_stop75 as stop
+                    from contextlib import chdir
+                    target = service.inputs(RAW)["config"][r]
+                    script = Path(target["build_manifest"]).parent/"finite16k_stop75.py"
+                    self.assertEqual(script.read_bytes(),Path(stop.__file__).read_bytes())
+                    def post(role):
+                        facts = dict(pair.linux_facts(), invocation=claim["invocation"])
+                        with patch.object(pair,"linux_facts",return_value=facts), chdir(target["checkout"]):
+                            receipt = runpy.run_path(str(script))["entry"](role)
+                        self.assertEqual(receipt["claim_sha256"],pair.pin(claim))
+                    self.fixture.claim(r,active=post,elapsed_ns=61*pair.NS)
+                (self.fixture.paths[r]/"load-entry.claim").unlink()
+                with self.assertRaises(FileExistsError):
+                    pair.claim_once(self.states[r], claim, ready_ns=clock()+pair.NS, clock=clock)
+            with self.assertRaises(FileExistsError):
+                pair.claim_once(self.states["xdc"], {}, ready_ns=clock()+pair.NS, clock=clock)
+        finally:
+            for proc in children.values():
+                if proc.is_alive():
+                    proc.kill()
+                proc.join(timeout=2)
+                proc.close()

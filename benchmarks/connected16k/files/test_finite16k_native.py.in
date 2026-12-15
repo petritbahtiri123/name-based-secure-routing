@@ -1,0 +1,193 @@
+"""Offline package tests. Fixed testing identity, no dispatch."""
+from copy import deepcopy
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock,patch
+from zipfile import ZipFile
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+import launch_sphere16k_75 as launch
+import sphere16k_native as native
+from sphere16k_session import AdministrativeKey, current_native
+from finite16k_exchange import PairedIssuer
+from finite16k_release import verified_release
+from finite16k_traffic import verify_actions
+from finite16k_owner import validate_scope
+
+NS=10**9
+
+
+def fixture_pair(package):
+    _,data,_,_=package.release
+    roles={}
+    lease=dict(mode="EXPERIMENTAL_XDC_LIVE_V1",native_admission=True,reserve_ns=NS)
+    for i,r in enumerate(launch.ROLES,1):
+        host,boot=launch.TARGETS[r]
+        start=1000*i*NS
+        fixed=data[r]
+        scope=dict(run=launch.RUN,host=host,boot=boot,role=r,service=fixed["service"],
+                   argv_sha256=fixed["argv_sha256"],origin_ns=start,
+                   readiness_ns=start+20*NS,active_ns=start+60*NS)
+        roles[r]=dict(scope=scope,argv=fixed["argv"])
+        lease[r]=dict(t0_remote_lo_ns=start,t0_remote_hi_ns=start+1000,
+                      not_after_ns=start+75*NS,active_cutoff_ns=start+60*NS,
+                      coverage_until_ns=start+60*NS+1000,
+                      binding=dict(unit=fixed["holder_unit"],boot=boot,run=launch.RUN,role=r))
+    return dict(roles=roles,lease=lease,run=launch.RUN,clock_policy=launch.observed_policy(),
+                native_admission=True,administrative=package.binding(),t0=100*NS,prepared=104*NS,
+                collector_sha256=launch.COLLECTOR_SHA,delta_receipts=launch._delta_receipts(),
+                service_receipts=launch._installed_services())
+
+
+class Native(unittest.TestCase):
+    def setUp(self):
+        key=Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+        with patch("sphere16k_session.Ed25519PrivateKey") as provider:
+            provider.generate.return_value=key
+            self.owner=self.enterContext(AdministrativeKey())
+        self.package=self.owner.native_package()
+
+    def receipts(self):
+        return {r:dict(archive=sha256(self.package.raw).hexdigest(),
+                       statement=self.owner._deployment,public_sha256=sha256(self.package.public).hexdigest(),
+                       host=launch.TARGETS[r][0],boot=launch.TARGETS[r][1],temporary_file_closed=True,
+                       check=dict(run=launch.RUN,role=r,inventory_verified=True,
+                                  traffic_started=False,signing_key_configured=True,blockers=[]))
+                for r in launch.ROLES}
+
+    def test_signed_manifest_and_peer_file_are_distinct(self):
+        from sphere16k_result import evidence_pins
+        data=deepcopy(self.package.check()[1])
+        pins=evidence_pins(data)
+        self.assertEqual(pins["build_manifest_sha256"],
+                         "5b0cf24a1d1fec9753a0b58962352869ec0667bd7c9b2f19c96efa56dd704d1f")
+        self.assertNotEqual(pins["build_manifest_sha256"],data["index"]["sha256"]["release-build-manifest.json"])
+        data["release-build-manifest"]["schema"]="different"
+        with self.assertRaisesRegex(ValueError,"different runtime"):
+            evidence_pins(data)
+
+    def test_guest_sources_and_signature(self):
+        with ZipFile(BytesIO(self.package.raw)) as z:
+            self.assertIn("finite16k_entry.py",z.namelist())
+            self.assertIn("finite16k_owner.py",z.namelist())
+            self.assertNotIn("__main__.py",z.namelist())
+            envelope=json.loads(z.read("runtime-release.json"))
+        _,templates,inventory,data=native.build(self.package.veto_public)
+        with self.assertRaisesRegex(ValueError,"different signed"):
+            verified_release(templates,b"Z"*32,inventory,data,envelope)
+        envelope["signature"]="0"*128
+        with self.assertRaisesRegex(ValueError,"invalid administrative"):
+            verified_release(templates,self.package.public,inventory,data,envelope)
+        with self.assertRaises(RuntimeError):
+            self.owner.native_package()
+
+    def test_bad_boot_is_terminal(self):
+        rows=self.receipts()
+        rows["source"]["boot"]=rows["destination"]["boot"]
+        with self.assertRaises(ValueError):
+            self.owner.confirm(rows)
+        self.assertIsNone(current_native())
+        self.assertIsNone(self.owner._key)
+
+    def test_stage_and_signature(self):
+        self.assertIsNone(current_native())
+        self.assertTrue(self.owner.confirm(self.receipts()))
+        _,_,admin,roles=launch._administrative_inputs(experimental=True)
+        pair=fixture_pair(self.package)
+        issuer=PairedIssuer(Mock(),pair)
+        self.addCleanup(issuer.close)
+        raw={}
+        for r in launch.ROLES:
+            args=("--role",r,"--pair-sha256",launch.pin(pair),"--xdc-public",issuer.readback_public.hex())
+            raw[r]=launch._control_stage(pair,r,roles[r],args)
+            with ZipFile(BytesIO(raw[r])) as z:
+                self.assertEqual(json.loads(z.read("pair.json")),pair)
+                self.assertEqual(json.loads(z.read("stage.json"))["role"],r)
+            self.assertLessEqual(len(raw[r]),2097152)
+        stages,actions,authorization=self.owner.authorize(issuer,pair,raw)
+        veto=self.owner.take_veto(self.package)
+        self.assertEqual(veto.public,self.package.veto_public)
+        self.assertNotEqual(veto.public,self.package.public)
+        veto.close()
+        with self.assertRaisesRegex(ValueError,"consumed"):
+            self.owner.take_veto(self.package)
+        verify_actions(pair,roles,stages,actions,issuer.public,admin,authorization)
+        with self.assertRaises(RuntimeError):
+            self.owner.authorize(issuer,pair,raw)
+        self.assertNotEqual(stages["source"],stages["destination"])
+        self.assertIsNone(self.owner._key)
+
+    def test_no_traffic_for_fixture_or_changed_work(self):
+        for bad in ("mode","argv","reserve"):
+            pair=deepcopy(fixture_pair(self.package))
+            if bad=="mode":
+                pair["lease"]["mode"]="OFFLINE_FIXTURE_ONLY"
+            elif bad=="argv":
+                pair["roles"]["source"]["argv"][-1]="127.0.0.1"
+            else:
+                pair["lease"]["reserve_ns"]=15*NS
+            with self.assertRaises(ValueError):
+                validate_scope(pair,launch.pin(pair),self.package.release)
+
+
+    def test_bound_live_clock_profile_with_synthetic_measurements(self):
+        import threading
+        from finite16k_clock import ClockWatch
+        from finite16k_observed_lease import prepare
+        rows=self.receipts()
+        self.assertTrue(self.owner.confirm(rows))
+        t0=100*NS
+        watch=ClockWatch(launch.RUN,t0,clock=lambda:t0+2*NS+10000000)
+        session=launch.ObservedSession.__new__(launch.ObservedSession)
+        session.watch=watch
+        session.stop=threading.Event()
+        session.veto={r:threading.Event() for r in launch.ROLES}
+        session.thread=watch.collector=threading.current_thread()
+        session.processes={r:Mock() for r in launch.ROLES}
+        watch.ready={}
+        holders={}
+        for index,r in enumerate(launch.ROLES,1):
+            offset=index*1000*NS
+            boot=launch.TARGETS[r][1]
+            watch.ready[r]=(launch.RUN,r,boot)
+            session.processes[r].poll.return_value=None
+            for i in range(3):
+                b=t0+i*NS
+                g=b+offset
+                watch.rows[r].append((b,b+1000000,g,g,g,g,g+100))
+            holders[r]=dict(run=launch.RUN,role=r,boot=boot,unit=self.package.release[3][r]["tls_unit"],
+                            origin_ns=t0+offset-NS,runtime_ns=75*NS,pid=index+1,directory=[1,index],
+                            invocation=str(index)*32,challenge=str(index)*64,route_pin="f"*64)
+            rows[r]["namespaces"]={"mnt":"mnt:[1]","user":"user:[2]"}
+        watch.initial.set()
+        digests={name+".der":launch.pin(name) for name in ["ca",*launch.ROLES]}
+        with patch("tls_public_chain.verify_pair",return_value=dict(digests=digests)):
+            pair=prepare(session,self.package,holders,b"",{},rows,reserve_ns=NS)
+            self.assertEqual(watch.digest,launch.pin(pair))
+            self.assertEqual(watch.bounds["source"],(1100*NS-251000000,1100*NS+250000000))
+            self.assertEqual(pair["lease"]["destination"]["active_cutoff_ns"],2160*NS-251000000)
+            self.assertFalse(pair["clock_policy"]["future_drift_guarantee"])
+            session.processes["source"].poll.return_value=1
+            with self.assertRaises(ValueError):
+                prepare(session,self.package,holders,b"",{},rows,reserve_ns=NS)
+            self.assertTrue(watch.failed)
+            self.assertTrue(all(v.is_set() for v in session.veto.values()))
+
+    def test_expiry_equality_and_freshness(self):
+        from finite16k_observed_lease import _map
+        t0=100*NS
+        probes=[dict(seq=i,before_ns=t0+i*NS,after_ns=t0+i*NS+1000000,remote_ns=t0+i*NS)
+                for i in range(3)]
+        raw=launch.encode(dict(binding={},probes=probes))
+        expiry=t0+60*NS+250000000+NS
+        def check(origin,now):
+            return _map(raw,sha256(raw).hexdigest(),{},t0,now,origin,NS)
+        with self.assertRaisesRegex(ValueError,"coverage"):
+            check(expiry-75*NS,t0+3*NS)
+        with self.assertRaisesRegex(ValueError,"readiness"):
+            check(t0-NS,t0+20*NS-1)
+        self.assertEqual(check(expiry-75*NS+1000,t0+3*NS)["not_after_ns"],expiry+1000)

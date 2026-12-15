@@ -1,0 +1,62 @@
+import unittest
+from unittest.mock import Mock
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+import sphere16k_signed_deployment as deployment
+import sphere16k_session as session
+import launch_sphere16k_75 as launch
+from finite16k_traffic import ACTION_DOMAIN
+
+
+class Signing(unittest.TestCase):
+    def test_one_session_and_domain(self):
+        key=session.AdministrativeKey()
+        self.assertNotIn("site_public",launch._administrative_inputs(experimental=True)[2])
+        with key:
+            self.assertNotIn("site_public",launch._administrative_inputs()[2])
+            self.assertEqual(key.public,launch._administrative_inputs(experimental=True)[2]["site_public"])
+            envelope=key.deployment(deployment.pkg.ARCHIVE_SHA)
+            public=Ed25519PublicKey.from_public_bytes(bytes.fromhex(key.public))
+            sig=bytes.fromhex(envelope["signature"])
+            raw=launch.encode(envelope["statement"])
+            public.verify(sig,session.DEPLOY_DOMAIN+raw)
+            with self.assertRaises(InvalidSignature):
+                public.verify(sig,ACTION_DOMAIN+raw)
+            with self.assertRaises(InvalidSignature):
+                public.verify(sig,session.DEPLOY_DOMAIN+raw+b" ")
+            with self.assertRaises(RuntimeError):
+                key.deployment(deployment.pkg.ARCHIVE_SHA)
+            with self.assertRaises(RuntimeError):
+                with session.AdministrativeKey():
+                    self.fail()
+            issuer=Mock()
+            with self.assertRaisesRegex(ValueError,"no approved traffic"):
+                key.authorize(issuer,{}, {})
+            issuer.authorize.assert_not_called()
+            issuer._session._abort.assert_called_once()
+        self.assertIsNone(key._key)
+        self.assertNotIn("site_public",launch._administrative_inputs(experimental=True)[2])
+        with self.assertRaises(RuntimeError):
+            with key:
+                self.fail()
+
+    def test_changed_release_refused(self):
+        with session.AdministrativeKey() as key:
+            with self.assertRaises(ValueError):
+                key.deployment("0"*64)
+            with self.assertRaises(ValueError):
+                session.bind_session(dict(run=launch.RUN,site_public="0"*64))
+
+    def test_blocked_guests_destroy_signer(self):
+        from hashlib import sha256
+        with session.AdministrativeKey() as key:
+            envelope=key.deployment(deployment.pkg.ARCHIVE_SHA)
+            rows={r:dict(public_sha256=sha256(bytes.fromhex(key.public)).hexdigest(),
+                         statement=launch.pin(envelope["statement"]),temporary_file_closed=True,
+                         check=dict(role=r,run=launch.RUN,inventory_verified=True,traffic_started=False,
+                                    blockers=["NO_NATIVE_ROLE_INPUTS"] if r=="source" else [],
+                                    signing_key_configured=True)) for r in launch.ROLES}
+            self.assertFalse(key.confirm(rows))
+            self.assertIsNone(key._key)
+            with self.assertRaises(RuntimeError):
+                key.authorize(Mock(),{}, {})

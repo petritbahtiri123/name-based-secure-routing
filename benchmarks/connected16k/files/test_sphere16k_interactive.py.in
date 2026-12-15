@@ -1,0 +1,25 @@
+import unittest
+from unittest.mock import patch
+import sphere16k_interactive as login
+
+
+class Login(unittest.TestCase):
+    def test_fixed_routes(self):
+        for role,alias in login.transport.ALIASES.items():
+            argv=login.command(role)
+            self.assertEqual(argv[-2],alias)
+            self.assertIn("-tt",argv)
+            self.assertNotIn("-T",argv)
+            self.assertTrue(argv[-1].endswith("/usr/bin/sudo -i"))
+            for value in login.launch.TARGETS[role]:
+                self.assertIn(value,argv[-1])
+        with patch.object(login.transport,"route",return_value=["ssh","-T","destination.example.invalid"]):
+            with self.assertRaises(ValueError):
+                login.command("source")
+
+    def test_wrong_or_unverified_prompt(self):
+        raw=b"NBSR_HOST_OK\r\nroot@client:~# "
+        self.assertTrue(login.prompt("source",raw))
+        self.assertFalse(login.prompt("destination",raw))
+        self.assertFalse(login.prompt("source",b"root@client:~# "))
+        self.assertFalse(login.prompt("source",b"Password: "+raw))

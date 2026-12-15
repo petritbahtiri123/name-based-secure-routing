@@ -1,0 +1,83 @@
+"""Isolated manager waits under the original CPU counter watch."""
+import subprocess
+import unittest
+from unittest.mock import Mock, patch
+import finite16k_pair as binding
+from finite16k_owner import _Monitor, Supervisor75
+from holder_guest_observer import FIELDS
+from throttle_intervals import CounterWatch
+
+
+class Manager(unittest.TestCase):
+    def setUp(self):
+        self.now = 0
+        self.monitor = object.__new__(_Monitor)
+        self.monitor.active = Mock()
+        self.watch = self.monitor._counters = CounterWatch({}, clock=lambda:self.now, cpu=lambda:0)
+        self.enterContext(patch("throttle_intervals.counter_sample", return_value={}))
+        self.enterContext(patch.object(Supervisor75,"_holder",side_effect=lambda:binding.manager("fixture.service")))
+        self.child = self.enterContext(patch("subprocess.Popen")).return_value
+        self.child.__enter__.return_value = self.child
+        self.child.poll.return_value = 0
+        self.child.returncode = 0
+        self.data = "".join(f"{k}=ok\n" for k in FIELDS).encode()
+        self.enterContext(patch("time.monotonic",side_effect=lambda:self.now/1e9))
+
+    def wait(self, *args, timeout, **kwargs):
+        self.now += round(timeout*1e9)
+        if self.now < 400_000_000:
+            raise subprocess.TimeoutExpired("fixture",timeout)
+        return self.data, b""
+
+    def test_long_manager_wait_samples_without_restarting(self):
+        self.child.communicate.side_effect = self.wait
+        self.assertEqual(self.monitor._holder(),dict.fromkeys(FIELDS,"ok"))
+        self.assertGreaterEqual(len(self.watch.rows),4)
+        self.assertEqual(self.watch.dropped,0)
+        self.assertGreaterEqual(self.monitor.active.check_cancelled.call_count,4)
+        subprocess.Popen.assert_called_once()
+        self.assertEqual(subprocess.Popen.call_args.args[0],
+                         ("/usr/bin/taskset","--cpu-list","1","/usr/bin/nice","-n","10",
+                          "/usr/bin/systemctl","--system","show",
+                          "--property="+",".join(FIELDS),"fixture.service"))
+
+    def test_helper_warning_does_not_fall_back(self):
+        self.child.communicate.return_value = self.data, b"priority change failed"
+        with self.assertRaisesRegex(ValueError,"incomplete manager read"):
+            self.monitor._holder()
+        self.assertEqual(subprocess.Popen.call_count,1)
+
+    def test_real_gap_still_rejected(self):
+        def stall(timeout):
+            self.now += 250_000_001
+            raise subprocess.TimeoutExpired("fixture",timeout)
+        self.child.communicate.side_effect = stall
+        with self.assertRaisesRegex(ValueError,"counter coverage gap"):
+            self.monitor._holder()
+        self.assertEqual(self.watch.dropped,1)
+        self.child.kill.assert_called_once()
+        self.child.wait.assert_called_once()
+
+    def test_deadline_is_absolute(self):
+        def timeout_wait(timeout):
+            self.now += round(timeout*1e9)
+            raise subprocess.TimeoutExpired("fixture",timeout)
+        self.child.communicate.side_effect = timeout_wait
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.monitor._holder()
+        self.assertEqual(self.now,2_000_000_000)
+        self.child.kill.assert_called_once()
+        self.child.wait.assert_called_once()
+
+    def test_bad_output_rejected(self):
+        self.child.communicate.return_value = self.data,b"error"
+        with self.assertRaises(ValueError):
+            self.monitor._holder()
+
+    def test_cancelled_during_wait(self):
+        self.child.communicate.side_effect = self.wait
+        self.monitor.active.check_cancelled.side_effect = [None, InterruptedError()]
+        with self.assertRaises(InterruptedError):
+            self.monitor._holder()
+        self.child.kill.assert_called_once()
+        self.child.wait.assert_called_once()

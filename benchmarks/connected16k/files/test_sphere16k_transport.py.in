@@ -1,0 +1,44 @@
+import unittest
+from unittest.mock import patch
+import sphere16k_transport as transport
+
+
+class Inspection(unittest.TestCase):
+    def setUp(self):
+        self.names = ["scripts/test.py"]
+        self.checks = dict.fromkeys(("identity","program_present","program_verified","checkout_present",
+            "checkout_commit","checkout_clean","control_absent","tls_absent","scripts_verified",
+            "endpoint_verified","venv_present","cgroup_v2","systemd_version"),True)
+        self.checks["mismatch_indices"] = []
+
+    def validate(self,**changes):
+        return transport.validate_report(transport.launch.encode(self.checks | changes),self.names)
+
+    def test_no_admission(self):
+        self.assertEqual(self.validate()["status"],"OBSERVED")
+        self.assertEqual(self.validate(program_verified=False)["status"],"BLOCKED")
+        self.assertEqual(self.validate(scripts_verified=False,mismatch_indices=[0])["different_scripts"],self.names)
+
+    def test_ambiguous_report(self):
+        for edits in (dict(mismatch_indices=[0]),dict(identity=1),dict(scripts_verified=False,mismatch_indices=[-1]),
+                      dict(scripts_verified=False,mismatch_indices=[0,0]),dict(checkout_clean=False)):
+            with self.assertRaises(ValueError):
+                self.validate(**edits)
+        with self.assertRaises(ValueError):
+            transport.validate_report(b'{"identity":true,"identity":false}',self.names)
+
+    def test_fixed_inspection_only(self):
+        _,data,_,roles = transport.launch._administrative_inputs()
+        with patch.object(transport,"route",return_value=["test"]),patch.object(transport.subprocess,"run") as run:
+            run.return_value.returncode=0
+            run.return_value.stderr=b""
+            run.return_value.stdout=b'{"identity":false}'
+            for role in roles:
+                self.assertEqual(transport.check(role,data,roles[role])["status"],"IDENTITY_MISMATCH")
+                script=run.call_args.kwargs["input"]
+                self.assertLessEqual(len(script),16384)
+                compile(script,"inspection","exec")
+            self.assertEqual(run.call_count,2)
+            with self.assertRaises(ValueError):
+                transport.check("source",data,roles["destination"])
+            self.assertEqual(run.call_count,2)

@@ -1,0 +1,2 @@
+files/** -text whitespace=cr-at-eol
+files/**/*.cbor binary

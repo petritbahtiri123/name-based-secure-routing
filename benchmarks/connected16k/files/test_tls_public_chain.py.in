@@ -1,0 +1,62 @@
+from datetime import datetime, timedelta, timezone
+import unittest
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
+from tls_public_chain import verify_pair
+
+
+class PublicChain(unittest.TestCase):
+    def setUp(self):
+        self.now=datetime(2026,12,12,7,tzinfo=timezone.utc)
+        self.key=ec.generate_private_key(ec.SECP256R1())
+        self.ca_name=x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,'NBSR fixture')])
+        self.before=self.now-timedelta(seconds=5)
+        self.after=self.now+timedelta(seconds=90)
+        self.ca=self.base(self.ca_name,self.ca_name,self.key.public_key(),self.after).add_extension(
+            x509.BasicConstraints(ca=True,path_length=0),True).sign(self.key,hashes.SHA256())
+        self.leaves={r:self.leaf(r) for r in ('source','destination')}
+
+    def base(self, subject, issuer, public, until):
+        return x509.CertificateBuilder().subject_name(subject).issuer_name(issuer).public_key(public).serial_number(
+            x509.random_serial_number()).not_valid_before(self.before).not_valid_after(until)
+
+    def leaf(self, role, *, until=None, signer=None, san=None, usage=None):
+        name=x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,role+'.edge')])
+        return self.base(name,self.ca_name,ec.generate_private_key(ec.SECP256R1()).public_key(),until or self.after).add_extension(
+            x509.SubjectAlternativeName([x509.DNSName(san or role+'.edge')]),False).add_extension(
+            x509.ExtendedKeyUsage(usage or [ExtendedKeyUsageOID.CLIENT_AUTH,ExtendedKeyUsageOID.SERVER_AUTH]),False).sign(
+            signer or self.key,hashes.SHA256())
+
+    def verify(self, end=None, start=None):
+        der=lambda cert:cert.public_bytes(serialization.Encoding.DER)
+        return verify_pair(der(self.ca),{r:der(c) for r,c in self.leaves.items()},
+                           utc_earliest=start or self.now, utc_latest=end or self.now+timedelta(seconds=60))
+
+    def test_pair_and_explicit_no_admission(self):
+        self.assertIs(self.verify()['native_admission'],False)
+
+    def test_role_identity_does_not_follow_proposed_map(self):
+        self.leaves['source']=self.leaves['destination']
+        with self.assertRaises(ValueError): self.verify()
+
+    def test_signature_not_just_issuer_label(self):
+        self.leaves['source']=self.leaf('source',signer=ec.generate_private_key(ec.SECP256R1()))
+        with self.assertRaises(ValueError): self.verify()
+
+    def test_must_cover_entire_utc_interval(self):
+        self.leaves['source']=self.leaf('source',until=self.now+timedelta(seconds=59))
+        with self.assertRaises(ValueError): self.verify()
+        with self.assertRaises(ValueError): self.verify(start=self.before-timedelta(seconds=1))
+
+    def test_san_and_purpose(self):
+        for cert in (self.leaf('source',san='destination.edge'),
+                     self.leaf('source',usage=[ExtendedKeyUsageOID.SERVER_AUTH])):
+            self.leaves['source']=cert
+            with self.assertRaises(ValueError): self.verify()
+
+    def test_missing_role(self):
+        del self.leaves['source']
+        with self.assertRaises(ValueError): self.verify()

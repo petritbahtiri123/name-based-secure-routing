@@ -1,0 +1,166 @@
+import unittest
+
+import launch_sphere16k_75 as launcher
+from launch_sphere16k_75 import NS, RUN, ROLES, TARGETS
+
+
+class Windows(unittest.TestCase):
+    def setUp(self):
+        self.t0 = 100*NS
+        self.mapped, self.holders = {}, {}
+        for i,r in enumerate(ROLES):
+            offset = (i+1)*100*NS
+            facts = dict(run=RUN, role=r, boot=TARGETS[r][1])
+            self.mapped[r] = dict(**facts, t0_ns=self.t0, valid_through_ns=self.t0+127*NS,
+                                  offset_lo_ns=offset-200, offset_hi_ns=offset+200, drift_ns=800)
+            self.holders[r] = dict(**facts, unit=f"nbsr-load-{RUN}-{r}-tls-expiry.service",
+                                   origin_ns=self.t0+offset-10*NS, runtime_ns=75*NS)
+
+    def windows(self, elapsed=18*NS, reserve=NS):
+        return launcher._windows(self.mapped, self.holders, t0=self.t0,
+                                 now=self.t0+elapsed, reserve=reserve)
+
+    def test_earliest_cutoff_and_latest_coverage(self):
+        result = self.windows()
+        for i,r in enumerate(ROLES):
+            t = self.t0+(i+1)*100*NS
+            self.assertEqual(result[r]["active_ns"], t+60*NS-1000)
+            self.assertEqual(result[r]["coverage_until_ns"], t+60*NS+1000)
+            self.assertEqual(result[r]["not_after_ns"], t+65*NS)
+
+    def test_reserve_equality_denies_pair(self):
+        self.windows(reserve=5*NS-60002)
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            self.windows(reserve=5*NS-1000)
+
+    def test_late_start_including_uncertainty(self):
+        self.windows(elapsed=20*NS-2001)
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            self.windows(elapsed=20*NS-2000)
+
+    def test_horizon_short_by_one(self):
+        self.mapped["source"]["valid_through_ns"] -= 1
+        with self.assertRaisesRegex(ValueError, "scope"):
+            self.windows()
+
+    def test_different_boot(self):
+        self.holders["destination"]["boot"] = TARGETS["source"][1]
+        with self.assertRaisesRegex(ValueError, "scope"):
+            self.windows()
+
+    def test_cannot_substitute_long_holder(self):
+        self.holders["source"]["runtime_ns"] = 600*NS
+        with self.assertRaisesRegex(ValueError, "scope"):
+            self.windows()
+
+    def test_unlisted_source_stops_before_session(self):
+        with self.assertRaisesRegex(ValueError, "no approved"):
+            launcher.qualified_windows(None,None,identity={},t0=0,now=0,controller_xdc=[],
+                                       source_id="0"*64,holders={})
+
+    def test_experimental_only_changes_clock_requirement(self):
+        default = launcher.preflight()
+        observed = launcher.preflight(experimental=True)
+        self.assertEqual(observed["blockers"],["LIVE_XDC_WATCH_REQUIRED",*default["blockers"][1:]])
+        self.assertFalse(observed["native_admission"] or observed["traffic_started"])
+        self.assertEqual(observed["horizon_seconds"],127)
+        self.assertEqual(observed["tls_seconds"],75)
+        self.assertEqual(observed["payload_sha256"],default["payload_sha256"])
+
+    def test_xdc_package_preserves_both_roles(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from unittest.mock import patch
+        import json
+        with ZipFile(BytesIO(launcher.admin_package()[1])) as old, ZipFile(
+                BytesIO(launcher.admin_package(experimental=True)[1])) as new:
+            self.assertEqual(old.namelist(),new.namelist())
+            for name in old.namelist():
+                if name!="admin-index.json":
+                    self.assertEqual(new.read(name),old.read(name))
+            prior=json.loads(old.read("admin-index.json"))
+            selected=json.loads(new.read("admin-index.json"))
+            prior["required"][prior["required"].index("qualified_clock_source")]="live_xdc_watch"
+            prior.update(clock_policy=launcher.observed_policy(),qualified_parent_sha256=launcher.ADMIN_SHA)
+            self.assertEqual(prior,selected)
+        with patch.object(launcher,"XDC_ADMIN_SHA","0"*64), self.assertRaisesRegex(ValueError,"unreviewed"):
+            launcher.preflight(experimental=True)
+
+    def test_experimental_watch_loss_vetoes_both(self):
+        from unittest.mock import Mock,patch
+        from threading import Event
+        from finite16k_clock import ClockWatch
+        session = launcher.ObservedSession.__new__(launcher.ObservedSession)
+        session.watch = ClockWatch(RUN,self.t0,clock=lambda:self.t0+4*NS)
+        session.stop = Event()
+        session.veto = {r:Event() for r in ROLES}
+        session.links,session.settle = {},Mock()
+        with patch.object(session.watch,"collect",side_effect=EOFError()):
+            session._collect()
+        self.assertTrue(session.watch.failed and session.stop.is_set())
+        self.assertTrue(all(v.is_set() for v in session.veto.values()))
+        with self.assertRaisesRegex(RuntimeError,"closed"):
+            session.check_active({},None)
+
+    def test_current_service_package_is_not_a_release(self):
+        status = launcher.preflight()
+        self.assertFalse(status["traffic_started"])
+        self.assertFalse(status["native_admission"])
+        self.assertEqual(status["blockers"], ["NO_APPROVED_CLOCK_SOURCE_FOR_PAIR",
+                                              "NO_NATIVE_SERVICE_RELEASE","NO_NATIVE_ROLE_INPUTS",
+                                              "NO_APPROVED_ADMIN_RELEASE"])
+
+
+class AdministrativePair(unittest.TestCase):
+    def test_original_constraints_and_exact_roles(self):
+        import json
+        from io import BytesIO
+        from zipfile import ZipFile
+        import sphere16k_admin75 as admin
+        path, raw = launcher.admin_package()
+        self.assertEqual(admin.verify(path, raw), launcher.ADMIN_SHA)
+        parent, receipt = admin.template()
+        with ZipFile(BytesIO(raw)) as z:
+            self.assertEqual(set(z.namelist()), {"admin-index.json","service.zip","source.json","destination.json"})
+            index = json.loads(z.read("admin-index.json"))
+            self.assertFalse(index["launch_allowed"])
+            self.assertFalse(index["native_enabled"])
+            self.assertEqual(index["receipt_reference_only"],receipt)
+            self.assertEqual(admin.digest(z.read("service.zip")),launcher.SERVICE_SHA)
+            for r in ROLES:
+                row = json.loads(z.read(r+".json"))
+                self.assertEqual((row["host"],row["boot"]), TARGETS[r])
+                self.assertFalse(row["native_enabled"])
+                actions = row["actions"]
+                original = parent["actions"][r]
+                self.assertEqual(actions["start_endpoint"]["systemd"][7:34],original["start_endpoint"][7:34])
+                self.assertEqual(actions["start_endpoint"]["program"][-2:],["--role",r])
+                self.assertTrue(actions["start_endpoint"]["systemd"][-1].endswith("/finite16k_stop75.py receipt "+r))
+                self.assertEqual(actions["stop_endpoint"][-1],row["unit"])
+                self.assertEqual(actions["stop_tls"][-1],row["tls_unit"])
+                self.assertIn("--property=RuntimeMaxSec=75",actions["start_tls"])
+                for i, arg in enumerate(original["start_tls"]):
+                    if i not in (4,10):
+                        self.assertEqual(actions["start_tls"][i],arg)
+                for op, spec in actions.items():
+                    self.assertEqual(row["action_template_sha256"][op], admin.digest(admin.canonical(spec)))
+                self.assertNotIn(b"noload",z.read(r+".json"))
+
+    def test_edited_archive_refused(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import sphere16k_admin75 as admin
+        _, raw = launcher.admin_package()
+        with TemporaryDirectory() as tmp:
+            p = Path(tmp)/"changed.zip"
+            p.write_bytes(raw.replace(b"RuntimeMaxSec=75",b"RuntimeMaxSec=76",1))
+            with self.assertRaisesRegex(ValueError,"package mismatch"):
+                admin.verify(p, raw)
+
+    def test_mixed_role_inputs_refused(self):
+        import sphere16k_admin75 as admin
+        _, _, data = launcher._service()
+        parent, _ = admin.template()
+        data["source"] = data["destination"]
+        with self.assertRaisesRegex(ValueError,"template or role"):
+            admin.role_plan("source",data,parent,TARGETS["source"],RUN)

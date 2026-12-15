@@ -1,0 +1,171 @@
+"""Offline XDC UID tests using local anonymous pipes and simulated guest measurements."""
+import os
+import tempfile
+import threading
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import Mock
+
+import test_finite16k_native as native
+import launch_sphere16k_75 as launch
+from sphere16k_controller import NativePair,_burn,_owner
+import base64
+import json
+from pathlib import Path
+from sphere16k_provision import provision,identity,stage_payload
+from sphere16k_tls_guest import csr
+from finite16k_clock import ClockWatch
+from finite16k_pair import pin,ROLES
+from finite16k_service import _send,_read,RUN,NS
+from finite16k_exchange import _ack,_verify_readback
+from finite16k_freshness import _request
+from finite16k_traffic import _verify,_receipt
+from holder_pipe_transport import HolderPipe
+
+
+@unittest.skipUnless(os.environ.get("NBSR_PAIR_ISOLATED")=="1","isolated Linux")
+class Controller(unittest.TestCase):
+    def setUp(self):
+        path=self.enterContext(tempfile.TemporaryDirectory())
+        self.fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY)
+        self.addCleanup(os.close,self.fd)
+
+    def test_guest_identity_cannot_write_xdc_claim(self):
+        if os.getuid()==60002:
+            with self.assertRaises(ValueError):
+                _owner(self.fd)
+            return
+        os.fchmod(self.fd,0o750)
+        with self.assertRaises(ValueError):
+            _owner(self.fd)
+
+    @unittest.skipUnless(getattr(os,"getuid",lambda:0)()==60001,"controller uid")
+    def test_burn(self):
+        row=dict(run=RUN,role="xdc")
+        def write(t):
+            _burn(self.fd,"load-entry.claim",row,ready_ns=10,clock=lambda:t)
+        with self.assertRaises(TimeoutError):
+            write(10)
+        write(9)
+        with self.assertRaises(FileExistsError):
+            write(9)
+
+    def pipes(self):
+        r,w=os.pipe()
+        return self.enterContext(os.fdopen(r,"rb",0)),self.enterContext(os.fdopen(w,"wb",0))
+
+    @unittest.skipUnless(getattr(os,"getuid",lambda:0)()==60001,"controller uid")
+    def test_release_and_transfer(self):
+        native.Native.setUp(self)
+        rows=native.Native.receipts(self)
+        self.assertTrue(self.owner.confirm(rows))
+        t0=time.monotonic_ns()-2*NS-10000000
+        watch=ClockWatch(RUN,t0)
+        s=launch.ObservedSession.__new__(launch.ObservedSession)
+        s.watch=watch
+        s.stop=threading.Event()
+        s.veto={r:threading.Event() for r in ROLES}
+        s.thread=watch.collector=threading.current_thread()
+        s.processes={r:Mock() for r in ROLES}
+        s.links={}
+        watch.ready={}
+        holders={}
+        for i,r in enumerate(ROLES,1):
+            boot=launch.TARGETS[r][1]
+            watch.ready[r]=(RUN,r,boot)
+            s.processes[r].poll.return_value=None
+            for j in range(3):
+                b=t0+j*NS
+                watch.rows[r].append((b,b+1000000,b,b,b,b,b+100))
+            holders[r]=dict(run=RUN,role=r,boot=boot,unit=self.package.release[3][r]["tls_unit"],
+                            origin_ns=t0//1000*1000-NS,runtime_ns=75*NS,pid=i+1,directory=[1,i],
+                            invocation=str(i)*32,challenge=str(i)*64,route_pin="f"*64)
+            rows[r]["namespaces"]={"mnt":"mnt:[1]","user":"user:[2]"}
+        watch.initial.set()
+        scopes={r:identity(r,self.package,pin("route"+r),holders[r]["invocation"]) for r in ROLES}
+        def simulate_tls(r,link):
+            key,request=csr(r)
+            holder=dict(holders[r],**scopes[r])
+            _send(link,dict(holder=holder,csr=base64.b64encode(request).decode()),t0+20*NS)
+            msg=_read(link,t0+20*NS)
+            self.assertEqual(msg["holder"],holder)
+            from cryptography import x509
+            from hashlib import sha256
+            files={k:base64.b64decode(v) for k,v in msg["files"].items()}
+            cert=x509.load_der_x509_certificate(files[r+".der"])
+            self.assertEqual(key.public_key(),cert.public_key())
+            digests={k:sha256(v).hexdigest() for k,v in files.items()}
+            _send(link,dict(holder=holder,digests=digests),t0+20*NS)
+            return digests
+        channels={}
+        with ThreadPoolExecutor(2) as pool:
+            jobs={}
+            for r in ROLES:
+                a,b=self.pipes()
+                c,d=self.pipes()
+                channels[r]=HolderPipe(b,c)
+                jobs[r]=pool.submit(simulate_tls,r,HolderPipe(d,a))
+            owner=provision(s,self.owner,self.package,rows,scopes,channels,self.fd,
+                            Path("/sign_public.py").read_bytes())
+            digests={r:jobs[r].result() for r in ROLES}
+        pair=owner.pair
+        claims={}
+        children={}
+        for i,r in enumerate(ROLES,1):
+            scope,payload,argv=stage_payload(owner,r)
+            self.assertEqual(scope["site"],self.owner.public)
+            self.assertEqual(payload[:scope["size"]],owner.raw[r])
+            scope=pair["roles"][r]["scope"]
+            claims[r]=dict(run=RUN,role=r,service=scope["service"],invocation=str(i+2)*32,pid=i,
+                start_ticks=1,scope_sha256=pin(scope),readiness_ns=scope["readiness_ns"],
+                active_ns=scope["active_ns"],native_admission=False,pair_sha256=pin(pair),
+                holder_invocation=holders[r]["invocation"])
+
+        def peer(r,link):
+            cutoff=owner.cutoff
+            send=lambda x:_send(link,x,cutoff)
+            read=lambda:_read(link,cutoff)
+            send(claims[r])
+            self.assertEqual(read(),claims)
+            request=_request(pair,claims,r,pin(r))
+            send(request)
+            self.assertEqual(read(),{"read":pin(request)})
+            h=holders[r]
+            sample={k:h[k] for k in ("unit","invocation","directory","origin_ns","runtime_ns")}
+            now=time.monotonic_ns()
+            public=dict(role=r,native_admission=False,digests=digests[r],
+                        before=dict(sample,observed_ns=now),after=dict(sample,observed_ns=now+1))
+            send(dict(public=public,claim=claims[r],holder_pid=h["pid"],guest_bracket_ns=[now,now+1]))
+            ack=read()
+            _verify_readback(owner.issuer.readback_public,ack["statement"],ack["signature"])
+            send(_ack(r,claims,ack["statement"]))
+            frame=read()
+            _verify(frame,frame["statement"],owner.issuer.public)
+            send(_receipt(frame["statement"],r,claims[r]))
+            self.assertEqual(read()["status"],"BOTH_PERMITS_CONSUMED")
+            send({"endpoint":r})
+            return pin(frame["statement"])
+
+        with ThreadPoolExecutor(2) as pool:
+            jobs={}
+            for r in ROLES:
+                a,b=self.pipes()
+                c,d=self.pipes()
+                children[r]=Mock(stdin=b,stdout=c)
+                children[r].poll.return_value=None
+                jobs[r]=pool.submit(peer,r,HolderPipe(d,a))
+            try:
+                digest=owner.connect(children)
+            finally:
+                if s.stop.is_set():
+                    for child in children.values():
+                        child.stdin.close()
+            for r in ROLES:
+                self.assertEqual(digest,jobs[r].result())
+                self.assertTrue(os.get_blocking(children[r].stdout.fileno()))
+                self.assertEqual(children[r].stdout.readline(),launch.encode(dict(endpoint=r))+b"\n")
+        self.assertEqual(len(os.listdir(self.fd)),3)
+        with self.assertRaises(ValueError):
+            owner.connect(children)
+        self.assertTrue(s.stop.is_set())

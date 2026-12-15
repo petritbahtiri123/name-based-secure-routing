@@ -1,0 +1,124 @@
+
+from pathlib import Path
+from copy import deepcopy
+import json
+import os
+import unittest
+
+from finite16k_launch_plan import prepare_plan
+
+ARCHIVE=Path(os.environ["NBSR_TEST_ARCHIVE"]) if "NBSR_TEST_ARCHIVE" in os.environ else Path.home()/"example-private-workspace/throughput-streams01/cells/baseline8/run01-trial/coordinator/config.json"
+R="8"*32
+FRESH={r:dict(run=R,role=r,unit=f"nbsr-load-{R}-{r}-tls-expiry.service")
+       for r in ("source","destination")}
+
+
+class LaunchPlan(unittest.TestCase):
+    def setUp(self):
+        self.raw=ARCHIVE.read_bytes()
+
+    def test_review_controller_cannot_replace_sealed_planning_helpers(self):
+        import finite16k_launch_plan as plan
+        from unittest.mock import Mock
+        current = Path(plan.__file__).with_name("linux_native_finite_run.py")
+        with self.assertRaisesRegex(ValueError, "sealed planning source"):
+            plan._planning_helpers(current)
+        altered = Mock()
+        altered.is_symlink.return_value = False
+        altered.stat.return_value.st_size = 18946
+        altered.read_bytes.return_value = b"x"*18946
+        with self.assertRaisesRegex(ValueError, "source digest"):
+            plan._planning_helpers(altered)
+
+    def test_fresh_run_uses_real_fixed_argv_and_no_admission(self):
+        plan=prepare_plan(self.raw,run=R,holders=FRESH)
+        self.assertFalse(plan["native_admission"])
+        self.assertEqual(set(plan["roles"]),set(FRESH))
+        for role, row in plan["roles"].items():
+            self.assertEqual(row["argv"][3],"scripts.performance.linux_native_finite_endpoint")
+            flags=dict(zip(row["argv"],row["argv"][1:]))
+            self.assertEqual(flags["--authority"],"/run/"+FRESH[role]["unit"].removesuffix("-expiry.service"))
+            self.assertEqual(flags["--diagnostic-rate"],"16000")
+            self.assertEqual(flags["--benchmark-seconds"],"20")
+            self.assertIn(R,flags["--output"])
+            self.assertNotEqual(flags["--output"],json.loads(self.raw)[role]["output"])
+
+    def test_no_historical_evidence_or_control_paths_in_new_argv(self):
+        original = json.loads(self.raw)
+        plan = prepare_plan(self.raw, run=R, holders=FRESH)
+        for role, spec in plan["roles"].items():
+            args = spec["argv"]
+            flags = dict(zip(args, args[1:]))
+            self.assertEqual(flags["--recv-errors-run"], R)
+            self.assertTrue(flags["--build-manifest"].endswith(f"/controlload-{R}/release-build-manifest.json"))
+            self.assertTrue(flags["--output"].endswith(f"/evidence/runload-{R}/{role}"))
+            self.assertEqual(flags["--binaries"], original[role]["binaries"])
+            self.assertNotIn("rxe2026110725", " ".join(args))
+        with self.assertRaisesRegex(ValueError, "historical"):
+            prepare_plan(self.raw, run=original["recv_errors_run"], holders=FRESH)
+
+    def test_actual_role_inputs_and_digest_rejections(self):
+        from finite16k_inputs import package, PROGRAMS
+        from finite16k_guest_gate import argv_pin
+        from hashlib import sha256
+        from io import BytesIO
+        from zipfile import ZipFile
+        root = Path(__file__).resolve().parent.parent
+        default = root/"connected16k-disabled-package01/contracts/release-build-manifest.json"
+        manifest = Path(os.environ.get("NBSR_TEST_MANIFEST", default)).read_bytes()
+        default = Path.home()/"example-private-workspace/recv-error-release01/artifacts/b"
+        binaries = Path(os.environ.get("NBSR_TEST_BINARIES", default))
+        data = package(self.raw, manifest, binaries, R)
+        self.assertEqual(data, package(self.raw, manifest, binaries, R))
+        with ZipFile(BytesIO(data)) as z:
+            self.assertEqual(sorted(z.namelist()), ["config.json", "destination.json", "index.json",
+                                                    "release-build-manifest.json", "source.json"])
+            index = json.loads(z.read("index.json"))
+            self.assertIs(index["native_admission"], False)
+            self.assertEqual(index["expected_measurements"], 320000)
+            self.assertEqual(index["sha256"], {n: sha256(z.read(n)).hexdigest()
+                                               for n in z.namelist() if n != "index.json"})
+            original = prepare_plan(self.raw, run=R, holders=FRESH)
+            for r in FRESH:
+                row = json.loads(z.read(r+".json"))
+                self.assertEqual(row["argv_sha256"], argv_pin(original["roles"][r]["argv"]))
+                self.assertEqual(row["binary"]["name"], PROGRAMS[r])
+        with self.assertRaisesRegex(ValueError, "manifest pin"):
+            package(self.raw, manifest+b" ", binaries, R)
+        with self.assertRaisesRegex(ValueError, "binary identity"):
+            package(self.raw, manifest, binaries.parent/"absent", R)
+
+    def test_altered_historical_profile_is_not_a_launch_input(self):
+        data=json.loads(self.raw)
+        data["diagnostic_rate"][0]=20000
+        with self.assertRaisesRegex(ValueError,"profile source hash"):
+            prepare_plan(json.dumps(data).encode(),run=R,holders=FRESH)
+
+    def test_refuses_previous_no_load_namespace(self):
+        holders=deepcopy(FRESH)
+        holders["destination"]["unit"]=holders["destination"]["unit"].replace("nbsr-load-","nbsr-noload-")
+        with self.assertRaisesRegex(ValueError,"load holder scope"):
+            prepare_plan(self.raw,run=R,holders=holders)
+
+
+    def test_plan_scope_reaches_guest_gate_and_tampered_argv_stops(self):
+        import hashlib
+        from unittest.mock import Mock
+        from finite16k_guest_gate import check_guest_entry, TARGETS
+        from finite16k_launch_plan import guest_scope
+        plan=prepare_plan(self.raw,run=R,holders=FRESH)
+        for role,(host,boot) in TARGETS.items():
+            scope=guest_scope(self.raw,run=R,holders=FRESH,role=role,origin_ns=10)
+            raw=json.dumps(scope,separators=(",",":")).encode()
+            digest=hashlib.sha256(raw).hexdigest()
+            facts=dict(host=host,boot=boot,cgroup="/system.slice/"+scope["service"],
+                       uid=60002,gid=60002,invocation="2"*32)
+            claim=Mock()
+            result=check_guest_entry(raw,digest,argv=plan["roles"][role]["argv"],facts=facts,now_ns=11,claim=claim)
+            claim.assert_called_once()
+            self.assertFalse(result["native_admission"])
+            argv=plan["roles"][role]["argv"][:]
+            argv[argv.index("--diagnostic-rate")+1]="20000"
+            with self.assertRaisesRegex(ValueError,"fixed endpoint arguments"):
+                check_guest_entry(raw,digest,argv=argv,facts=facts,now_ns=11,claim=claim)
+            claim.assert_called_once()

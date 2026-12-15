@@ -1,0 +1,59 @@
+
+import hashlib
+import json
+import unittest
+from unittest.mock import Mock
+
+from finite16k_guest_gate import check_guest_entry, argv_pin
+
+R="8"*32
+ROLE="source"
+HOST="client.example.invalid"
+BOOT="00000000-0000-4000-8000-000000000001"
+SERVICE=f"nbsr-load-{R}-{ROLE}.service"
+ARGV=["python3","-B","-m","scripts.performance.linux_native_finite_endpoint","--role",ROLE]
+T0=10_000_000_000
+
+
+class GuestEntry(unittest.TestCase):
+    def setUp(self):
+        self.claim=Mock()
+        self.argv=ARGV[:]
+        self.facts=dict(host=HOST,boot=BOOT,uid=60002,gid=60002,invocation="2"*32,cgroup="/system.slice/"+SERVICE)
+        self.scope=dict(run=R,role=ROLE,argv_sha256=argv_pin(ARGV),service=SERVICE,
+                        host=HOST,boot=BOOT,origin_ns=T0,readiness_ns=T0+20_000_000_000,
+                        active_ns=T0+60_000_000_000)
+        self.now=T0+1
+
+    def enter(self, *, bad_pin=False):
+        raw=json.dumps(self.scope).encode()
+        digest=hashlib.sha256(raw).hexdigest()
+        return check_guest_entry(raw, "0"*64 if bad_pin else digest, argv=self.argv,
+                                 facts=self.facts,now_ns=self.now,claim=self.claim)
+
+    def test_exact_scope_does_not_grant_live_execution(self):
+        result=self.enter()
+        self.assertFalse(result["native_admission"])
+        self.claim.assert_called_once()
+
+    def test_wrong_boot_or_cgroup_never_consumes_claim(self):
+        for field,val in (("boot","other"),("cgroup","/system.slice/other.service"),("uid",0)):
+            original=self.facts[field]
+            self.facts[field]=val
+            with self.assertRaisesRegex(ValueError,"guest service identity"):self.enter()
+            self.facts[field]=original
+        self.claim.assert_not_called()
+
+    def test_wrong_argv_or_digest_never_consumes_claim(self):
+        with self.assertRaisesRegex(ValueError,"scope hash"):self.enter(bad_pin=True)
+        self.argv[-1]="destination"
+        with self.assertRaisesRegex(ValueError,"endpoint arguments"):self.enter()
+        self.claim.assert_not_called()
+
+    def test_late_start_or_extended_phase_refuses(self):
+        self.now=self.scope["readiness_ns"]
+        with self.assertRaisesRegex(ValueError,"original guest phase"):self.enter()
+        self.now=T0+1
+        self.scope["active_ns"]+=1
+        with self.assertRaisesRegex(ValueError,"original guest phase"):self.enter()
+        self.claim.assert_not_called()

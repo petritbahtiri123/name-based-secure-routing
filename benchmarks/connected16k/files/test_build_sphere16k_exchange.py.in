@@ -1,0 +1,41 @@
+from io import BytesIO
+import json
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+import build_sphere16k_exchange as bundle
+
+
+class Packaging(unittest.TestCase):
+    def test_closed_inventory(self):
+        raw=bundle.build()
+        self.assertEqual(bundle.build(),raw)
+        self.assertLessEqual(len(raw),262144)
+        with ZipFile(BytesIO(raw)) as z:
+            self.assertEqual(len(z.namelist()),len(set(z.namelist())))
+            self.assertEqual(len(z.namelist()),41)
+            self.assertTrue(set(bundle.MODULES).issubset(z.namelist()))
+            self.assertFalse(any(name.endswith((".pem",".key",".pub")) for name in z.namelist()))
+            self.assertFalse(json.loads(z.read("admin-index.json"))["launch_allowed"])
+        with patch.dict(bundle.MODULES,{"finite16k_exchange.py":"0"*64}):
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                bundle.build()
+
+    def test_packaged_roles_fail_closed(self):
+        path=bundle.ARCHIVE
+        self.assertEqual(bundle.sha256(bundle.check()).hexdigest(),bundle.ARCHIVE_SHA)
+        with patch.object(bundle,"ARCHIVE_SHA","0"*64):
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                bundle.check()
+        for role in bundle.launch.ROLES:
+            result=subprocess.run([sys.executable,"-I","-B",str(path),"--check",role],
+                                  capture_output=True,timeout=8)
+            self.assertEqual(result.returncode,2,result.stderr)
+            check=json.loads(result.stdout)
+            self.assertTrue(check["inventory_verified"])
+            self.assertFalse(check["traffic_started"])
+            self.assertFalse(check["signing_key_configured"])
+            self.assertEqual(check["role"],role)
+            self.assertIn("NO_APPROVED_ADMIN_RELEASE",check["blockers"])

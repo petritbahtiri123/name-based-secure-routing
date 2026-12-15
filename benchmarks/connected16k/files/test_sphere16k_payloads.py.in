@@ -1,0 +1,55 @@
+from io import BytesIO
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+import build_sphere16k_payloads as build
+
+
+class Payloads(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.raw = build.assemble()
+
+    def test_role_isolation(self):
+        for role, blob in self.raw.items():
+            with ZipFile(BytesIO(blob)) as archive:
+                executable = "bin/"+build.PROGRAMS[role]
+                self.assertEqual(sorted(archive.namelist()),[executable,"payload.json","role.json","service.zip"])
+                self.assertEqual(archive.getinfo(executable).external_attr >> 16,0o100500)
+                spec = json.loads(archive.read("payload.json"))
+                self.assertFalse(spec["native_admission"])
+                self.assertEqual((spec["host"],spec["boot"]),build.launch.TARGETS[role])
+                self.assertEqual(spec["role"],role)
+                self.assertEqual(spec["sha256"]["service.zip"],build.launch.SERVICE_SHA)
+                for name, sha in spec["sha256"].items():
+                    self.assertEqual(build.digest(archive.read(name)),sha)
+                with ZipFile(BytesIO(archive.read("service.zip"))) as service:
+                    self.assertIn("finite16k_stop75.py",service.namelist())
+                    self.assertIn("finite16k_service.py",service.namelist())
+
+    def test_checkout(self):
+        for blob in self.raw.values():
+            with ZipFile(BytesIO(blob)) as archive:
+                spec = json.loads(archive.read("payload.json"))
+            clean = dict(commit=spec["required_commit"],dirty="",scripts=spec["reference_scripts"])
+            build.check_checkout(blob,**clean)
+            changed = dict(clean["scripts"])
+            changed.pop(build.ENDPOINT)
+            for edit in (dict(commit="0"*40),dict(dirty=" M script"),dict(scripts=changed)):
+                with self.assertRaises(ValueError):
+                    build.check_checkout(blob,**(clean | edit))
+
+    def test_changed_or_swapped(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/"role.zip"
+            source = self.raw["source"]
+            path.write_bytes(source)
+            build.check(path,source)
+            with self.assertRaises(ValueError):
+                build.check(path,self.raw["destination"])
+            path.write_bytes(source[:-1]+bytes([source[-1]^1]))
+            with self.assertRaises(ValueError):
+                build.check(path,source)

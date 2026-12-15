@@ -1,0 +1,316 @@
+import os
+import sys
+import unittest
+from unittest.mock import Mock, patch
+
+from phases import Phases
+from finite16k_clock import ClockWatch, NS, ROLES, TARGETS, probe_record, pin
+
+RUN = "3"*32
+T0 = 50*NS
+
+
+class Schedule(unittest.TestCase):
+    def setUp(self):
+        self.now = T0-NS
+        self.watch = ClockWatch(RUN, T0, clock=lambda: self.now)
+        self.links = {r: Mock() for r in ROLES}
+        self.pair = dict(run=RUN, t0=T0, prepared=T0+2*NS, lease={}, roles={})
+        self.offsets = dict(source=300*NS, destination=900*NS)
+        for r in ROLES:
+            self.links[r].read_line.return_value = (
+                '["'+RUN+'","'+r+'","'+TARGETS[r][1]+'"]\n').encode()
+            origin = T0+self.offsets[r]
+            self.pair["lease"][r] = dict(binding=dict(run=RUN, role=r, boot=TARGETS[r][1]),
+                                         t0_remote_lo_ns=origin-100, t0_remote_hi_ns=origin+100)
+        self.delta = 0
+        self.step = 0
+        for r in ROLES:
+            self.pair["roles"][r] = dict(first_sample=self.sample(self.links[r], 0, not_before=T0,
+                                                                 cutoff=T0+250_000_000))
+        self.saved = None
+
+    def sample(self, link, index, *, not_before, cutoff):
+        self.assertEqual(not_before, T0+index*NS)
+        self.assertEqual(cutoff, not_before+250_000_000)
+        role = "source" if link is self.links["source"] else "destination"
+        g = not_before+self.offsets[role]+50
+        if role == "destination" and index >= 8:
+            g += self.delta
+        return (not_before, not_before+200, g, g, g+(self.step if index==8 else 0), g, g+1)
+
+    def match_probes(self, replace_index=None):
+        for r in ROLES:
+            p = self.pair["lease"][r]
+            rows = [self.sample(self.links[r], i, not_before=T0+i*NS,
+                                cutoff=T0+i*NS+250_000_000) for i in range(3)]
+            record = probe_record(p["binding"], rows)
+            if r == "destination" and replace_index is not None:
+                record["probes"][replace_index]["remote_ns"] += 1
+            p["evidence_sha256"] = pin(record)
+            p["t0_remote_lo_ns"] = T0+self.offsets[r]-250
+            p["t0_remote_hi_ns"] = T0+self.offsets[r]+150
+        self.pair["prepared"] += 200
+        self.pair["lease"]["mode"] = "OFFLINE_FIXTURE_ONLY"
+
+    def test_changed_second_probe(self):
+        self.match_probes(1)
+        with self.assertRaisesRegex(ValueError, "different clock probes"):
+            self.collect()
+        self.assertTrue(self.watch.failed)
+
+    def test_changed_third_probe(self):
+        self.match_probes(2)
+        with self.assertRaisesRegex(ValueError, "different clock probes"):
+            self.collect()
+        self.assertTrue(self.watch.failed)
+
+    def test_changed_mapping_with_matching_probes(self):
+        self.match_probes()
+        self.pair["lease"]["source"]["t0_remote_hi_ns"] += 1
+        with self.assertRaisesRegex(ValueError, "intersection"):
+            self.collect()
+
+    def wait(self, delay):
+        self.now += round(delay*NS)+500
+        return False
+
+    def collect(self, *, settled=True, action=None):
+        original = self.watch._append
+        def observe(index, rows):
+            original(index, rows)
+            if index == 0:
+                self.phases = Phases(T0/NS, clock=lambda: self.now/NS)
+            if index == 2:
+                if "mode" in self.pair["lease"]:
+                    self.watch.bind_service(self.pair)
+                else:
+                    self.watch.bind(self.pair)
+            if index == 3:
+                self.watch.check(self.pair, "readiness")
+            if index == 119:
+                self.saved = self.watch.pending()
+                self.watch.begin_archive(self.saved, self.phases)
+            if action:
+                action(index)
+        with patch("finite16k_clock.sample", side_effect=self.sample),                 patch.object(self.watch, "_append", side_effect=observe):
+            self.watch.collect(self.links, Mock(wait=self.wait), lambda end: settled)
+
+    def test_tls_readback_outside_own_vm_mapping_latches_failure(self):
+        def action(index):
+            if index != 3:
+                return
+            for role in ROLES:
+                g = self.now+self.offsets[role]
+                self.watch.check_readback(self.pair, role, self.now-100, self.now, [g-90,g])
+            self.watch.check_readback(self.pair, "destination", self.now-100, self.now,
+                                      [g-201, g])
+        with self.assertRaisesRegex(ValueError, "outside original"):
+            self.collect(action=action)
+        self.assertTrue(self.watch.failed)
+
+    def test_tls_readback_over_budget_is_fatal(self):
+        def action(index):
+            if index == 3:
+                g = self.now+self.offsets["source"]
+                self.watch.check_readback(self.pair, "source", self.now-250_000_001, self.now, [g,g])
+        with self.assertRaisesRegex(ValueError, "readback bracket"):
+            self.collect(action=action)
+        self.assertTrue(self.watch.failed)
+
+    def test_publication_precedes_last_sample_and_requires_complete_archive(self):
+        self.collect()
+        self.assertEqual(self.saved["count"], 120)
+        self.assertEqual(self.saved["status"], "CLOCK_VALIDATION_PENDING")
+        self.assertGreater(self.now, T0+127*NS)
+        result = self.watch.finish(self.saved)
+        self.assertFalse(result["native_admission"])
+        self.assertFalse(result["future_drift_guarantee"])
+        for r in ROLES:
+            self.assertEqual(len(result["observed"][r]["phase_brackets"]), 5)
+            self.links[r].close_input.assert_called_once()
+        with self.assertRaises(RuntimeError):
+            self.watch.finish(self.saved)
+
+    def test_synchronized_guest_pause_all_clocks(self):
+        self.delta = -100_000_000
+        with self.assertRaisesRegex(ValueError, "outside original"):
+            self.collect()
+        with self.assertRaises(RuntimeError):
+            self.watch.check(self.pair, "active")
+        for r in ROLES:
+            self.links[r].close_input.assert_called_once()
+
+    def test_replaced_first_guest_anchor(self):
+        self.pair["roles"]["source"]["first_sample"] = self.pair["roles"]["destination"]["first_sample"]
+        with self.assertRaisesRegex(ValueError, "replaced clock anchor"):
+            self.collect()
+
+    def test_suspend_before_publication(self):
+        self.step = 51_000_000
+        with self.assertRaisesRegex(ValueError, "suspend"):
+            self.collect()
+        self.assertIsNone(self.saved)
+
+    def test_no_final_if_clock_process_unsettled(self):
+        with self.assertRaisesRegex(ValueError, "unsettled"):
+            self.collect(settled=False)
+        with self.assertRaises(RuntimeError):
+            self.watch.finish(self.saved)
+
+    def test_changed_prior_samples(self):
+        self.collect()
+        self.watch.rows["source"][40] = self.watch.rows["source"][41]
+        with self.assertRaisesRegex(ValueError, "prefix replaced"):
+            self.watch.finish(self.saved)
+
+    def test_copied_rows_cannot_replace_collector(self):
+        def substitute(index):
+            if index == 3:
+                other = ClockWatch(RUN, T0, clock=lambda:self.now)
+                other.rows = {r:list(self.watch.rows[r]) for r in ROLES}
+                other.ready = dict(self.watch.ready)
+                other.bind(self.pair)
+                other.barrier_issued = True
+                other.signing_prefix(self.pair)
+        with self.assertRaisesRegex(ValueError, "running clock pair"):
+            self.collect(action=substitute)
+
+    def test_signed_samples_replaced_before_publication(self):
+        self.match_probes()
+        def change(index):
+            if index == 3:
+                self.watch.barrier_issued = True
+                self.watch.signing_prefix(self.pair)
+                self.watch.acknowledge(self.pair, "b"*64)
+            if index == 50:
+                self.watch.rows["source"][2] = self.watch.rows["source"][1]
+        with self.assertRaisesRegex(ValueError, "signed clock samples replaced"):
+            self.collect(action=change)
+        self.assertTrue(self.watch.failed)
+
+    def test_stale_at_release(self):
+        def stall(index):
+            if index == 4:
+                self.now += 2*NS
+                self.watch.check(self.pair, "readiness")
+        with self.assertRaisesRegex(TimeoutError, "stale"):
+            self.collect(action=stall)
+
+    def test_manager_veto_while_both_guest_clocks_stay_frozen(self):
+        from pathlib import Path
+        from scripts.performance.linux_native_lifecycle_coordinator import Manager
+
+        def freeze(index):
+            if index != 7:
+                return
+            cancel = Mock()
+            check = self.watch.controller_check(self.pair, cancel)
+            manager = Manager(None, Path("."), ledger=Mock(), capture_budget=Mock(),
+                              diagnostic_seconds=20, check_cancelled=check)
+            manager.ledger.received = {}
+            manager.children["source"] = Mock()
+            # No VM updates reach XDC. Advance only the supervisor, at the next poll.
+            def missing_frame(timeout):
+                import queue
+                self.now = T0+8*NS+250_000_000
+                raise queue.Empty
+            manager.messages.get = missing_frame
+            with self.assertRaisesRegex(TimeoutError, "stale"):
+                manager.wait("source", "complete")
+            cancel.assert_called_once()
+            with self.assertRaisesRegex(RuntimeError, "closed"):
+                manager.send("source", {"op": "readiness"})
+            manager.children["source"].stdin.write.assert_not_called()
+            raise InterruptedError("management veto recorded")
+
+        with self.assertRaisesRegex(InterruptedError, "management veto"):
+            self.collect(action=freeze)
+        self.assertTrue(self.watch.failed)
+        for link in self.links.values():
+            link.close_input.assert_called_once()
+
+    @unittest.skipUnless(sys.platform == "linux" and os.getenv("NBSR_PAIR_ISOLATED") == "1",
+                         "isolated Linux only")
+    def test_management_eof_cannot_recall_queued_frame(self):
+        """A local pipe models only management delivery, never a live endpoint."""
+        from pathlib import Path
+        import signal
+        import subprocess
+        import time
+        from scripts.performance.linux_native_lifecycle_coordinator import Manager
+
+        code = """
+import os, signal, sys, json
+os.kill(os.getpid(), signal.SIGSTOP)
+first = json.loads(sys.stdin.buffer.readline())
+if first == {"op":"fixture"} and sys.stdin.buffer.read(1) == b"":
+    print("FRAME_BEFORE_EOF")
+"""
+
+        def paused(index):
+            if index != 7:
+                return
+            hook = self.watch.controller_check(self.pair, lambda: None)
+            manager = Manager(None, Path("."), ledger=Mock(), capture_budget=Mock(),
+                              diagnostic_seconds=20, check_cancelled=hook)
+            with subprocess.Popen([sys.executable, "-B", "-c", code], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+                try:
+                    until = time.monotonic()+3
+                    while time.monotonic() < until:
+                        pid, status = os.waitpid(proc.pid, os.WUNTRACED | os.WNOHANG)
+                        if pid:
+                            self.assertTrue(os.WIFSTOPPED(status))
+                            break
+                        time.sleep(.005)
+                    else:
+                        self.fail("no stop confirmation")
+                    manager.children["source"] = proc
+                    manager.send("source", {"op":"fixture"})
+                    self.now = T0+8*NS+250_000_000
+                    with self.assertRaisesRegex(TimeoutError, "stale"):
+                        manager.check()
+                    proc.stdin.close()
+                    proc.stdin = None
+                    proc.send_signal(signal.SIGCONT)
+                    out, err = proc.communicate(timeout=3)
+                    self.assertEqual((proc.returncode, out, err), (0, b"FRAME_BEFORE_EOF\n", b""))
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.wait(timeout=2)
+            raise InterruptedError("queued frame observed")
+
+        with self.assertRaisesRegex(InterruptedError, "queued frame observed"):
+            self.collect(action=paused)
+
+    def test_original_cancellation_cannot_be_reopened(self):
+        def cancel(index):
+            if index == 6:
+                hook = self.watch.controller_check(self.pair, Mock(side_effect=InterruptedError("owner cancelled")))
+                hook()
+        with self.assertRaisesRegex(InterruptedError, "owner cancelled"):
+            self.collect(action=cancel)
+        with self.assertRaisesRegex(RuntimeError, "closed"):
+            self.watch.check(self.pair, "active")
+
+    def test_pause_during_owner_check(self):
+        def stall(index):
+            if index == 4:
+                def slow():
+                    self.now += 2*NS
+                self.watch.controller_check(self.pair, slow)()
+        with self.assertRaisesRegex(TimeoutError, "stale"):
+            self.collect(action=stall)
+
+    def test_changed_pair(self):
+        self.pair["lease"]["source"]["binding"]["boot"] = TARGETS["destination"][1]
+        with self.assertRaisesRegex(ValueError, "identity"):
+            self.collect()
+
+    def test_archive_deadline_exclusive(self):
+        self.collect()
+        self.now = self.watch.archive_deadline
+        with self.assertRaisesRegex(ValueError, "archive cutoff"):
+            self.watch.finish(self.saved)

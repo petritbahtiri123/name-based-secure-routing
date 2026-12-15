@@ -1,0 +1,174 @@
+"""Isolated ownership regression. No workload or remote operations."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import Mock,patch
+import launch_sphere16k_75 as launcher
+import finite16k_owner as owner
+from holder_pipe_transport import HolderPipe
+
+
+class Owner(unittest.TestCase):
+    def test_proposal_cannot_reach_guest(self):
+        with self.assertRaisesRegex(ValueError,"unapproved"):
+            owner.serve({},None,"source",launcher._administrative_inputs(experimental=True),
+                        None,-1,{},None,None,{})
+
+    def test_stale_ownership_does_not_refresh(self):
+        monitor=Mock(used=False)
+        observation=owner._Observation(monitor)
+        with self.assertRaisesRegex(RuntimeError,"reservation"):
+            observation.observe()
+        monitor._holder.assert_not_called()
+
+
+@unittest.skipUnless(os.getenv("NBSR_PAIR_ISOLATED")=="1","disposable Linux pipes")
+class Execution(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.fd=os.open(self.root,os.O_RDONLY|os.O_DIRECTORY)
+        self.addCleanup(os.close,self.fd)
+        def stream(fd,mode):
+            f=os.fdopen(fd,mode)
+            self.addCleanup(f.close)
+            return f
+        r,w=os.pipe()
+        self.reader=stream(r,"rb")
+        a,b=os.pipe()
+        self.writer=stream(b,"wb")
+        self.link=HolderPipe(stream(w,"wb"),stream(a,"rb"))
+        self.start=time.monotonic_ns()
+        self.argv=["python3","-I","-B","-c","print('bounded-test-child')"]
+        scope=dict(active_ns=self.start+60*owner.NS,argv_sha256=owner.argv_pin(self.argv))
+        self.pair=dict(roles={"destination":dict(scope=scope,argv=self.argv)})
+        self.active=Mock(role="destination",pair=self.pair,claims={},closed=False)
+        self.active.window.check.return_value=self.start
+        data={"destination":dict(argv=self.argv),"config":{"destination":dict(authority="unused")}}
+        self.monitor=owner._Monitor(self.active,self.fd,data)
+        self.monitor._holder=Mock()
+        self.monitor._supervise=Mock(side_effect=self.settle)
+        self.resources=Mock()
+        self.resources.sample.return_value=dict(cpu_max="100000 100000",now=0)
+        self.child=None
+
+    def settle(self,child,**kwargs):
+        self.child=child
+        self.assertIs(kwargs["counters"],self.resources.counters)
+        return dict(reaped=True,postflight=True,exit=child.wait(timeout=2))
+
+    def release(self,obs,link,**kwargs):
+        self.assertTrue(self.monitor.used)
+        self.assertFalse(obs.used)
+        self.assertIs(obs.owner,self.monitor)
+        self.resources.guard.sample.assert_called_once()
+        obs.used=True
+        digest="a"*64
+        obs.evidence["traffic_statement_sha256"]=digest
+        marker=dict(run=owner.RUN,role="destination",traffic_sha256=digest,
+                    pair_sha256=self.monitor.digest)
+        (self.root/"traffic-release.claim").write_bytes(owner.binding.encode(marker))
+        return digest
+
+    def execute(self,exchange):
+        with patch("finite16k_runtime75.Resources",return_value=self.resources),patch.object(
+                owner,"guest_exchange",side_effect=exchange),patch.object(owner,"GuestFeed"):
+            return owner._execute(self.monitor,self.link,{},None,self.root,self.root,{"release":None})
+
+    def test_only_one_transfer_and_reap(self):
+        self.assertEqual(self.execute(self.release)["exit"],0)
+        self.assertEqual(self.reader.readline(),b"bounded-test-child\n")
+        self.assertTrue(self.active.closed)
+        with self.assertRaisesRegex(RuntimeError,"consumed"):
+            self.execute(self.release)
+        self.monitor._supervise.assert_called_once()
+
+    def test_no_child_on_rejection(self):
+        with patch.object(owner,"_EndpointProcess") as start,self.assertRaises(TimeoutError):
+            self.execute(TimeoutError("lost acknowledgement"))
+        start.assert_not_called()
+        self.assertTrue(self.active.closed)
+
+    def test_no_child_after_channel_loss(self):
+        self.writer.close()
+        with patch.object(owner,"_EndpointProcess") as start,self.assertRaises(InterruptedError):
+            self.execute(self.release)
+        start.assert_not_called()
+
+    def test_no_child_on_changed_marker(self):
+        def change(*args,**kwargs):
+            digest=self.release(*args,**kwargs)
+            (self.root/"traffic-release.claim").write_bytes(b"{}")
+            return digest
+        with patch.object(owner,"_EndpointProcess") as start,self.assertRaisesRegex(ValueError,"persisted"):
+            self.execute(change)
+        start.assert_not_called()
+        self.assertTrue(self.active.closed)
+
+    def test_reap_if_monitor_fails(self):
+        self.argv[-1]="import time;time.sleep(5)"
+        self.pair["roles"]["destination"]["scope"]["argv_sha256"]=owner.argv_pin(self.argv)
+        self.monitor.digest=owner.binding.pin(self.pair)
+        def reject(child,**kwargs):
+            self.child=child
+            raise RuntimeError("lost monitor")
+        self.monitor._supervise.side_effect=reject
+        with self.assertRaisesRegex(RuntimeError,"lost monitor"):
+            self.execute(self.release)
+        self.assertIsNotNone(self.child.poll())
+        self.assertTrue(self.active.closed)
+
+
+    def test_counters_cover_permit_and_child_transition(self):
+        from throttle_intervals import CounterWatch
+        stamp=[0]
+        def counters():
+            return CounterWatch(dict.fromkeys(("service","system","root")),clock=lambda:stamp[0],cpu=lambda:0)
+        self.resources.counters=counters()
+        del self.monitor._holder
+        def permit(obs,link,**kwargs):
+            for stamp[0] in (105000000,215000000,335000000):
+                obs._holder()
+            return self.release(obs,link,**kwargs)
+        def settle(child,**kwargs):
+            stamp[0]=445000000
+            kwargs["counters"].poll()
+            return self.settle(child,**kwargs)
+        self.monitor._supervise.side_effect=settle
+        with patch.object(owner.Supervisor75,"_holder",return_value=self.start),patch(
+                "throttle_intervals.counter_sample",return_value={}):
+            self.assertEqual(self.execute(permit)["exit"],0)
+            self.assertGreaterEqual(len(self.resources.counters.rows),5)
+            stamp[0]+=250000001
+            with self.assertRaisesRegex(ValueError,"counter coverage gap"):
+                self.resources.counters.poll()
+
+
+@unittest.skipUnless(hasattr(os,"pidfd_open"),"Linux pidfd")
+class EndpointWait(unittest.TestCase):
+    def test_timed_wait_no_sleep_loop_and_exact_exit(self):
+        with owner._EndpointProcess([sys.executable,"-IBc","import sys;sys.stdin.read(1);sys.exit(7)"],
+                                    stdin=subprocess.PIPE) as child:
+            with patch.object(subprocess.time,"sleep",side_effect=AssertionError("busy wait")):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    child.wait(timeout=.01)
+                self.assertIsNone(child.poll())
+            child.stdin.close()
+            self.assertEqual(child.wait(timeout=2),7)
+            self.assertEqual(child.wait(timeout=.01),7)
+
+    def test_notification_failure_still_allows_reap(self):
+        with owner._EndpointProcess([sys.executable,"-IBc","import sys;sys.stdin.read(1)"],
+                                    stdin=subprocess.PIPE) as child:
+            try:
+                with patch.object(os,"pidfd_open",side_effect=OSError("pidfd failed")):
+                    with self.assertRaisesRegex(OSError,"pidfd failed"):
+                        child.wait(timeout=.05)
+            finally:
+                owner._reap(child)
+            self.assertIsNotNone(child.returncode)

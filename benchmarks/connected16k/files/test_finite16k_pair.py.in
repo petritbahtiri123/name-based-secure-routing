@@ -1,0 +1,338 @@
+import json
+import os
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+from datetime import timedelta
+from hashlib import sha256
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
+
+import finite16k_pair as pair
+import test_lease
+import test_tls_public_chain
+from test_finite16k_launch_plan import ARCHIVE, R
+from role_key_offline import publish_role_key
+
+
+@unittest.skipUnless(os.getenv("NBSR_PAIR_ISOLATED") == "1", "disposable Linux tmpfs only")
+class Joined(unittest.TestCase):
+    def setUp(self):
+        chain = test_tls_public_chain.PublicChain()
+        chain.setUp()
+        f = test_lease.Lease()
+        f.setUp()
+        self.f = f
+        ca = chain.ca.public_bytes(serialization.Encoding.DER)
+        leaves, dirs, self.paths, self.keys = {}, {}, {}, {}
+        for r in pair.ROLES:
+            key = self.keys[r] = ec.generate_private_key(ec.SECP256R1())
+            name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, r+".edge")])
+            cert = (chain.base(name, chain.ca_name, key.public_key(), chain.after)
+                    .add_extension(x509.SubjectAlternativeName([x509.DNSName(r+".edge")]), False)
+                    .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH,
+                                                         ExtendedKeyUsageOID.SERVER_AUTH]), False)
+                    .sign(chain.key, hashes.SHA256()))
+            leaves[r] = cert.public_bytes(serialization.Encoding.DER)
+            path = self.paths[r] = Path("/run") / f"nbsr-load-{R}-{r}-tls"
+            path.mkdir(mode=0o700)
+            self.addCleanup(path.rmdir)
+            for file in ("ca.der", r+".der", r+"-key.der", "load-entry.claim"):
+                self.addCleanup((path/file).unlink, missing_ok=True)
+            (path/"ca.der").write_bytes(ca)
+            (path/(r+".der")).write_bytes(leaves[r])
+            dirs[r] = (path.stat().st_dev, path.stat().st_ino)
+            fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                publish_role_key(r, fd, dirs[r], key, leaves[r])
+            finally:
+                os.close(fd)
+        for r in pair.ROLES:
+            f.e[r].update(run=R, boot=pair.TARGETS[r][1], unit=self.paths[r].name+"-expiry.service",
+                          ca=sha256(ca).hexdigest(), source_cert=sha256(leaves["source"]).hexdigest(),
+                          destination_cert=sha256(leaves["destination"]).hexdigest())
+            f.raw[r] = pair.encode(dict(json.loads(f.raw[r]), binding=f.e[r]))
+            f.proposal["expected_digests"][r] = sha256(f.raw[r]).hexdigest()
+        self.args = dict(run=R, directories=dirs, pids=dict(source=31, destination=32),
+                         ca=ca, leaves=leaves, earliest=chain.now, latest=chain.now+timedelta(seconds=60))
+        self.args["initial_frames"] = {}
+        for r in pair.ROLES:
+            g = json.loads(f.raw[r])["probes"][0]["remote_ns"] - 110000000 + 100
+            self.args["initial_frames"][r] = ((R, r, pair.TARGETS[r][1]),
+                                              (f.t0, f.t0+200, g, g, g, g, g+1))
+        self.plan = self.prepare()
+
+    def prepare(self):
+        return pair.prepare(ARCHIVE.read_bytes(), self.f.proposal, **self.args)
+
+    def claim(self, r, *, pid=None, argv=None, original=None, active=None, elapsed_ns=None):
+        row = self.plan["roles"][r]
+        scope = row["scope"]
+        h = self.f.e[r]
+        unit = h["unit"]
+        state = dict(Id=unit, LoadState="loaded", ActiveState="active", SubState="running",
+                     RuntimeDirectory=self.paths[r].name, ControlGroup="/system.slice/"+unit,
+                     RuntimeMaxUSec="1min 15s", ControlPID="0", InvocationID=h["invocation"],
+                     MainPID=str(pid or row["pid"]), Job="",
+                     ActiveEnterTimestampMonotonic=str(self.f.h[r]["origin_ns"]//1000))
+        facts = dict(host=scope["host"], boot=scope["boot"], uid=60002, gid=60002,
+                     cgroup="/system.slice/"+scope["service"], invocation=("4" if r=="source" else "5")*32)
+        now = scope["origin_ns"]+18*pair.NS + (10000000 if original is not None else 0)
+        if elapsed_ns is not None:
+            now = scope["origin_ns"]+elapsed_ns
+        times = iter(range(now, now+100))
+        with (patch.object(pair, "linux_facts", return_value=facts),
+              patch.object(pair, "manager", return_value=state),
+              patch.object(pair.time, "monotonic_ns", side_effect=times),
+              patch.object(pair.time, "clock_gettime_ns", side_effect=times)):
+            if active is not None:
+                return active(r)
+            if original is not None:
+                return pair.refresh_guest(self.plan, pair.pin(self.plan), r, row["argv"], original)
+            return pair.claim_guest(self.plan, pair.pin(self.plan), r, argv or row["argv"])
+
+    def test_paired_claim_and_final_readback(self):
+        receipts = {r:self.claim(r) for r in pair.ROLES}
+        claims = {r:receipts[r]["claim"] for r in pair.ROLES}
+        now = self.plan["prepared"]
+        frames = {}
+        for r in pair.ROLES:
+            fresh = self.claim(r, original=claims[r])
+            frames[r] = dict(binding=self.f.e[r], origin_xdc_ns=self.f.t0, public=fresh["public"],
+                             xdc_bracket_ns=(now, now+20000000), holder_pid=fresh["holder_pid"])
+        def hook():
+            return pair.readiness(self.plan, claims, lambda end:(frames, claims),
+                                  clock=iter([now,now+30000000]).__next__)
+        barrier = hook()
+        self.assertIs(barrier()["native_admission"], False)
+        with self.assertRaisesRegex(ValueError, "already attempted"):
+            barrier()
+        with self.assertRaises(FileExistsError):
+            self.claim("source")
+        altered = hook()
+        claims["destination"]["pid"] += 1
+        with self.assertRaisesRegex(ValueError, "changed guest"):
+            altered()
+
+    def test_active_postflight_on_same_service(self):
+        claims = {r: self.claim(r)["claim"] for r in pair.ROLES}
+        def active(role):
+            control = pair.ActiveChecks(self.plan, pair.pin(self.plan), claims, role, lambda: None)
+            t = self.plan["roles"][role]["scope"]["origin_ns"]+50*pair.NS
+            ticks = iter(range(t, t+100))
+            with (patch.object(pair.time, "monotonic_ns", side_effect=ticks),
+                  patch.object(pair.time, "clock_gettime_ns", side_effect=ticks)):
+                self.assertFalse(control.postflight()["native_admission"])
+                with self.assertRaisesRegex(RuntimeError, "closed"):
+                    control.postflight()
+        for role in pair.ROLES:
+            self.claim(role, active=active)
+
+    def test_suspension_in_callback_latches(self):
+        claims = {r: self.claim(r)["claim"] for r in pair.ROLES}
+        def active(role):
+            def pause():
+                pair.time.clock_gettime_ns.side_effect = [self.plan["roles"][role]["scope"]["origin_ns"]+61*pair.NS]
+            control = pair.ActiveChecks(self.plan, pair.pin(self.plan), claims, role, pause)
+            with self.assertRaisesRegex(TimeoutError, "active cutoff"):
+                control.check_cancelled()
+            with self.assertRaisesRegex(RuntimeError, "closed"):
+                control.postflight()
+        self.claim("source", active=active)
+
+    def test_suspend_after_fsync_consumes_claim(self):
+        persist = pair.claim_once
+        def pause(*args, **kwargs):
+            persist(*args, **kwargs)
+            origin = self.plan["roles"]["destination"]["scope"]["origin_ns"]
+            pair.time.clock_gettime_ns.side_effect = [origin+21*pair.NS]
+        with patch.object(pair, "claim_once", side_effect=pause):
+            with self.assertRaisesRegex(TimeoutError, "readiness cutoff"):
+                self.claim("destination")
+        with self.assertRaises(FileExistsError):
+            self.claim("destination")
+
+    def test_active_rejects_changed_claim_at_postflight(self):
+        claims = {r: self.claim(r)["claim"] for r in pair.ROLES}
+        def active(role):
+            control = pair.ActiveChecks(self.plan, pair.pin(self.plan), claims, role, lambda: None)
+            (self.paths[role]/"load-entry.claim").write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError, "changed durable claim"):
+                control.postflight()
+        self.claim("destination", active=active)
+
+    def test_original_cleanup_scope(self):
+        claims = {r: self.claim(r)["claim"] for r in pair.ROLES}
+        observed = pair._claim_scope(self.plan, claims)
+        for r in pair.ROLES:
+            t = self.plan["lease"][r]["t0_remote_lo_ns"]
+            observed[r].update(original_pid_absent=True, cgroup_absent=True, tls_runtime_absent=True,
+                               pending_jobs=[], tls_pids=[], endpoint_pids=[], mounts_restored=True,
+                               lifecycle_deadline_ns=t+119*pair.NS, observed_monotonic_ns=t+90*pair.NS)
+        self.assertIs(pair.confirm_cleanup(self.plan, claims, observed), True)
+        source = observed["source"]
+        for key, value in (("pid", source["pid"]+1), ("start_ticks", source["start_ticks"]+1),
+                           ("tls_invocation", "f"*32), ("tls_runtime_absent", 1),
+                           ("lifecycle_deadline_ns", source["lifecycle_deadline_ns"]+1)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                pair.confirm_cleanup(self.plan, claims, {**observed, "source":{**source, key:value}})
+
+    def watch_pair(self):
+        from finite16k_clock import ClockWatch
+        claims = {r: self.claim(r)["claim"] for r in pair.ROLES}
+        t0 = self.plan["t0"]
+        ticks = [t0]
+        watch = ClockWatch(R, t0, clock=lambda: ticks[0])
+        for index in range(19):
+            b = t0 + index*pair.NS
+            ticks[0] = b+500
+            rows = {}
+            for r in pair.ROLES:
+                g = self.plan["lease"][r]["t0_remote_lo_ns"]+index*pair.NS+100
+                rows[r] = b, b+200, g, g, g, g, g+1
+            watch._append(index, rows)
+        watch.bind(self.plan)
+        return watch, claims, ticks
+
+    def test_paired_watch_vetoes_pause_during_readback(self):
+        watch, claims, ticks = self.watch_pair()
+        t0 = self.plan["t0"]
+        def stalled(end):
+            ticks[0] = t0+19*pair.NS+250000000
+            return {}, {}
+        barrier = watch.readiness_barrier(self.plan, claims, stalled)
+        with self.assertRaisesRegex(TimeoutError, "stale"):
+            barrier()
+        with self.assertRaisesRegex(ValueError, "already attempted"):
+            barrier()
+
+        with self.assertRaisesRegex(RuntimeError, "closed"):
+            watch.readiness_barrier(self.plan, claims, stalled)
+
+    def exchange(self):
+        from finite16k_freshness import GuestChallenge, XdcChallenge
+        watch, claims, ticks = self.watch_pair()
+        guests, requests = {}, {}
+        def issue(role):
+            active = pair.ActiveChecks(self.plan, pair.pin(self.plan), claims, role, lambda: None)
+            guests[role] = GuestChallenge(active)
+            requests[role] = guests[role].issue()
+        for role in pair.ROLES:
+            self.claim(role, active=issue)
+
+        def read(end):
+            frames = {}
+            b = ticks[0]
+            for role in pair.ROLES:
+                fresh = self.claim(role, original=claims[role])
+                frames[role] = dict(binding=self.f.e[role], origin_xdc_ns=self.f.t0,
+                                    public=fresh["public"], xdc_bracket_ns=(b, b+20000000),
+                                    holder_pid=fresh["holder_pid"])
+            ticks[0] = b+20000000
+            return frames, claims
+        return XdcChallenge(watch, self.plan, claims, read), guests, requests, ticks
+
+    def test_xdc_pair_requires_fresh_unique_requests(self):
+        xdc, guests, requests, _ = self.exchange()
+        responses = xdc.answer(requests)
+        for r in pair.ROLES:
+            def consume(role):
+                self.assertFalse(guests[role].consume(responses[role])["native_admission"])
+            self.claim(r, active=consume, elapsed_ns=18*pair.NS+30000000)
+            with self.assertRaisesRegex(ValueError, "consumed"):
+                guests[r].consume(responses[r])
+        with self.assertRaisesRegex(ValueError, "already attempted"):
+            xdc.answer(requests)
+
+    def test_old_or_swapped_response_latches_guest(self):
+        xdc, guests, requests, _ = self.exchange()
+        answers = xdc.answer(requests)
+        for role, bad in (("source", answers["destination"]),
+                          ("destination", dict(answers["destination"], request_sha256="f"*64))):
+            with self.assertRaisesRegex(ValueError, "wrong or consumed"):
+                guests[role].consume(bad)
+            with self.assertRaisesRegex(RuntimeError, "closed"):
+                guests[role].active.check_cancelled()
+
+    def test_missing_peer_cannot_retry(self):
+        xdc, guests, requests, _ = self.exchange()
+        with self.assertRaisesRegex(ValueError, "both requests"):
+            xdc.answer({"source":requests["source"]})
+        self.assertTrue(xdc.watch.failed)
+        with self.assertRaisesRegex(ValueError, "already attempted"):
+            xdc.answer(requests)
+
+    def test_frozen_after_reply_xdc_veto_is_not_visible_locally(self):
+        xdc, guests, requests, ticks = self.exchange()
+        responses = xdc.answer(requests)
+        ticks[0] = self.plan["t0"] + 61*pair.NS
+        with self.assertRaises(TimeoutError):
+            xdc.watch.check(self.plan, "active")
+        # Both guest clocks still show the original 18 s. The exact, unused
+        # answer matches locally despite expiry on XDC. Never grant traffic.
+        def resume(role):
+            observation = guests[role].consume(responses[role])
+            self.assertEqual(observation, dict(status="MATCHING_RESPONSE_ONLY", native_admission=False))
+        self.claim("source", active=resume, elapsed_ns=18*pair.NS+30000000)
+
+    def test_pause_after_last_roundtrip_before_next_action(self):
+        xdc, guests, requests, ticks = self.exchange()
+        responses = xdc.answer(requests)
+        def pause(role):
+            guest = guests[role]
+            result = guest.consume(responses[role])
+            self.assertIs(result["native_admission"], False)
+            # No more input is required for the next local instruction. Advance
+            # XDC only. Even a perfect final roundtrip cannot exclude this gap.
+            ticks[0] = self.plan["t0"] + 61*pair.NS
+            with self.assertRaises(TimeoutError):
+                xdc.watch.check(self.plan, "active")
+            guest.active.check_cancelled()
+            with self.assertRaisesRegex(ValueError, "already attempted"):
+                guest.issue()
+        self.claim("source", active=pause, elapsed_ns=18*pair.NS+30000000)
+
+    def test_visible_expiry_rejects_matching_reply(self):
+        xdc, guests, requests, ticks = self.exchange()
+        responses = xdc.answer(requests)
+        with self.assertRaisesRegex(TimeoutError, "readiness cutoff"):
+            self.claim("destination", active=lambda r: guests[r].consume(responses[r]),
+                       elapsed_ns=20*pair.NS)
+        self.assertTrue(guests["destination"].active.closed)
+
+    def test_new_request_after_xdc_expiry_fails_before_readback(self):
+        xdc, guests, requests, ticks = self.exchange()
+        ticks[0] = self.plan["t0"] + 61*pair.NS
+        with self.assertRaises(TimeoutError):
+            xdc.answer(requests)
+        self.assertTrue(xdc.watch.failed)
+
+    def test_durable_claim_replaced(self):
+        original = self.claim("source")["claim"]
+        (self.paths["source"]/"load-entry.claim").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError, "changed durable"):
+            self.claim("source", original=original)
+
+    def test_wrong_key_no_claim(self):
+        key = self.paths["source"]/"source-key.der"
+        key.write_bytes((self.paths["destination"]/"destination-key.der").read_bytes())
+        with self.assertRaisesRegex(ValueError, "key mismatch"):
+            self.claim("source")
+        self.assertFalse((key.parent/"load-entry.claim").exists())
+
+    def test_wrong_pid_or_rate_no_claim(self):
+        with self.assertRaisesRegex(ValueError, "changed live"):
+            self.claim("source", pid=44)
+        argv = list(self.plan["roles"]["source"]["argv"])
+        argv[argv.index("16000")] = "20000"
+        with self.assertRaisesRegex(ValueError, "endpoint arguments"):
+            self.claim("source", argv=argv)
+        self.assertFalse((self.paths["source"]/"load-entry.claim").exists())
+
+    def test_insufficient_reserve(self):
+        self.f.proposal["reserve_ns"] = 7*pair.NS
+        with self.assertRaises(ValueError):
+            self.prepare()

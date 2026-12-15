@@ -1,0 +1,308 @@
+"""Run only inside the isolated controller container with the sealed bundle mounted."""
+from pathlib import Path
+import tempfile,sys,os,subprocess,time,json
+from zipfile import ZipFile
+from hashlib import sha256
+from unittest.mock import Mock
+
+
+def check():
+    import launch_sphere16k_75 as launch
+    import sphere16k_controller,sphere16k_provision,sphere16k_relay
+    from sphere16k_native import build
+    import sphere16k_worker
+    session=Mock()
+    session.thread.is_alive.return_value=False
+    session.watch=Mock(failed=True,finished=False,rows={"source":[1],"destination":[2]},last=101,t0=100)
+    try:
+        raise TimeoutError("private clock payload")
+    except TimeoutError as exc:
+        session.error=exc
+    record={}
+    try:
+        with sphere16k_worker.clock_failure(session,record):
+            raise RuntimeError("clock watch closed")
+    except RuntimeError as exc:
+        assert str(exc)=="clock watch closed"
+    else:
+        raise AssertionError("clock failure suppressed")
+    info=record["clock_diagnostic"]
+    assert info["collector_error"]["kind"]=="TimeoutError" and info["collector_error"]["where"]
+    assert info["rounds"]=={"source":1,"destination":1} and "private" not in json.dumps(info)
+    assert info["last_xdc_delta_ns"]==1
+    from holder_clock_lane import sample,BRACKET_NS
+    from unittest.mock import patch
+    session.links={"source":Mock(),"destination":Mock()}
+    link=session.links["destination"]
+    link.write_frame.return_value=3
+    link.read_line.side_effect=TimeoutError("sensitive payload")
+    session.watch.rows={r:[(session.watch.t0+i*10**9+3,session.watch.t0+i*10**9+14,"private")
+                           for i in range(87)] for r in session.links}
+    target=session.watch.t0+87*10**9
+    with patch("holder_clock_lane.time.monotonic_ns",return_value=target+123):
+        try:
+            sample(link,87,not_before=target,cutoff=target+BRACKET_NS)
+        except TimeoutError as exc:
+            session.error=exc
+    try:
+        with sphere16k_worker.clock_failure(session,record):
+            raise RuntimeError("clock watch closed")
+    except RuntimeError as exc:
+        assert str(exc)=="clock watch closed"
+    assert record["clock_diagnostic"]["failed_sample"]==dict(
+        role="destination",index=87,dispatch_delay_ns=123,bracket_ns=250000000)
+    assert "sensitive" not in json.dumps(record) and "private" not in json.dumps(record)
+    assert record["clock_diagnostic"]["accepted_dispatch_and_elapsed_ns"]=={
+        r:[[3,11]]*87 for r in session.links}
+    from holder_pipe_transport import _wait
+    for ready in (False,True):
+        link.read_line.side_effect=lambda cutoff:_wait(13,cutoff)
+        with patch("holder_pipe_transport.select.select",return_value=([13] if ready else [],[],[])), patch(
+                "holder_clock_lane.time.monotonic_ns",side_effect=[target+123,target+450,target+BRACKET_NS]):
+            try:
+                sample(link,87,not_before=target,cutoff=target+BRACKET_NS)
+            except TimeoutError as exc:
+                session.error=exc
+            else:
+                raise AssertionError("deadline must remain fatal")
+        detail=sphere16k_worker.failed_sample(session)
+        assert detail==dict(role="destination",index=87,dispatch_delay_ns=123,bracket_ns=250000000,
+                            read_wait_budget_ns=BRACKET_NS-450,read_ready_on_return=ready)
+    session.links["destination"]=Mock()
+    assert sphere16k_worker.failed_sample(session) is None
+    session.thread.is_alive.return_value=True
+    try:
+        with sphere16k_worker.clock_failure(session,record):
+            raise InterruptedError()
+    except InterruptedError:
+        assert record["clock_diagnostic"]=={"collector_alive":True}
+    # The first failure reported by pool.map must not hide the other read result.
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        def pipe():
+            a,b=os.pipe()
+            return stack.enter_context(os.fdopen(a,"rb",0)),stack.enter_context(os.fdopen(b,"wb",0))
+        session.links={}
+        session.thread.is_alive.return_value=False
+        cutoff=time.monotonic_ns()+BRACKET_NS
+        session.watch.t0=cutoff-BRACKET_NS-87*10**9
+        for r in launch.ROLES:
+            _,tx=pipe()
+            rx,reply=pipe()
+            ch=session.links[r]=sphere16k_worker.ClockPipe(tx,rx)
+            if r=="source":
+                with patch("holder_pipe_transport.select.select",return_value=([],[],[])):
+                    try:
+                        ch.read_line(cutoff)
+                    except TimeoutError as exc:
+                        session.error=exc
+                    else:
+                        raise AssertionError("timeout must propagate")
+            else:
+                reply.write(b"private data\n")
+                assert ch.read_line(cutoff)==b"private data\n"
+        try:
+            with sphere16k_worker.clock_failure(session,record):
+                raise RuntimeError("clock watch closed")
+        except RuntimeError:
+            pass
+        assert record["clock_diagnostic"]["last_reads"]=={
+            "source":{"index":87,"status":"timeout"},
+            "destination":{"index":87,"status":"line_received"}}
+        assert "private data" not in json.dumps(record)
+    from sphere16k_routes_live import ROOT_READER,compact,admin_handshake
+    # A writer still holds stderr open, even on EOF of the administrative PTY.
+    for message,label in ((b"","unclassified"),(b"private detail: Connection timed out","connect-timeout")):
+        stdout,writer=os.pipe()
+        stderr,errwriter=os.pipe()
+        os.close(writer)
+        try:
+            if message:
+                os.write(errwriter,message)
+            with os.fdopen(stdout,"rb") as out,os.fdopen(stderr,"rb") as err:
+                proc=Mock(stdout=out,stderr=err)
+                try:
+                    admin_handshake(proc,b"prompt",time.monotonic()+1,"source","login")
+                except EOFError as exc:
+                    assert str(exc)=="administrative channel source login "+label
+                else:
+                    raise AssertionError("EOF must abort")
+        finally:
+            os.close(errwriter)
+    # A silent PTY can stall before guest identity, or after the marker but before sudo.
+    from unittest.mock import patch
+    for partial,label in ((b"","no-output"),(b"private text","before-host-marker"),
+                          (b"NBSR_HOST_OK\r\nprivate text","after-host-marker")):
+        stdout,writer=os.pipe()
+        stderr,errwriter=os.pipe()
+        try:
+            if partial:
+                os.write(writer,partial)
+            with os.fdopen(stdout,"rb") as out,os.fdopen(stderr,"rb") as err:
+                proc=Mock(stdout=out,stderr=err)
+                ready=[([out],[],[])]*len(partial)+[([],[],[])]
+                with patch("sphere16k_routes_live.select.select",side_effect=ready):
+                    try:
+                        admin_handshake(proc,b"prompt",time.monotonic()+1,"destination","login")
+                    except TimeoutError as exc:
+                        assert str(exc)=="administrative channel destination login "+label
+                    else:
+                        raise AssertionError("silent PTY must abort")
+        finally:
+            os.close(writer)
+            os.close(errwriter)
+    compile(ROOT_READER,"admin","exec")
+    for name in ("sphere16k_host.py","sphere16k_observe.py","sphere16k_stage.py","sphere16k_tls_guest.py","inventory_guest.py"):
+        assert len(compact(name,{})[0])<5000
+    from phases import Phases
+    _,_,_,data=build()
+    from scripts.performance.linux_native_finite_run import validate_config
+    validate_config(data["config"])
+    from scripts.performance.recv_error_handoff import collector_config
+    from scripts.performance.recv_error_collection import Session
+    Session(dict(build_manifest_sha256=data["index"]["sha256"]["release-build-manifest.json"],
+                 runtime_source_sha=data["config"]["source_sha"],
+                 client_binary_sha256=data["source"]["binary"]["sha256"],
+                 server_binary_sha256=data["destination"]["binary"]["sha256"]),
+            collector_config(data["config"]))
+    validator=subprocess.run([sys.executable,"-IBc",PARSER,str(launch.ROOT)],
+                            timeout=10,check=True)
+    launch._installed_services()
+    launch._delta_receipts()
+    launch._collector()
+    import io,queue,threading
+    receiver=Mock()
+    receiver.stop=threading.Event()
+    receiver.messages=queue.Queue()
+    sphere16k_relay.reader(receiver,"source",Mock(stdout=io.BytesIO(b"Traceback (test secret)\n")))
+    event=receiver.record.call_args.kwargs
+    assert event["python_traceback"] and "secret" not in repr(event)
+    assert isinstance(receiver.messages.get_nowait()[1],ValueError)
+    # Attempt 15. Float division rounds the integer before dividing above 2**53.
+    t0=9503922448883913
+    assert t0/1e9!=t0/sphere16k_worker.NS
+    phases=Phases(t0/sphere16k_worker.NS,clock=lambda:t0/sphere16k_worker.NS+4)
+    original=Mock(used=False,pair={"t0":t0})
+    original.session.watch.t0=t0
+    fixture_children={r:object() for r in launch.ROLES}
+    with patch.object(sphere16k_relay,"FiniteLedger",side_effect=StopIteration) as ledger:
+        try:
+            sphere16k_relay.relay(original,None,phases,fixture_children)
+        except StopIteration:
+            pass
+        ledger.assert_called_once()
+        for changed in (t0-1,t0+1,t0+1000):
+            original.pair["t0"]=changed
+            try:
+                sphere16k_relay.relay(original,None,phases,fixture_children)
+            except ValueError as exc:
+                assert str(exc)=="wrong relay ownership"
+            else:
+                raise AssertionError("changed pair origin accepted")
+        ledger.assert_called_once()
+    dummy=Mock()
+    dummy.used=False
+    from finite16k_clock import ClockWatch
+    dummy.pair={"t0":time.monotonic_ns()-4_000_000_000}
+    dummy.veto=sphere16k_relay.PairedVeto()
+    dummy.session.processes=dict.fromkeys(launch.ROLES)
+    dummy.session.veto={}
+    watch=ClockWatch("fixture",dummy.pair["t0"],clock=lambda:dummy.pair["t0"]+4_000_000_000)
+    watch.rows={r:[None]*5 for r in launch.ROLES}
+    watch.digest=launch.pin(dummy.pair)
+    dummy.session.watch=watch
+    dummy.installation.return_value=(b"",b"",["test"])
+    def handshake(children):
+        dummy.used=True
+        dummy.traffic="1"*64
+        return dummy.traffic
+    dummy.connect.side_effect=handshake
+    output=Path("/tmp/relay")
+    output.mkdir()
+    children={}
+    try:
+        for role in launch.ROLES:
+            children[role]=subprocess.Popen([sys.executable,"-IBc",WORKER,role,str(launch.ROOT),dummy.veto.public.hex(),launch.pin(dummy.pair)],
+                  stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0)
+        record=sphere16k_relay.relay(dummy,output,Phases(dummy.pair["t0"]/sphere16k_worker.NS),children)
+        assert dummy.veto.sent=={r:[5] for r in launch.ROLES} and dummy.veto._key is None
+        assert len(record["events"]["source"])==3 and len(record["events"]["destination"])==4
+        assert all(c.poll()==0 for c in children.values())
+    finally:
+        for child in children.values():
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+    print("Isolated controller imports and relay settlement PASS")
+
+
+PARSER="""
+import sys,resource
+sys.path.insert(0,sys.argv[1])
+resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+resource.setrlimit(resource.RLIMIT_AS,(67108864,67108864))
+from process_limit import require_current_limit
+require_current_limit()
+from scripts.performance import linux_native_finite_run as run
+from scripts.performance.recv_error_collection import Session
+from scripts.performance.recv_error_handoff import collector_config
+from scripts.performance.linux_native_paced import read_paced
+from load_finalize import complete_counts
+import inspect
+assert "recv_errors_finalize" in inspect.signature(run.validate_collected_pair).parameters
+"""
+WORKER="""
+import sys,json,time,os,select
+from unittest.mock import Mock
+role=sys.argv[1]
+sys.path.insert(0,sys.argv[2])
+import launch_sphere16k_75
+from finite16k_veto import GuestFeed,enrollment,pin
+from holder_pipe_transport import HolderPipe
+name,record=enrollment(bytes.fromhex(sys.argv[3]))
+release=({"sha256":{name:pin(record)}},{},{"site_public":"0"*64})
+monitor=Mock(role=role,digest=sys.argv[4])
+monitor.active.pair={"t0":0,"roles":{role:{"first_sample":[0,1,1,1,1,1,1]}},
+                     "lease":{role:{"t0_remote_lo_ns":0}}}
+window=monitor.active.window
+window.origin=window.low=0
+window.last_boot=window.check.return_value=4_000_000_000
+link=HolderPipe(sys.stdout.buffer,sys.stdin.buffer)
+feed=GuestFeed(monitor,link,release,"1"*64)
+reader,writer=os.pipe()
+feed.arm(writer)
+os.set_blocking(1,True)
+def receive():
+    while not feed.sent:
+        assert select.select([0],[],[],2)[0]
+        feed.check()
+    assert feed.finish()["rows"][0][0]==5
+    return json.loads(os.read(reader,4096))
+def emit(event,**values):
+    print(json.dumps(dict(schema='nbsr-native-finite-control-v1',role=role,event=event,
+                          timestamp_ns=time.monotonic_ns(),**values)),flush=True)
+emit('owned')
+if role=='source':
+    assert receive()==dict(op='readiness',value=dict(test=True))
+    emit('readiness_transferred')
+else:
+    emit('ready',value=dict(test=True))
+    assert receive()==dict(op='ack')
+    emit('acked')
+emit('complete')
+"""
+
+if __name__=="__main__":
+    assert os.getuid()==60001
+    with tempfile.TemporaryDirectory() as td, ZipFile("/data.zip") as z:
+        inventory=json.loads(z.read("inventory.json"))
+        assert set(z.namelist())==set(inventory)|{"inventory.json"}
+        for n,digest in inventory.items():
+            p=Path(td)/n
+            assert p.resolve().is_relative_to(td)
+            p.parent.mkdir(parents=True,exist_ok=True)
+            raw=z.read(n)
+            assert sha256(raw).hexdigest()==digest
+            p.write_bytes(raw)
+        sys.path.insert(0,td)
+        check()

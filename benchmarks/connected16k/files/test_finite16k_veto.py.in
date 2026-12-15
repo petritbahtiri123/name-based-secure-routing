@@ -1,0 +1,266 @@
+"""Isolated paired pipes and injected clock rounds, no remote service or load."""
+from contextlib import ExitStack
+import json
+import os
+import unittest
+from unittest.mock import Mock
+
+from cryptography.exceptions import InvalidSignature
+from finite16k_clock import ClockWatch
+from finite16k_veto import GuestFeed, NS, BRACKET_NS, ROLES, enrollment, message, pin, verify_receipts
+from holder_pipe_transport import HolderPipe
+from sphere16k_relay import PairedVeto
+
+
+@unittest.skipUnless(os.getenv("NBSR_PAIR_ISOLATED") == "1", "disposable pipes")
+class Veto(unittest.TestCase):
+    def setUp(self):
+        stack = self.enterContext(ExitStack())
+        def pipe():
+            a, b = os.pipe()
+            return stack.enter_context(os.fdopen(a,"rb",0)), stack.enter_context(os.fdopen(b,"wb",0))
+
+        self.now = 4*NS
+        self.watch = ClockWatch("fixture", 0, clock=lambda:self.now)
+        lease = {r:{"t0_remote_lo_ns":0} for r in ROLES}
+        roles = {r:{"first_sample":[0,1,1,1,1,1,1]} for r in ROLES}
+        self.owner = Mock(pair={"t0":0,"lease":lease,"roles":roles}, traffic="1"*64, transcript="2"*64, used=True)
+        self.owner.session.watch = self.watch
+        self.owner.session.processes = dict.fromkeys(ROLES)
+        self.owner.session.veto = {}
+        self.signer = PairedVeto()
+        self.addCleanup(self.signer.close)
+        name, record = enrollment(self.signer.public)
+        release = ({"sha256":{name:pin(record)}}, {}, {"site_public":"3"*64})
+        self.children, self.feeds, self.controls = {}, {}, {}
+        for r in ROLES:
+            self.watch.rows[r] = [None]*5
+            read, write = pipe()
+            _, reply = pipe()
+            reader, writer = pipe()
+            self.controls[r] = reader, writer
+            self.children[r] = Mock(stdin=write)
+            self.children[r].poll.return_value = None
+            monitor = Mock(role=r, digest=pin(self.owner.pair))
+            monitor.active.pair = self.owner.pair
+            window = monitor.active.window
+            window.origin = window.low = 0
+            window.last_boot = self.now
+            window.check.side_effect = lambda phase:self.now
+            self.feeds[r] = GuestFeed(monitor, HolderPipe(reply,read), release, self.owner.traffic)
+        self.feed = self.feeds["source"]
+
+    def send(self):
+        self.signer.send(self.owner, self.children, set())
+
+    def arm(self):
+        self.send()
+        for r in ROLES:
+            self.feeds[r].arm(self.controls[r][1].fileno())
+
+    def advance(self):
+        self.now += NS
+        for rows in self.watch.rows.values():
+            rows.append(None)
+
+    def test_attempt12_padded_lease_does_not_consume_next_bracket(self):
+        # Replay the measured initial mapping and sixth XDC bracket on each role.
+        # Delivery 50 ms after the sample is synthetic.
+        from pathlib import Path
+        d = Path(__file__).parent/"attempt-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-12"/"xdc"
+        pair = json.loads((d/"pair.json").read_bytes())
+        diag = json.loads((d/"attempt.json").read_bytes())["clock_diagnostic"]
+        self.owner.pair = pair
+        for r, old in list(self.feeds.items()):
+            m = old.monitor
+            m.active.pair = pair
+            m.digest = pin(pair)
+            origin = pair["lease"][r]["t0_remote_lo_ns"]
+            m.active.window.origin = origin
+            m.active.window.check.side_effect = lambda phase, o=origin:o+self.now+BRACKET_NS
+            name, record = enrollment(self.signer.public)
+            release = ({"sha256":{name:pin(record)}},{},{"site_public":"3"*64})
+            self.feeds[r] = GuestFeed(m,old.link,release,self.owner.traffic)
+        self.arm()
+        self.advance()
+        self.now += max(sum(v[5]) for v in diag["accepted_dispatch_and_elapsed_ns"].values())
+        self.send()
+        self.now += 50_000_000
+        for r, feed in self.feeds.items():
+            feed.check()
+            self.assertEqual(feed.count,6)
+            anchor = pair["roles"][r]["first_sample"]
+            self.assertEqual(feed.until,anchor[2]-anchor[1]+pair["t0"]+6*NS+BRACKET_NS)
+            self.assertEqual(feed.window.origin,pair["lease"][r]["t0_remote_lo_ns"])
+            feed.window.check.side_effect = lambda phase:feed.until
+            with self.assertRaises(TimeoutError):
+                feed.check()
+
+    def test_two_roles_and_control(self):
+        self.arm()
+        for i in range(23):
+            self.advance()
+            self.send()
+            self.send()  # multiple coordinator polls cannot duplicate a proof
+            for r in ROLES:
+                feed = self.feeds[r]
+                if (r == "source" and i == 0) or (r == "destination" and i == 22):
+                    cmd = {"op":"ack"} if r=="destination" else {"op":"readiness","value":{"test":True}}
+                    line = (json.dumps(cmd)+"\n").encode()
+                    self.children[r].stdin.write(line)
+                    feed.check()
+                    self.assertEqual(os.read(self.controls[r][0].fileno(), 4096), line)
+                feed.check()
+                self.assertEqual(feed.count, 6+i)
+        for r, feed in self.feeds.items():
+            trace = feed.finish()
+            report = dict(role=r, pair_sha256=pin(self.owner.pair), started_ns=4*NS, paired_veto_v1=trace)
+            args = report, r, self.owner.pair, self.owner.traffic, feed.public, self.signer.sent[r]
+            verify_receipts(*args)
+            trace["end_ns"] = feed.until
+            with self.assertRaisesRegex(ValueError, "uncovered"):
+                verify_receipts(*args)
+            trace["end_ns"] = self.now
+            trace["rows"].pop(3)
+            with self.assertRaisesRegex(ValueError, "discontinuous"):
+                verify_receipts(*args)
+
+    def test_shared_pty_idle_check_never_waits_for_next_round(self):
+        import signal
+        import tty
+        with ExitStack() as stack:
+            master, slave = os.openpty()
+            stack.callback(os.close, master)
+            stack.callback(os.close, slave)
+            tty.setraw(slave)
+            write = stack.enter_context(os.fdopen(os.dup(slave), "wb", 0))
+            read = stack.enter_context(os.fdopen(os.dup(slave), "rb", 0))
+            name, record = enrollment(self.signer.public)
+            release = ({"sha256":{name:pin(record)}},{},{"site_public":"3"*64})
+            feed = GuestFeed(self.feed.monitor, HolderPipe(write,read), release, self.owner.traffic)
+            # Mirror _execute restoring blocking output on a shared PTY description.
+            os.set_blocking(write.fileno(),True)
+            self.assertTrue(os.get_blocking(read.fileno()))
+            def stalled(*args):
+                raise AssertionError("supervisor blocked reading idle PTY")
+            stack.callback(signal.signal,signal.SIGALRM,signal.signal(signal.SIGALRM,stalled))
+            stack.callback(signal.setitimer,signal.ITIMER_REAL,0)
+            signal.setitimer(signal.ITIMER_REAL,1)
+            self.send()
+            frame = os.read(self.feed.link._stdout.fileno(),133)
+            os.write(master,frame)
+            feed.arm(self.controls["source"][1].fileno())
+            feed.check()
+            self.assertEqual(feed.count,5)
+            self.assertTrue(os.get_blocking(write.fileno()))
+            self.advance()
+            self.send()
+            os.write(master,os.read(self.feed.link._stdout.fileno(),133))
+            import select
+            self.assertTrue(select.select([read],[],[],.2)[0])
+            feed.check()
+            self.assertEqual(feed.count,6)
+            self.now=feed.until
+            with self.assertRaisesRegex(TimeoutError,"expired"):
+                feed.check()
+
+    def test_silent_pipe_expiry_and_late_frame(self):
+        self.arm()
+        self.now = 5*NS+BRACKET_NS-1
+        self.feed.check()
+        self.now += 1
+        with self.assertRaises(TimeoutError):
+            self.feed.check()
+        for rows in self.watch.rows.values():
+            rows.append(None)
+        with self.assertRaisesRegex(TimeoutError,"delivery expired"):
+            self.send()
+        with self.assertRaisesRegex(RuntimeError,"latched"):
+            self.feed.check()
+
+    def test_boot_cutoff_and_mono_stall(self):
+        self.arm()
+        self.feed.window.last_boot = 5*NS+BRACKET_NS
+        with self.assertRaises(TimeoutError):
+            self.feed.check()
+
+    def test_coalesced_release_and_partial_proof(self):
+        self.send()
+        stream = self.feed.link._stdout
+        chunk = os.read(stream.fileno(), 133)
+        self.feed.input = chunk[:32]
+        self.feed.check()
+        self.assertFalse(self.feed.count)
+        self.children["source"].stdin.write(chunk[32:])
+        self.feed.arm(self.controls["source"][1].fileno())
+        self.assertEqual(self.feed.count,5)
+
+    def test_missing_initial_proof(self):
+        self.feed.window.check.side_effect = [self.now, self.now+BRACKET_NS]
+        with self.assertRaises(TimeoutError):
+            self.feed.arm(self.controls["source"][1].fileno())
+
+    def test_wrong_role(self):
+        self.send()
+        other = os.read(self.feeds["destination"].link._stdout.fileno(),133)
+        os.read(self.feed.link._stdout.fileno(),133)
+        self.children["source"].stdin.write(other)
+        with self.assertRaises(InvalidSignature):
+            self.feed.check()
+
+    def test_wrong_permit(self):
+        self.feed.traffic = "a"*64
+        self.send()
+        with self.assertRaises(InvalidSignature):
+            self.feed.check()
+
+    def test_wrong_pair(self):
+        self.feed.monitor.digest = "b"*64
+        self.send()
+        with self.assertRaises(InvalidSignature):
+            self.feed.check()
+
+    def test_replay(self):
+        self.send()
+        chunk = os.read(self.feed.link._stdout.fileno(),133)
+        self.children["source"].stdin.write(chunk*2)
+        with self.assertRaisesRegex(ValueError,"nonconsecutive"):
+            self.feed.check()
+
+    def test_signed_gap(self):
+        self.arm()
+        msg = message("source",pin(self.owner.pair),self.owner.traffic,7)
+        self.children["source"].stdin.write(b"!07:"+self.signer._key.sign(msg).hex().encode()+b"\n")
+        with self.assertRaisesRegex(ValueError,"nonconsecutive"):
+            self.feed.check()
+
+    def test_missed_round_is_terminal_on_xdc(self):
+        self.arm()
+        self.advance()
+        self.advance()
+        with self.assertRaisesRegex(ValueError,"discontinuous"):
+            self.send()
+        self.assertIsNone(self.signer._key)
+
+    def test_one_clock_only(self):
+        self.watch.rows["destination"].pop()
+        with self.assertRaisesRegex(ValueError,"unpaired"):
+            self.send()
+        self.assertIsNone(self.signer._key)
+
+    def test_stale_xdc(self):
+        self.now = 5*NS+BRACKET_NS
+        with self.assertRaises(TimeoutError):
+            self.send()
+        self.assertIsNone(self.signer._key)
+
+    def test_no_initial_command(self):
+        self.children["source"].stdin.write(b'{"op": "readiness", "value": {}}\n')
+        with self.assertRaisesRegex(ValueError,"unsolicited"):
+            self.feed.check()
+
+    def test_no_repeated_command(self):
+        self.arm()
+        self.children["destination"].stdin.write(b'{"op": "ack"}\n'*2)
+        with self.assertRaisesRegex(ValueError,"unsolicited"):
+            self.feeds["destination"].check()

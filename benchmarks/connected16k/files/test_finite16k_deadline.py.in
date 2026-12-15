@@ -1,0 +1,92 @@
+import os
+import signal
+import subprocess
+import sys
+import time
+import unittest
+from unittest.mock import patch
+
+from finite16k_deadline import GuestDeadline, NS
+
+
+class DualClock(unittest.TestCase):
+    def setUp(self):
+        self.origin = 100*NS
+        g = self.origin
+        self.window = GuestDeadline(dict(scope=dict(origin_ns=g),
+                                         first_sample=(1, 100, g, g, g+3*NS, g, g+10)))
+
+    def observe(self, second, extra, phase="active"):
+        m = self.origin + second*NS
+        with (patch.object(time, "monotonic_ns", side_effect=[m, m+1]),
+              patch.object(time, "clock_gettime_ns", create=True, return_value=m+3*NS+extra),
+              patch.object(time, "CLOCK_BOOTTIME", create=True, new=7)):
+            return self.window.check(phase)
+
+    def test_previous_suspend_before_run_is_not_extra_budget(self):
+        self.assertEqual(self.observe(59, 0), self.origin+59*NS+1)
+        with self.assertRaises(TimeoutError):
+            self.observe(60, 0)
+
+    def test_suspend_during_readiness_no_reanchor(self):
+        self.observe(5, 0, "readiness")
+        with self.assertRaises(TimeoutError):
+            self.observe(6, 14*NS, "readiness")
+        with self.assertRaises(RuntimeError):
+            self.observe(7, 0)
+
+    def test_small_suspend_before_active_deadline(self):
+        self.observe(22, 0)
+        with self.assertRaisesRegex(ValueError, "suspend"):
+            self.observe(23, 1000000)
+
+    def test_monotonic_reversal(self):
+        self.observe(21, 0)
+        with self.assertRaisesRegex(ValueError, "reversal"):
+            self.observe(20, 0)
+
+    def test_invisible_hypervisor_pause_cannot_be_inferred(self):
+        # Identical local observations are indistinguishable, even after an external pause.
+        self.observe(21, 0)
+        self.assertEqual(self.observe(22, 0), self.origin+22*NS+1)
+
+    @unittest.skipUnless(sys.platform=="linux" and os.getenv("NBSR_PAIR_ISOLATED")=="1",
+                         "isolated Linux only")
+    def test_real_stopped_child_rejects_on_resume(self):
+        code = """
+import os, signal, time
+from finite16k_deadline import GuestDeadline, NS
+g = time.monotonic_ns()
+b = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+end = time.monotonic_ns()
+origin = g-60*NS+100_000_000
+guard = GuestDeadline(dict(scope=dict(origin_ns=origin), first_sample=(0,1,g,g,b,g,end)))
+guard.check('active')
+os.kill(os.getpid(), signal.SIGSTOP)
+try:
+    guard.check('active')
+except TimeoutError:
+    print('CUTOFF')
+else:
+    raise AssertionError('continued after deadline')
+"""
+        with subprocess.Popen([sys.executable, "-B", "-c", code], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as proc:
+            try:
+                until = time.monotonic()+3
+                while time.monotonic() < until:
+                    pid, status = os.waitpid(proc.pid, os.WNOHANG | os.WUNTRACED)
+                    if pid:
+                        self.assertTrue(os.WIFSTOPPED(status))
+                        break
+                    time.sleep(0.005)
+                else:
+                    self.fail("no stop confirmation")
+                time.sleep(0.15)
+                proc.send_signal(signal.SIGCONT)
+                out, err = proc.communicate(timeout=3)
+                self.assertEqual((proc.returncode, out, err), (0, b"CUTOFF\n", b""))
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=2)

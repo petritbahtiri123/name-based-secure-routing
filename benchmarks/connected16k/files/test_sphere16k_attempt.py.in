@@ -1,0 +1,729 @@
+"""Isolated checks only. No authority, remote dispatch or guest commands."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+import sphere16k_once as cli
+from sphere16k_attempt import PARENT, binding, reserve, second_path
+
+
+class Attempt(TestCase):
+    def setUp(self):
+        self.root=Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.first=self.root/"prior"
+        self.first.mkdir()
+        index=cli.ATTEMPT/"evidence.sha256"
+        (self.first/index.name).write_bytes(index.read_bytes())
+        for line in index.read_text().splitlines():
+            _,name=line.split("  ",1)
+            dst=self.first/name
+            dst.parent.mkdir(exist_ok=True)
+            dst.write_bytes((cli.ATTEMPT/name).read_bytes())
+
+    def test_independent_exclusive_roots(self):
+        old=self.first/"notified"
+        old.write_bytes(b"old")
+        local=reserve(self.first)
+        remote=reserve(self.first/"xdc",xdc=True)
+        self.assertNotEqual(local,remote)
+        self.assertFalse((local/"notified").exists())
+        self.assertEqual(old.read_bytes(),b"old")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first)
+        with self.assertRaises(FileExistsError):
+            reserve(self.first/"xdc",xdc=True)
+
+    def test_modified_cleanup_or_parent_rejected(self):
+        (self.first/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            reserve(self.first)
+        (self.first/"xdc/attempt.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            reserve(self.first/"xdc",xdc=True)
+
+    def test_stale_notification_rejected(self):
+        second=reserve(self.first)
+        msg=dict(status="PREPARED",run=cli.RUN,previous=PARENT,attempt=1)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (second/"first.json").write_text(json.dumps(msg))
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(second=True)
+            self.assertFalse((second/"notified").exists())
+            msg["attempt"]=2
+            (second/"first.json").write_text(json.dumps(msg))
+            cli.notified(second=True)
+            with self.assertRaises(FileExistsError):
+                cli.notified(second=True)
+            self.assertFalse((self.first/"notified").exists())
+        with self.assertRaises(ValueError):
+            binding(dict(msg,previous="0"*64))
+
+    def test_ordinary_command_never_selects_another_attempt(self):
+        with patch.object(cli,"ATTEMPT",self.first),patch.object(cli.bundle,"bundle",return_value=b"test"),patch.object(
+            cli,"route",return_value=["ssh","guest"]),patch.object(cli.subprocess,"Popen") as dispatch:
+            with self.assertRaises(FileExistsError):
+                cli.prepare(cli.sha256(b"test").hexdigest())
+            dispatch.assert_not_called()
+            self.assertFalse(second_path(self.first).exists())
+
+    def test_third_requires_both_ancestors_and_separate_notification(self):
+        from sphere16k_attempt import SECOND,retry_path
+        import shutil
+        second=second_path(self.first)
+        shutil.copytree(second_path(cli.ATTEMPT),second)
+        aborted=self.root/"prior-03"
+        shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+"-03"),aborted)
+        (aborted/"notified").touch()
+        with self.assertRaisesRegex(ValueError,"boundary"):
+            reserve(self.first,previous=SECOND)
+        (aborted/"notified").unlink()
+        shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+"-03b"),self.root/"prior-03b")
+        shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+"-03c"),self.root/"prior-03c")
+        third=reserve(self.first,previous=SECOND)
+        self.assertEqual(third.name,"prior-03d")
+        remote=reserve(self.first/"xdc",xdc=True)
+        shutil.copyfile(second/"xdc/attempt.json",remote/"attempt.json")
+        for suffix in ("-03","-03b","-03c"):
+            stopped=self.first/("xdc"+suffix)
+            (stopped/"state").mkdir(parents=True)
+            prior=json.loads((self.root/("prior"+suffix)/"first.json").read_bytes())
+            del prior["removed"]
+            (stopped/"attempt.json").write_bytes(cli.encode(prior))
+        reserve(self.first/"xdc",xdc=True,previous=SECOND)
+        with self.assertRaises(FileExistsError):
+            reserve(self.first/"xdc",xdc=True,previous=SECOND)
+        with patch.object(cli,"ATTEMPT",self.first):
+            msg=dict(status="PREPARED",run=cli.RUN,previous=PARENT,attempt=2)
+            (third/"first.json").write_text(json.dumps(msg))
+            with self.assertRaises(ValueError):
+                cli.notified(third=True)
+            with self.assertRaises(ValueError):
+                cli.notified(second=True,third=True)
+            self.assertFalse((third/"notified").exists())
+            (third/"first.json").write_text(json.dumps(dict(msg,attempt=3,previous=SECOND)))
+            cli.notified(third=True)
+            with self.assertRaises(FileExistsError):
+                cli.notified(third=True)
+        (second/"source-archive.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            retry_path(self.first,SECOND)
+
+    def test_fourth_stops_before_reserving_on_failed_connectivity(self):
+        from sphere16k_attempt import THIRD, retry_path
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        fourth=retry_path(self.first,THIRD)
+        self.assertEqual(fourth.name,"prior-04")
+        with patch.object(cli,"ATTEMPT",self.first),patch.object(cli.bundle,"bundle",return_value=b"test"),patch.object(
+            cli,"route",return_value=["ssh","guest"]),patch.object(cli,"preflight",side_effect=RuntimeError("offline")),patch.object(
+            cli.subprocess,"Popen") as dispatch:
+            with self.assertRaisesRegex(RuntimeError,"offline"):
+                cli.prepare(cli.sha256(b"test").hexdigest(),fourth=True)
+            dispatch.assert_not_called()
+            self.assertFalse(fourth.exists())
+            fourth.mkdir()
+            (fourth/"first.json").write_bytes((self.root/"prior-03d/first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(fourth=True)
+            self.assertFalse((fourth/"notified").exists())
+            (self.root/"prior-03d/xdc/observation.json").write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError,"changed"):
+                retry_path(self.first,THIRD)
+
+    def test_fourth_xdc_rejects_claims_drift_and_duplicate_reservation(self):
+        from sphere16k_attempt import THIRD
+        first=self.first/"xdc"
+        for suffix in ("-02","-03","-03b","-03c","-03d"):
+            saved=cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix)
+            remote=first.with_name(first.name+suffix)
+            (remote/"state").mkdir(parents=True)
+            if suffix in ("-02","-03d"):
+                raw=(saved/"xdc/attempt.json").read_bytes()
+            else:
+                stopped=json.loads((saved/"first.json").read_bytes())
+                del stopped["removed"]
+                raw=cli.encode(stopped)
+            (remote/"attempt.json").write_bytes(raw)
+        prior=first.with_name("xdc-03d")
+        fourth=first.with_name("xdc-04")
+        claim=prior/"state/traffic-release.claim"
+        claim.write_bytes(b"unexpected")
+        with self.assertRaisesRegex(ValueError,"claims"):
+            reserve(first,xdc=True,previous=THIRD)
+        self.assertFalse(fourth.exists())
+        claim.unlink()
+        record=prior/"attempt.json"
+        original=record.read_bytes()
+        record.write_bytes(original+b" ")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            reserve(first,xdc=True,previous=THIRD)
+        self.assertFalse(fourth.exists())
+        record.write_bytes(original)
+        self.assertEqual(reserve(first,xdc=True,previous=THIRD),fourth)
+        with self.assertRaises(FileExistsError):
+            reserve(first,xdc=True,previous=THIRD)
+
+    def test_fifth_requires_fourth_archive_and_new_notification(self):
+        from sphere16k_attempt import FOURTH, retry_path
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        fourth=self.root/"prior-04"
+        stopped=self.root/"prior-05"
+        shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+"-05"),stopped)
+        (stopped/"notified").touch()
+        with self.assertRaisesRegex(ValueError,"boundary"):
+            reserve(self.first,previous=FOURTH)
+        (stopped/"notified").unlink()
+        fifth=reserve(self.first,previous=FOURTH)
+        self.assertEqual(fifth.name,"prior-05b")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=FOURTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (fifth/"first.json").write_bytes((fourth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(fifth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(fourth=True,fifth=True)
+            self.assertFalse((fifth/"notified").exists())
+        (fourth/"source-archive.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            retry_path(self.first,FOURTH)
+
+    def test_sixth_requires_separate_approval_and_fifth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        fifth=self.root/"prior-05b"
+        sixth=reserve(self.first,previous=cli.FIFTH)
+        self.assertEqual(sixth.name,"prior-06")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.FIFTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (sixth/"first.json").write_bytes((fifth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(sixth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(fifth=True,sixth=True)
+            self.assertFalse((sixth/"notified").exists())
+        (fifth/"destination-archive.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.FIFTH)
+
+    def test_seventh_requires_separate_approval_and_sixth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        sixth=self.root/"prior-06"
+        seventh=reserve(self.first,previous=cli.SIXTH)
+        self.assertEqual(seventh.name,"prior-07")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.SIXTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (seventh/"first.json").write_bytes((sixth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(seventh=True)
+            with self.assertRaises(ValueError):
+                cli.notified(sixth=True,seventh=True)
+            self.assertFalse((seventh/"notified").exists())
+        (sixth/"destination-archive.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.SIXTH)
+
+    def test_eighth_requires_separate_approval_and_seventh_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        seventh=self.root/"prior-07"
+        failed=self.root/"prior-08"
+        shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+"-08"),failed)
+        (failed/"first.json").touch()
+        with self.assertRaisesRegex(ValueError,"reservation"):
+            reserve(self.first,previous=cli.SEVENTH)
+        (failed/"first.json").unlink()
+        eighth=reserve(self.first,previous=cli.SEVENTH)
+        self.assertEqual(eighth.name,"prior-08b")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.SEVENTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (eighth/"first.json").write_bytes((seventh/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(eighth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(seventh=True,eighth=True)
+            self.assertFalse((eighth/"notified").exists())
+        (seventh/"destination-archive.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.SEVENTH)
+
+    def test_ninth_requires_separate_approval_and_eighth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        eighth=self.root/"prior-08b"
+        ninth=reserve(self.first,previous=cli.EIGHTH)
+        self.assertEqual(ninth.name,"prior-09")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.EIGHTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (ninth/"first.json").write_bytes((eighth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(ninth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(eighth=True,ninth=True)
+            self.assertFalse((ninth/"notified").exists())
+        (eighth/"post-observation.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.EIGHTH)
+
+
+    def test_tenth_requires_separate_approval_and_ninth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        ninth=self.root/"prior-09"
+        tenth=reserve(self.first,previous=cli.NINTH)
+        self.assertEqual(tenth.name,"prior-10")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.NINTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (tenth/"first.json").write_bytes((ninth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(tenth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(ninth=True,tenth=True)
+            self.assertFalse((tenth/"notified").exists())
+        (ninth/"source-archive.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.NINTH)
+
+
+    def test_paired_challenge_deadline_and_stale_response(self):
+        from sphere16k_preflight import challenge
+        from unittest.mock import Mock
+        links={r:Mock() for r in cli.ROLES}
+        for link in links.values():
+            link.write_frame.side_effect=lambda frame,end:len(frame)
+            link.read_line.side_effect=lambda end,l=link:l.write_frame.call_args.args[0]
+        with patch("sphere16k_preflight.time.sleep"):
+            challenge(links,clock=lambda:100)
+            self.assertTrue(all(l.write_frame.call_count==3 for l in links.values()))
+            with self.assertRaises(ValueError):
+                challenge(links,clock=iter([0,250000000]).__next__)
+            links["destination"].read_line.side_effect=lambda end:b"stale"
+            with self.assertRaises(ValueError):
+                challenge(links,clock=lambda:100)
+
+    def test_paired_baseline_reports_both_failures_without_ssh_text(self):
+        from sphere16k_preflight import paired_baseline
+        def broken(role):
+            if role=="source":
+                raise EOFError("private host")
+            raise TimeoutError("private address")
+        with self.assertRaises(RuntimeError) as exc:
+            paired_baseline(cli.ROLES,broken)
+        self.assertEqual(str(exc.exception),"baseline destination=deadline source=closed")
+
+    def test_paired_baseline_requires_all_eight_true_checks_and_correct_roles(self):
+        from sphere16k_preflight import paired_baseline
+        checks=dict.fromkeys(("units","memory","disk","cpu","route","private","evidence","fresh"),True)
+        def reply(role):
+            return dict(role=role,checks=checks)
+        paired_baseline(cli.ROLES,reply)
+        with self.assertRaisesRegex(RuntimeError,"identity-mismatch"):
+            paired_baseline(cli.ROLES,lambda role:reply("source"))
+        checks["fresh"]=1
+        with self.assertRaisesRegex(RuntimeError,"baseline-rejected"):
+            paired_baseline(cli.ROLES,reply)
+        del checks["fresh"]
+        with self.assertRaisesRegex(RuntimeError,"baseline-rejected"):
+            paired_baseline(cli.ROLES,reply)
+
+    def test_twentyninth_requires_separate_approval_and_twentyeighth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b","-18","-19","-20","-21","-22","-23","-24","-25","-26","-27","-28"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        twentyeighth=self.root/"prior-28"
+        twentyninth=reserve(self.first,previous=cli.TWENTYEIGHTH)
+        self.assertEqual(twentyninth.name,"prior-29")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.TWENTYEIGHTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (twentyninth/"first.json").write_bytes((twentyeighth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(twentyninth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(twentyeighth=True,twentyninth=True)
+            self.assertFalse((twentyninth/"notified").exists())
+        (twentyeighth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.TWENTYEIGHTH)
+
+    def test_twentyeighth_requires_separate_approval_and_twentyseventh_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b","-18","-19","-20","-21","-22","-23","-24","-25","-26","-27"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        twentyseventh=self.root/"prior-27"
+        twentyeighth=reserve(self.first,previous=cli.TWENTYSEVENTH)
+        self.assertEqual(twentyeighth.name,"prior-28")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.TWENTYSEVENTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (twentyeighth/"first.json").write_bytes((twentyseventh/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(twentyeighth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(twentyseventh=True,twentyeighth=True)
+            self.assertFalse((twentyeighth/"notified").exists())
+        (twentyseventh/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.TWENTYSEVENTH)
+
+    def test_twentyseventh_requires_separate_approval_and_twentysixth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b","-18","-19","-20","-21","-22","-23","-24","-25","-26"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        twentysixth=self.root/"prior-26"
+        twentyseventh=reserve(self.first,previous=cli.TWENTYSIXTH)
+        self.assertEqual(twentyseventh.name,"prior-27")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.TWENTYSIXTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (twentyseventh/"first.json").write_bytes((twentysixth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(twentyseventh=True)
+            with self.assertRaises(ValueError):
+                cli.notified(twentysixth=True,twentyseventh=True)
+            self.assertFalse((twentyseventh/"notified").exists())
+        (twentysixth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.TWENTYSIXTH)
+
+    def test_twentysixth_requires_separate_approval_and_twentyfifth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b","-18","-19","-20","-21","-22","-23","-24","-25"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        twentyfifth=self.root/"prior-25"
+        twentysixth=reserve(self.first,previous=cli.TWENTYFIFTH)
+        self.assertEqual(twentysixth.name,"prior-26")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.TWENTYFIFTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (twentysixth/"first.json").write_bytes((twentyfifth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(twentysixth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(twentyfifth=True,twentysixth=True)
+            self.assertFalse((twentysixth/"notified").exists())
+        (twentyfifth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.TWENTYFIFTH)
+
+    def test_twentyfifth_requires_separate_approval_and_twentyfourth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b","-18","-19","-20","-21","-22","-23","-24"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        twentyfourth=self.root/"prior-24"
+        twentyfifth=reserve(self.first,previous=cli.TWENTYFOURTH)
+        self.assertEqual(twentyfifth.name,"prior-25")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.TWENTYFOURTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (twentyfifth/"first.json").write_bytes((twentyfourth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(twentyfifth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(twentyfourth=True,twentyfifth=True)
+            self.assertFalse((twentyfifth/"notified").exists())
+        (twentyfourth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.TWENTYFOURTH)
+
+    def test_twentyfourth_requires_separate_approval_and_twentythird_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b","-18","-19","-20","-21","-22","-23"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        twentythird=self.root/"prior-23"
+        twentyfourth=reserve(self.first,previous=cli.TWENTYTHIRD)
+        self.assertEqual(twentyfourth.name,"prior-24")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.TWENTYTHIRD)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (twentyfourth/"first.json").write_bytes((twentythird/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(twentyfourth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(twentythird=True,twentyfourth=True)
+            self.assertFalse((twentyfourth/"notified").exists())
+        (twentythird/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.TWENTYTHIRD)
+
+    def test_twentythird_requires_separate_approval_and_twentysecond_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b","-18","-19","-20","-21","-22"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        twentysecond=self.root/"prior-22"
+        twentythird=reserve(self.first,previous=cli.TWENTYSECOND)
+        self.assertEqual(twentythird.name,"prior-23")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.TWENTYSECOND)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (twentythird/"first.json").write_bytes((twentysecond/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(twentythird=True)
+            with self.assertRaises(ValueError):
+                cli.notified(twentysecond=True,twentythird=True)
+            self.assertFalse((twentythird/"notified").exists())
+        (twentysecond/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.TWENTYSECOND)
+
+    def test_twentysecond_requires_separate_approval_and_twentyfirst_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b","-18","-19","-20","-21"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        twentyfirst=self.root/"prior-21"
+        twentysecond=reserve(self.first,previous=cli.TWENTYFIRST)
+        self.assertEqual(twentysecond.name,"prior-22")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.TWENTYFIRST)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (twentysecond/"first.json").write_bytes((twentyfirst/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(twentysecond=True)
+            with self.assertRaises(ValueError):
+                cli.notified(twentyfirst=True,twentysecond=True)
+            self.assertFalse((twentysecond/"notified").exists())
+        (twentyfirst/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.TWENTYFIRST)
+
+    def test_twentyfirst_requires_separate_approval_and_twentieth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b","-18","-19","-20"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        twentieth=self.root/"prior-20"
+        twentyfirst=reserve(self.first,previous=cli.TWENTIETH)
+        self.assertEqual(twentyfirst.name,"prior-21")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.TWENTIETH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (twentyfirst/"first.json").write_bytes((twentieth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(twentyfirst=True)
+            with self.assertRaises(ValueError):
+                cli.notified(twentieth=True,twentyfirst=True)
+            self.assertFalse((twentyfirst/"notified").exists())
+        (twentieth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.TWENTIETH)
+
+    def test_twentieth_requires_separate_approval_and_nineteenth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b","-18","-19"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        nineteenth=self.root/"prior-19"
+        twentieth=reserve(self.first,previous=cli.NINETEENTH)
+        self.assertEqual(twentieth.name,"prior-20")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.NINETEENTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (twentieth/"first.json").write_bytes((nineteenth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(twentieth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(nineteenth=True,twentieth=True)
+            self.assertFalse((twentieth/"notified").exists())
+        (nineteenth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.NINETEENTH)
+
+    def test_nineteenth_requires_separate_approval_and_eighteenth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b","-18"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        eighteenth=self.root/"prior-18"
+        nineteenth=reserve(self.first,previous=cli.EIGHTEENTH)
+        self.assertEqual(nineteenth.name,"prior-19")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.EIGHTEENTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (nineteenth/"first.json").write_bytes((eighteenth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(nineteenth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(eighteenth=True,nineteenth=True)
+            self.assertFalse((nineteenth/"notified").exists())
+        (eighteenth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.EIGHTEENTH)
+
+    def test_eighteenth_requires_separate_approval_and_seventeenth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16","-17","-17b"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        seventeenth=self.root/"prior-17b"
+        eighteenth=reserve(self.first,previous=cli.SEVENTEENTH)
+        self.assertEqual(eighteenth.name,"prior-18")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.SEVENTEENTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (eighteenth/"first.json").write_bytes((seventeenth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(eighteenth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(seventeenth=True,eighteenth=True)
+            self.assertFalse((eighteenth/"notified").exists())
+        (seventeenth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.SEVENTEENTH)
+
+    def test_seventeenth_requires_separate_approval_and_sixteenth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15","-16"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        sixteenth=self.root/"prior-16"
+        blocked=self.root/"prior-17"
+        shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+"-17"),blocked)
+        (blocked/"notified").touch()
+        with self.assertRaisesRegex(ValueError,"crossed notification"):
+            cli.retry_path(self.first,cli.SIXTEENTH)
+        (blocked/"notified").unlink()
+        seventeenth=reserve(self.first,previous=cli.SIXTEENTH)
+        self.assertEqual(seventeenth.name,"prior-17b")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.SIXTEENTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (seventeenth/"first.json").write_bytes((sixteenth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(seventeenth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(sixteenth=True,seventeenth=True)
+            self.assertFalse((seventeenth/"notified").exists())
+        (sixteenth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.SIXTEENTH)
+
+    def test_sixteenth_requires_separate_approval_and_fifteenth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14","-15"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        fifteenth=self.root/"prior-15"
+        sixteenth=reserve(self.first,previous=cli.FIFTEENTH)
+        self.assertEqual(sixteenth.name,"prior-16")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.FIFTEENTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (sixteenth/"first.json").write_bytes((fifteenth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(sixteenth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(fifteenth=True,sixteenth=True)
+            self.assertFalse((sixteenth/"notified").exists())
+        (fifteenth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.FIFTEENTH)
+
+    def test_fifteenth_requires_separate_approval_and_fourteenth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13","-14"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        fourteenth=self.root/"prior-14"
+        fifteenth=reserve(self.first,previous=cli.FOURTEENTH)
+        self.assertEqual(fifteenth.name,"prior-15")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.FOURTEENTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (fifteenth/"first.json").write_bytes((fourteenth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(fifteenth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(fourteenth=True,fifteenth=True)
+            self.assertFalse((fifteenth/"notified").exists())
+        (fourteenth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.FOURTEENTH)
+
+    def test_fourteenth_requires_separate_approval_and_thirteenth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12","-13"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        thirteenth=self.root/"prior-13"
+        fourteenth=reserve(self.first,previous=cli.THIRTEENTH)
+        self.assertEqual(fourteenth.name,"prior-14")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.THIRTEENTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (fourteenth/"first.json").write_bytes((thirteenth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(fourteenth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(thirteenth=True,fourteenth=True)
+            self.assertFalse((fourteenth/"notified").exists())
+        (thirteenth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.THIRTEENTH)
+
+    def test_thirteenth_requires_separate_approval_and_twelfth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11","-12"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        twelfth=self.root/"prior-12"
+        thirteenth=reserve(self.first,previous=cli.TWELFTH)
+        self.assertEqual(thirteenth.name,"prior-13")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.TWELFTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (thirteenth/"first.json").write_bytes((twelfth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(thirteenth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(twelfth=True,thirteenth=True)
+            self.assertFalse((thirteenth/"notified").exists())
+        (twelfth/"source-post.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.TWELFTH)
+
+    def test_twelfth_requires_separate_approval_and_eleventh_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10","-11"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        eleventh=self.root/"prior-11"
+        twelfth=reserve(self.first,previous=cli.ELEVENTH)
+        self.assertEqual(twelfth.name,"prior-12")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.ELEVENTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (twelfth/"first.json").write_bytes((eleventh/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(twelfth=True)
+            with self.assertRaises(ValueError):
+                cli.notified(eleventh=True,twelfth=True)
+            self.assertFalse((twelfth/"notified").exists())
+        (eleventh/"source-archive.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.ELEVENTH)
+
+    def test_eleventh_requires_separate_approval_and_tenth_evidence(self):
+        import shutil
+        for suffix in ("-02","-03","-03b","-03c","-03d","-04","-05","-05b","-06","-07","-08","-08b","-09","-10"):
+            shutil.copytree(cli.ATTEMPT.with_name(cli.ATTEMPT.name+suffix),self.root/("prior"+suffix))
+        tenth=self.root/"prior-10"
+        eleventh=reserve(self.first,previous=cli.TENTH)
+        self.assertEqual(eleventh.name,"prior-11")
+        with self.assertRaises(FileExistsError):
+            reserve(self.first,previous=cli.TENTH)
+        with patch.object(cli,"ATTEMPT",self.first):
+            (eleventh/"first.json").write_bytes((tenth/"first.json").read_bytes())
+            with self.assertRaisesRegex(ValueError,"identity"):
+                cli.notified(eleventh=True)
+            with self.assertRaises(ValueError):
+                cli.notified(tenth=True,eleventh=True)
+            self.assertFalse((eleventh/"notified").exists())
+        (tenth/"source-archive.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            cli.retry_path(self.first,cli.TENTH)

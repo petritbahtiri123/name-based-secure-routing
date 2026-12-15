@@ -1,0 +1,51 @@
+import unittest
+from unittest.mock import patch
+import sphere16k_install as install
+
+
+class Installed(unittest.TestCase):
+    def test_no_repeat(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"consumed"
+            path.write_bytes(b"original")
+            with patch.object(install,"EVIDENCE",path),patch.object(install.subprocess,"run") as remote:
+                with self.assertRaises(FileExistsError):
+                    install.main()
+                remote.assert_not_called()
+                self.assertEqual(path.read_bytes(),b"original")
+
+    def test_pin_and_reject_cross_role(self):
+        roles=install.launch._administrative_inputs()[3]
+        rows=install.launch._installed_services()
+        with patch.object(install.subprocess,"run") as remote:
+            with self.assertRaises(ValueError):
+                install.probe("source",roles["source"],rows["destination"])
+            remote.assert_not_called()
+            with patch.object(install.launch,"INSTALL_SHA","0"*64):
+                with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                    install.launch._installed_services()
+
+    def test_changed_service_refused_before_write(self):
+        roles=install.launch._administrative_inputs()[3]
+        with patch.object(install.subprocess,"run") as remote:
+            with self.assertRaisesRegex(ValueError,"unverified service"):
+                install.delta.transfer("source",roles["source"],b"altered",{},True,service=True)
+            remote.assert_not_called()
+
+    def test_manager_refuses_incomplete_report(self):
+        import sphere16k_manager_check as manager
+        spec=install.launch._administrative_inputs()[3]["source"]
+        with patch.object(manager,"probe",return_value={"imports":True}),patch.object(manager.subprocess,"run") as run:
+            run.return_value.returncode=0
+            run.return_value.stderr=b""
+            run.return_value.stdout=b'{"role":"source","checks":{"idle":true}}'
+            with self.assertRaisesRegex(ValueError,"manager report"):
+                manager.inspect("source",spec,{})
+            compile(run.call_args.kwargs["input"],"guest","exec")
+            run.return_value.returncode=1
+            run.return_value.stderr=b'File "<stdin>", line 7\nValueError: private-data'
+            result=manager.inspect("source",spec,{})
+            self.assertEqual(result["line"],7)
+            self.assertNotIn("private-data",str(result))

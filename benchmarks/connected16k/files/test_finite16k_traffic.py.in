@@ -1,0 +1,221 @@
+"""Isolated signature and one-shot persistence tests. No endpoint or network."""
+from hashlib import sha256
+import os
+import tempfile
+import unittest
+from unittest.mock import Mock
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+import launch_sphere16k_75 as launcher
+import finite16k_traffic as traffic
+import finite16k_permit as old
+
+
+class Traffic(unittest.TestCase):
+    def setUp(self):
+        self.key=Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+        self.public=self.key.public_key().public_bytes_raw()
+        self.readback=dict(native_admission=False,run=traffic.RUN,pair_sha256="1"*64)
+        self.statement=dict(claims_sha256=traffic.pin({r:dict(role=r) for r in traffic.ROLES}),
+                            signer_sha256=sha256(self.public).hexdigest(),run=traffic.RUN,purpose=traffic.PURPOSE,native_admission=True,
+                            pair_sha256="1"*64,readback_sha256=traffic.pin(self.readback))
+        self.frame=self.sign(traffic.DOMAIN)
+
+    def sign(self,domain):
+        return dict(statement=dict(self.statement),
+                    signature=self.key.sign(domain+traffic.encode(self.statement)).hex())
+
+    def test_domain_and_pair_binding(self):
+        traffic._verify(self.frame,self.statement,self.public)
+        for frame in (self.sign(old.DOMAIN),dict(self.frame,public=self.public.hex()),
+                      dict(self.frame,statement=dict(self.statement,pair_sha256="2"*64))):
+            with self.assertRaises(ValueError):
+                traffic._verify(frame,self.statement,self.public)
+
+    def test_installed_refuses_before_consumption(self):
+        owner=Mock()
+        release=launcher._administrative_inputs()
+        with self.assertRaisesRegex(ValueError,"no approved traffic"):
+            traffic.verify_and_consume(owner,self.frame,self.public,self.readback,{}, {},release)
+        self.assertTrue(owner.active.closed)
+        owner._holder.assert_not_called()
+
+    def test_fixture_cannot_release(self):
+        with self.assertRaisesRegex(ValueError,"live XDC lease"):
+            traffic.traffic_statement(dict(run=traffic.RUN,clock_policy=traffic.observed_policy(),
+                lease=dict(mode="OFFLINE_FIXTURE_ONLY")),{},self.readback,{}, {},self.public)
+
+    @unittest.skipUnless(os.getenv("NBSR_PAIR_ISOLATED")=="1","private Linux state")
+    def test_burn_survives_veto_and_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fd=os.open(tmp,os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                clock=lambda:10
+                traffic.record_readback(fd,self.readback,"source",20,clock)
+                self.assertEqual(os.listdir(fd),["readback.claim"])
+                def consume(check):
+                    traffic._consume_verified(fd,"source",self.statement,self.frame,self.public,20,check,clock)
+                with self.assertRaisesRegex(RuntimeError,"lost channel"):
+                    consume(Mock(side_effect=[None,RuntimeError("lost channel")]))
+                with self.assertRaises(FileExistsError):
+                    consume(Mock())
+                self.assertEqual(sorted(os.listdir(fd)),["readback.claim","traffic-release.claim"])
+            finally:
+                os.close(fd)
+
+    def test_proposal_refused_and_issuer_consumed(self):
+        pair=dict(run=traffic.RUN)
+        issuer=traffic.TrafficIssuer(Mock(),pair)
+        with self.assertRaisesRegex(ValueError,"no approved traffic"):
+            issuer.issue(-1,pair,{},self.readback,{},{},None)
+        with self.assertRaisesRegex(ValueError,"consumed"):
+            issuer.issue(-1,pair,{},self.readback,{},{},None)
+
+    @unittest.skipUnless(os.getenv("NBSR_PAIR_ISOLATED")=="1","private Linux state")
+    def test_issuer_persistence_and_final_veto(self):
+        from unittest.mock import patch
+        for veto in (False,True):
+            session=Mock()
+            session.watch.t0=0
+            session.watch.clock.return_value=10
+            session.watch.signed_prefix=dict(count=3,sha256="3"*64)
+            if veto:
+                session.check_active.side_effect=[None,None,RuntimeError("lost XDC")]
+            pair=dict(run=traffic.RUN)
+            readback=dict(self.readback,clocks=session.watch.signed_prefix,pair_sha256=traffic.pin(pair))
+            issuer=traffic.TrafficIssuer(session,pair)
+            expected=dict(self.statement,signer_sha256=sha256(issuer.public).hexdigest(),
+                          readback_sha256=traffic.pin(readback),pair_sha256=traffic.pin(pair))
+            with tempfile.TemporaryDirectory() as tmp, patch.object(
+                    traffic,"_authorized_statement",return_value=expected):
+                fd=os.open(tmp,os.O_RDONLY|os.O_DIRECTORY)
+                try:
+                    traffic.record_readback(fd,readback,"xdc",20,session.watch.clock)
+                    args=(fd,pair,{},readback,{},{},None)
+                    if veto:
+                        with self.assertRaisesRegex(RuntimeError,"lost XDC"):
+                            issuer.issue(*args)
+                    else:
+                        traffic._verify(issuer.issue(*args),expected,issuer.public)
+                    self.assertEqual(session.check_active.call_count,3)
+                    self.assertIn("traffic-release.claim",os.listdir(fd))
+                    with self.assertRaisesRegex(ValueError,"consumed"):
+                        issuer.issue(*args)
+                finally:
+                    os.close(fd)
+
+    def test_site_signature_and_both_exact_command_sets(self):
+        from copy import deepcopy
+        _,_,admin,roles=launcher._administrative_inputs(experimental=True)
+        site=Ed25519PrivateKey.from_private_bytes(bytes(range(1,33)))
+        admin=dict(admin,site_public=site.public_key().public_bytes_raw().hex())
+        pair=dict(run=traffic.RUN,administrative=dict(admin_sha256=traffic.pin(admin),
+                  roles={r:traffic.pin(v) for r,v in roles.items()}))
+        stages={"source":"a"*64,"destination":"b"*64}
+        key="c"*64
+        actions={r:traffic.action_hashes(v,traffic.pin(pair),key) for r,v in roles.items()}
+        statement=dict(run=traffic.RUN,admin_sha256=traffic.pin(admin),pair_sha256=traffic.pin(pair),
+                       site_authorized_action_hashes=actions,stages=stages,
+                       xdc_public=self.public.hex(),readback_public=key)
+        def signed(row,domain=traffic.ACTION_DOMAIN):
+            return dict(statement=row,signature=site.sign(domain+traffic.encode(row)).hex())
+        def verify(envelope,commands=actions,authority=admin):
+            traffic.verify_actions(pair,roles,stages,commands,self.public,authority,envelope)
+        verify(signed(statement))
+        for bad in (statement,signed(statement,traffic.DOMAIN),signed(dict(statement,run="d"*32)),
+                    signed(dict(statement,stages=dict(stages,source="e"*64))),
+                    signed(dict(statement,readback_public=self.public.hex()))):
+            with self.assertRaises(ValueError):
+                verify(bad)
+        with self.assertRaises(ValueError):
+            verify(signed(statement),authority=dict(admin,site_public=self.public.hex()))
+        for role in traffic.ROLES:
+            for op in traffic.OPS:
+                changed=deepcopy(actions)
+                changed[role][op]="f"*64
+                with self.assertRaisesRegex(ValueError,"different site action scope"):
+                    verify(signed(dict(statement,site_authorized_action_hashes=changed)),changed)
+
+    def test_acknowledgement_barrier(self):
+        import json
+        claims={role:dict(role=role) for role in traffic.ROLES}
+        with self.assertRaisesRegex(ValueError,"unbound paired claims"):
+            traffic._paired_release(self.frame,{},dict(claims,source={}),20,Mock())
+        for failure in ("swapped","watch",None):
+            links={role:Mock() for role in claims}
+            for role,link in links.items():
+                link.write_frame.side_effect=lambda raw,cutoff:len(raw)
+                r="source" if failure=="swapped" else role
+                ack=traffic._receipt(self.statement,r,claims[r])
+                link.read_line.return_value=traffic.encode(ack)+b"\n"
+            check=Mock()
+            if failure=="watch":
+                check.side_effect=[None]*4+[TimeoutError("watch")]
+            if failure:
+                with self.assertRaises((TimeoutError,ValueError)):
+                    traffic._paired_release(self.frame,links,claims,20,check)
+                for link in links.values():
+                    self.assertEqual(link.write_frame.call_count,1)
+            else:
+                result=traffic._paired_release(self.frame,links,claims,20,check)
+                self.assertEqual(result,traffic.pin(self.statement))
+                for link in links.values():
+                    data=json.loads(link.write_frame.call_args.args[0])
+                    self.assertEqual(data["status"],"BOTH_PERMITS_CONSUMED")
+                    self.assertEqual(set(data["receipts"]),set(traffic.ROLES))
+
+    def test_missing_pipe_aborts_pair(self):
+        issuer=Mock()
+        with self.assertRaisesRegex(ValueError,"dedicated"):
+            traffic.exchange_release(issuer,{},-1,{}, {}, {}, {}, {},None)
+        issuer.issue.assert_not_called()
+        issuer._session._abort.assert_called_once()
+        issuer.close.assert_called_once()
+
+    def test_different_initial_key_closes_guest_before_read(self):
+        supervisor=Mock()
+        supervisor.active.role="source"
+        supervisor.active.pair={"roles":{"source":{"scope":{"readiness_ns":20}}}}
+        link=Mock()
+        with self.assertRaisesRegex(ValueError,"initial service key"):
+            traffic.receive_release(supervisor,link,self.public,self.public,{}, {}, {},None,
+                                    {"statement":{"readback_public":"a"*64}})
+        link.read_line.assert_not_called()
+        self.assertTrue(supervisor.active.closed)
+
+    @unittest.skipUnless(os.getenv("NBSR_PAIR_ISOLATED")=="1","isolated Linux pipes")
+    def test_real_pipes_and_mocked_authority(self):
+        import time
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest.mock import patch
+        from holder_pipe_transport import HolderPipe
+        cutoff=time.monotonic_ns()+2_000_000_000
+        pair=dict(roles={r:dict(scope=dict(readiness_ns=cutoff)) for r in traffic.ROLES})
+        claims={r:dict(role=r) for r in traffic.ROLES}
+        session=Mock(links={},veto={})
+        session.stop.is_set.return_value=False
+        session.watch.t0=cutoff-traffic.CUTS["readiness"]*1_000_000_000
+        issuer=Mock(_session=session,_pair=traffic.pin(pair))
+        issuer.issue.return_value=self.frame
+        links={}
+        def stream(fd,mode):
+            f=os.fdopen(fd,mode)
+            self.addCleanup(f.close)
+            return f
+        with patch.object(traffic,"verify_and_consume") as consume, ThreadPoolExecutor(2) as pool:
+            jobs=[]
+            for r in traffic.ROLES:
+                a,b=os.pipe()
+                c,d=os.pipe()
+                remote=HolderPipe(stream(d,"wb"),stream(a,"rb"))
+                links[r]=launcher._WatchedLink(session,pair,HolderPipe(stream(b,"wb"),stream(c,"rb")))
+                supervisor=Mock()
+                supervisor.active.role=r
+                supervisor.active.pair=pair
+                supervisor.active.claims=claims
+                jobs.append(pool.submit(traffic.receive_release,supervisor,remote,self.public,b"a"*32,
+                             self.readback,{}, {},None,{"statement":{"readback_public":(b"a"*32).hex()}}))
+            got=traffic.exchange_release(issuer,links,-1,pair,claims,self.readback,{}, {},None)
+            self.assertEqual(got,traffic.pin(self.statement))
+            self.assertEqual([j.result() for j in jobs],[got,got])
+            self.assertEqual(consume.call_count,2)
+            session._abort.assert_not_called()

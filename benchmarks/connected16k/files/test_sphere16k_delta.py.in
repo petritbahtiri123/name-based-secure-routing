@@ -1,0 +1,36 @@
+import unittest
+from unittest.mock import patch
+from io import BytesIO
+from zipfile import ZipFile
+from hashlib import sha256
+import sphere16k_delta as delta
+
+
+class Delta(unittest.TestCase):
+    def test_exact_original_members(self):
+        expected,raw,members=delta.delta()
+        self.assertEqual(len(members),19)
+        self.assertEqual(sorted(members),expected["different_scripts"])
+        with ZipFile(BytesIO(raw)) as z:
+            self.assertEqual(z.namelist(),sorted(members))
+            for name,digest in members.items():
+                self.assertEqual(sha256(z.read(name)).hexdigest(),digest)
+                self.assertEqual(z.getinfo(name).external_attr>>16,0o100400)
+
+    def test_no_writes_after_changed_identity(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as base,patch.object(delta,"EVIDENCE",Path(base)/"trial.json"),patch.object(delta.transport,"check",return_value={"status":"IDENTITY_MISMATCH"}),patch.object(delta,"transfer") as send:
+            with self.assertRaises(ValueError):
+                delta.main()
+            send.assert_not_called()
+            with self.assertRaises(FileExistsError):
+                delta.main()
+
+    def test_wrong_role_cannot_transfer(self):
+        _,raw,members=delta.delta()
+        roles=delta.launch._administrative_inputs()[3]
+        with patch.object(delta.subprocess,"run") as run:
+            with self.assertRaises(ValueError):
+                delta.transfer("source",roles["destination"],raw,members,True)
+            run.assert_not_called()

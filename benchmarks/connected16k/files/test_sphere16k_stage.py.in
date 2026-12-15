@@ -1,0 +1,71 @@
+"""Linux isolated filesystem test, no network or services."""
+from hashlib import sha256
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock
+
+import test_finite16k_native as native
+import sphere16k_stage as stage
+import finite16k_entry as entry
+from finite16k_exchange import PairedIssuer
+
+
+@unittest.skipUnless(os.environ.get("NBSR_PAIR_ISOLATED")=="1","isolated guest UID")
+class Stage(unittest.TestCase):
+    def test_signed_stage(self):
+        native.Native.setUp(self)
+        self.owner.confirm(native.Native.receipts(self))
+        pair=native.fixture_pair(self.package)
+        issuer=PairedIssuer(Mock(),pair)
+        self.addCleanup(issuer.close)
+        raw={}
+        for r,role in self.package.release[3].items():
+            args=("--role",r,"--pair-sha256",entry.pin(pair),"--xdc-public",issuer.readback_public.hex())
+            raw[r]=self.package.stage(pair,r,role,args)
+        hashes,actions,envelope=self.owner.authorize(issuer,pair,raw)
+        auth=entry.encode(envelope)
+        for r in entry.ROLES:
+            host,boot=native.launch.TARGETS[r]
+            scope=dict(role=r,archive=hashes[r],authorization=sha256(auth).hexdigest(),host=host,boot=boot)
+            with self.assertRaises(ValueError):
+                stage.unpack(raw[r]+b"x",auth,scope)
+            with self.assertRaises(ValueError):
+                stage.unpack(raw[r],auth+b"x",scope)
+            files=stage.unpack(raw[r],auth,scope)
+            with tempfile.TemporaryDirectory() as path, entry.ExitStack() as stack:
+                parent=entry._directory(stack,path)
+                stage.write_stage(parent,files)
+                with self.assertRaises(FileExistsError):
+                    stage.write_stage(parent,files)
+                root=entry._directory(stack,stage.CONTROL,parent)
+                entry._directory(stack,"entry-state",root)
+                release=entry._release(root,self.package.public)
+                entry.verify_actions(pair,release[3],hashes,actions,issuer.public,release[2],envelope)
+                (Path(path)/stage.CONTROL/"finite16k_entry.py").write_bytes(b"changed")
+                with self.assertRaises(ValueError):
+                    entry._release(root,self.package.public)
+
+    def test_retain_report_one_time_and_exact_readback(self):
+        import sphere16k_observe as observe
+        with tempfile.TemporaryDirectory() as path,entry.ExitStack() as stack:
+            control=Path(path)
+            state=control/"entry-state"
+            state.mkdir(mode=0o700)
+            fd=entry._directory(stack,state)
+            report=dict(pair_sha256="a"*64,role="source",exit=0,reaped=True,postflight=True,
+                        counter_trace=dict(dropped=0,samples=[dict(start_ns=i) for i in range(256)]))
+            with self.assertRaises(ValueError):
+                entry._retain_report(fd,dict(report,postflight=False),"source","a"*64)
+            digest=entry._retain_report(fd,report,"source","a"*64)
+            self.assertEqual(digest,entry.pin(report))
+            with self.assertRaises(FileExistsError):
+                entry._retain_report(fd,report,"source","a"*64)
+            s=control.stat()
+            scope=dict(stage=dict(directory=[s.st_dev,s.st_ino]),report_hash=digest)
+            with native.patch.object(observe,"CONTROL",control):
+                self.assertEqual(observe.report_bytes(scope),entry.encode(report))
+                (state/"owner-report.json").write_bytes(b"{}")
+                with self.assertRaises(ValueError):
+                    observe.report_bytes(scope)
