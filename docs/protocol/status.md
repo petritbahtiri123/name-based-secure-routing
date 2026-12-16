@@ -1,6 +1,16 @@
 **Tranche 2B ACP wire profile:** `FROZEN — APPROVED FOR IMPLEMENTATION`. The single authoritative source is [`tranche2b-acp-wire-semantics.md`](tranche2b-acp-wire-semantics.md), Git blob OID `2c49f29017e1b7618a7af563332274c28afeef45`, SHA-256 `e795abf0a078c2dfe9bdf56d705fde67a1355bd28eb1cd35b5dc6efb0a5dad24`. It preserves approved Decisions #1-#7, uses operator/federation `ACP_RESULT_SIGNING = 15` only for the outer result envelope, and has no remaining human decisions or protocol gaps. The formerly recorded `fb5dfe3c...` object was the stale pre-decision draft. A fixture-backed explicit-proxy demo now exercises a bounded ACP path. This does not close production authority, deployment or readiness gates.
 
 # NBSR implementation status
+## December 2026 development evidence
+
+The [implementation and evidence map](../implementation-evidence.md) records
+the later Connector development checkpoints and their limits. Stage 3 closed
+for the named development fixture on 29 November; the October findings below
+describe older checkpoints, not the current status of that development profile.
+Production registration authority and real operator deployment remain open.
+Stage 11 extends the development evidence to selective revocation during active
+traffic. It does not establish production authority or distributed revocation.
+
 
 **P1 local cross-gateway telemetry (2026-11-28):** the separate
 [Python ISP-profile relay fixture](../demo/p1-cross-gateway-telemetry.md)
@@ -50,7 +60,7 @@ adds bounded simulated effective-time dispatch with one sampled clock per explic
 poll, stale-event isolation and non-restarting drain (432 scoped tests pass).
 It preserves admitted-work bounds independently of registration lease expiry;
 this is model composition, not real event delivery or an automatic runtime timer.
-Stage 3 remains partial: signed registration-authority integration, verified event
+At that October checkpoint, Stage 3 was partial: signed registration-authority integration, verified event
 delivery and real authority timers remain gates. Local TLS control interoperability
 does not establish production authority, application relay or deployment readiness.
 
@@ -325,7 +335,7 @@ multi-hop routing protocol. This comparison changes no implementation status.
 | [Core v0.1 wire contract](core-v0.1-wire.md) | Implemented | WP1 Task 8 publishes the reviewed cross-language contract and stable `nbsr.protocol` API; this is a protocol data boundary, not runtime integration or independent interoperability evidence |
 | `nbsr-quic-1` inter-edge tunnel | Partial | The isolated Quinn 0.11.11/rustls 0.23.43 loopback boundary proves TLS 1.3 mTLS, exact ALPN, bounded Core v0.2 control framing, and no Core v1 fallback; it is not a production tunnel or origin connector |
 | Independent source and destination admission | Partial | At the WP3 origin-free lab boundary, the authenticated Quinn peer SAN is bound through CLIENT_HELLO/EDGE_HELLO to the policy identities before caller-trusted signed RouteGrant admission. Production trust operation and origin-segment admission remain unimplemented. |
-| Outbound origin connector | Planned | Protected prototype origins exist, but the V3 connector state machine does not |
+| Outbound origin connector | Partial | Go/Rust development profile has fixture-backed registration and private test-origin relay; production commissioning and customer deployment remain open. |
 | Opaque HTTP/HTTPS forwarding | Implemented | ISP vertical slice relays TCP bytes and preserves end-to-end application TLS |
 | Explicit Transport Session and single Service Channel binding | Implemented | WP3 completes the Rust-only origin-free lab slice: authenticated HELLO/ROUTE sequencing, signed admission, correlated ROUTE_ACCEPT, one admitted channel, and one actual Quinn stream. It has no OriginSet selection, origin connection, relay integration, multi-service reuse, or production claim. |
 | Reusable multi-service Transport Session with isolated Service Channels | Implemented | WP4 proves compatible-session reuse with independently authorized TCP/UDP Service Channels, exporter binding, bounded lifecycle, quotas, audit, drain, failure containment, and same-edge resume at origin-free loopback lab scope. |
@@ -457,7 +467,7 @@ results are Python 436 passes, Go 28 top-level passes, and Rust 23 passes plus
 one default live ignore. Explicit live execution passed all 19 cases, with child
 reap and UDP cleanup confirmed. This supersedes the earlier no-rerun checkpoint
 for current-source loopback evidence only; historical records remain unchanged.
-Stage 3 remains partial, with real authority/revocation and timers unproven.
+At that checkpoint Stage 3 was partial, with real authority/revocation and timers unproven.
 
 The October 11 CI selection audit found omitted root Python/config tests,
 build-tagged Go tests and quick Rust connector targets. Local wiring now selects

@@ -1,6 +1,8 @@
 <!-- Publication derivative; original SHA-256 50f1b60304db34962faa93f7bffa0bbee2f8eeb7ee5ff26e515a2aec33b8964e. Personal attribution replaced by role label. Historical approval and result claims refer to the original local artifact, not a new action. -->
 
-# Single-instance operator package implementation plan
+# Single-instance operator package implementation plan
+
+> This plan preserves the October acceptance ledger and later dated amendments. Its 2/10 checkpoint is not the current count of development evidence. See the [implementation and evidence map](../../implementation-evidence.md) for the December Stage 3 through 11 records. Those development results do not close the production or customer-pilot gates.
 
 ## Current milestone alignment — approved counter amendment, 2026-10-10
 

@@ -41,6 +41,14 @@ production system.
   [`docs/history`](docs/history/README.md) and
   [`docs/research`](docs/research/README.md).
 
+## Development evidence and limits
+
+Start with the [implementation and evidence map](docs/implementation-evidence.md)
+for Connector Stages 1–11, the finite 16k result, and what is still open.
+The December development tests demonstrate selective revocation during active
+traffic against a private test service. They are separate from the finite-load
+benchmark and do not establish a production deployment or a customer pilot.
+
 ## What is functional
 
 ### ISP-profile registered-name routing
@@ -267,7 +275,7 @@ copy in digest-pinned Python 3.13.14, and writes a SHA-256 sidecar.
 ## Explicit limitations
 
 Not implemented: the universal NBSR Name Node, native signed OriginSet
-publication, a production QUIC Transport Session, active lease renewal, key
+publication, a production QUIC Transport Session, production lease renewal, key
 rotation, distributed revocation, live migration or cross-edge resumption or
 handover, regional HA, real ISP federation, subscriber billing, arbitrary UDP,
 mobile wake-up integration, production PKI/HSM, durable distributed replay
