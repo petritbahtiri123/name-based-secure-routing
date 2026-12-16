@@ -1,5 +1,7 @@
 # Connector development fixtures
 
+> See the [implementation and evidence map](../../../docs/implementation-evidence.md) for the December 2026 status and evidence. Statements below that leave Stage 3 open describe earlier checkpoints or production readiness. The later Stage 3 closure was for a named development fixture only.
+
 This is the approved **code-only, in-memory**
 `connector-registration-development-v1` slice. All Go source requires the
 `connector_development` build tag; no runtime imports it. Its location in the
