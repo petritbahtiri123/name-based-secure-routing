@@ -51,7 +51,20 @@ def test_quick_profiles_are_bounded_and_do_not_run_ignored_soak():
         commands = command_groups(profile)
         assert commands
         assert all("--ignored" not in cmd.argv for cmd in commands)
-    go_tests = [cmd for cmd in command_groups("go") if cmd.name.endswith("test")]
+    go_tests = {cmd.name: cmd for cmd in command_groups("go") if cmd.name.endswith("test")}
+    stage11 = go_tests.pop("go-stage11-development-test")
+    assert stage11.cwd == "interop/nbsr-go-peer"
+    assert stage11.argv == (
+        "go", "test", "-mod=readonly", "-p=2", "-count=1",
+        "-tags=connector_development,stage6_quic,stage11_quic", "-timeout=60s", "./wirepeer",
+    )
+    roadmap = go_tests.pop("go-roadmap-enrollment-revocation-test")
+    assert roadmap.cwd == "client/nbsr-go-client"
+    assert roadmap.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=60s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic",
+        "-run=^TestRoadmap", "./internal/authority",
+    )
     expected = {
         ("client/nbsr-go-client", False),
         ("client/nbsr-go-client/demo", False),
@@ -63,8 +76,16 @@ def test_quick_profiles_are_bounded_and_do_not_run_ignored_soak():
         ("client/nbsr-go-client", True),
     }
     assert len(go_tests) == len(expected)
-    assert {(cmd.cwd, "connector_development" in cmd.argv) for cmd in go_tests} == expected
+    assert {(cmd.cwd, "connector_development" in cmd.argv) for cmd in go_tests.values()} == expected
     assert "--ignored" in command_groups("soak")[0].argv
+
+
+def test_go_roadmap_module_lock_step_quotes_powershell_argument():
+    workflow = json.loads(Path(".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    script = next(s["run"] for s in workflow["jobs"]["go"]["steps"]
+                  if s.get("name") == "Resolve and verify module locks")
+    for verb in ("download", "verify"):
+        assert f"go mod {verb} '-modfile=roadmap-join.mod'" in script.splitlines()
 
 
 def test_failure_summary_contains_only_fixed_metadata():
