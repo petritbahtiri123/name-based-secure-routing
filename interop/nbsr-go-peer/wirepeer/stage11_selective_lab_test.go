@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,7 +21,6 @@ import (
 	"time"
 
 	quic "github.com/quic-go/quic-go"
-	"nbsr.local/interop/nbsr-go-peer/internal/cbor"
 	"nbsr.local/interop/nbsr-go-peer/internal/streamcredit"
 )
 
@@ -38,26 +38,17 @@ type labOwner struct {
 	denied     bool
 	generation uint64
 }
-type labDecision struct {
-	ID               [16]byte
-	Generation, Mode uint64
-	Signature        []byte
-}
 
 const resetCode quic.StreamErrorCode = 0x534c
-const domain = "NBSR-S11-LOCAL-ROUTE-FIXTURE-v1"
 const synthetic = "10.203.18.3:9081"
 
 func (o *labOwner) payload(d labDecision) ([]byte, error) {
 	// Exact Core Revocation subset. Test assignment ROUTE = SHA256(exact COSE).
-	return cbor.Encode(map[uint64]any{0: 1, 1: d.ID[:], 2: []byte(domain), 3: d.Generation, 4: 3,
-		5: o.policy.digest[:], 6: d.Mode, 7: o.policy.now, 10: 5})
+	return fixtureDecisionPayload(o.policy.digest, o.policy.now, d)
 }
 func (o *labOwner) apply(key ed25519.PublicKey, d labDecision, stamp func(string), stop func() error) error {
-	raw, err := o.payload(d)
-	if err != nil || len(key) != 32 || d.ID == ([16]byte{}) || d.Generation <= o.generation ||
-		(d.Mode != 1 && d.Mode != 2) || !ed25519.Verify(key, append([]byte(domain), raw...), d.Signature) {
-		return errIngress
+	if err := verifyFixtureDecision(key, o.policy.digest, o.policy.now, o.generation, d); err != nil {
+		return err
 	}
 	stamp("verified")
 	o.denied = true
@@ -142,7 +133,7 @@ func frame(label string, n int) string {
 	return fmt.Sprintf("%s-%s-%d\n", label, phase, n)
 }
 func (l labIO) client(ctx context.Context, label string, dir string) error {
-	return workloadExchange(ctx, dir, containerA, func(ch *ServiceChannel, s *quic.Stream) error {
+	return workloadExchange(ctx, dir, containerA, func(ch *ServiceChannel, s *quic.Stream, reconnect func() ([16]byte, error)) error {
 		if _, err := io.WriteString(s, FixtureConnect); err != nil {
 			return err
 		}
@@ -200,6 +191,13 @@ func (l labIO) client(ctx context.Context, label string, dir string) error {
 					return err
 				}
 				if terminate {
+					if os.Getenv("S11_FRESH") == "1" {
+						session, err := reconnect()
+						if err != nil {
+							return err
+						}
+						return l.event("fresh_grant_revoked", fmt.Sprintf("%x", session))
+					}
 					return nil
 				}
 			}
@@ -306,8 +304,10 @@ func (o *labOwner) retry(ctx context.Context, label string) error {
 }
 func (l labIO) gateway(ctx context.Context) error {
 	var config struct {
-		Key     []byte
-		Clients [2]workloadHello
+		Key          []byte
+		Clients      [2]workloadHello
+		CLITestGrant []byte
+		CLITestEpoch uint64
 	}
 	if err := l.in.Decode(&config); err != nil {
 		return err
@@ -336,6 +336,17 @@ func (l labIO) gateway(ctx context.Context) error {
 	for i, h := range config.Clients {
 		label := []string{"A", "B"}[i]
 		policy, wire, err := issueIngress(1750000100, h.Proof)
+		if i == 0 && len(config.CLITestGrant) != 0 {
+			if config.CLITestEpoch == 0 {
+				return errIngress
+			}
+			wire = config.CLITestGrant
+			issuer, decodeErr := hex.DecodeString(roadmapFixtureIssuerHex)
+			if decodeErr != nil {
+				return decodeErr
+			}
+			policy = ingressPolicy{now: config.CLITestEpoch, issuer: issuer, proof: h.Proof, digest: sha256.Sum256(wire)}
+		}
 		if err != nil {
 			return err
 		}
@@ -407,6 +418,39 @@ func (l labIO) gateway(ctx context.Context) error {
 	}
 	if err = l.event("retry_checked", o.denied); err != nil {
 		return err
+	}
+	if os.Getenv("S11_FRESH") == "1" {
+		if o.label != "A" || !o.denied || input.Decision.Mode != 2 || len(config.CLITestGrant) == 0 {
+			return errIngress
+		}
+		fresh, err := listener.Accept(ctx)
+		if err != nil {
+			return err
+		}
+		defer fresh.CloseWithError(0, "")
+		state, orig := fresh.ConnectionState(), o.conn.ConnectionState()
+		if state.Used0RTT || state.TLS.DidResume || state.TLS.NegotiatedProtocol != ALPN ||
+			len(state.TLS.PeerCertificates) != 1 || len(orig.TLS.PeerCertificates) != 1 ||
+			!state.TLS.PeerCertificates[0].Equal(orig.TLS.PeerCertificates[0]) {
+			return errIngress
+		}
+		var session [16]byte
+		stream, err := o.policy.acceptBoundGate(ctx, fresh, nil, func(verified Envelope) bool {
+			if bytes.Equal(bytesValue(verified.Body[3]), input.Target[:]) {
+				session = verified.SessionID
+				return o.denied
+			}
+			return false
+		})
+		if stream != nil || !errors.Is(err, errFixtureRevoked) || session == ([16]byte{}) {
+			return errIngress
+		}
+		if err := fresh.CloseWithError(fixtureRevokedCode, "fixture grant revoked"); err != nil {
+			return err
+		}
+		if err := l.event("fresh_grant_revoked", fmt.Sprintf("%x", session)); err != nil {
+			return err
+		}
 	}
 	var end string
 	if err = l.in.Decode(&end); err != nil || end != "finish" {

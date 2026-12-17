@@ -200,6 +200,13 @@ def command_groups(profile: str) -> list[Command]:
                                                     "./connector"), "interop/nbsr-go-peer") for kind in ("test", "vet")] + [
                     Command("go-registration-work-test", ("go", "test", "-mod=readonly", "-p=2", "-tags", "connector_development", "-timeout=90s", "-parallel=2", "-count=1", "./internal/session", "./streamclient"), "client/nbsr-go-client"),
                     Command("go-registration-work-vet", ("go", "vet", "-mod=readonly", "-p=2", "-tags", "connector_development", "./internal/session", "./streamclient"), "client/nbsr-go-client"),
+                    Command("go-stage11-development-test", ("go", "test", "-mod=readonly", "-p=2", "-count=1",
+                        "-tags=connector_development,stage6_quic,stage11_quic", "-timeout=60s", "./wirepeer"),
+                        "interop/nbsr-go-peer"),
+                    Command("go-roadmap-enrollment-revocation-test", ("go", "test", "-mod=readonly",
+                        "-modfile=roadmap-join.mod", "-p=2", "-count=1", "-timeout=60s",
+                        "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic",
+                        "-run=^TestRoadmap", "./internal/authority"), "client/nbsr-go-client"),
                     Command("connector-docker-supervisor", (py, "-B", "-m", "unittest", "discover",
                         "-s", "interop/nbsr-go-peer/connector", "-p", "test_docker_trial.py")),
                     Command("connector-vm-runner-local", (py, "-B", "-m", "unittest", "discover",

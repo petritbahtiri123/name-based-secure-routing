@@ -35,12 +35,29 @@ const serviceName = "service.example"
 
 var errIngress = errors.New("stage11 ingress rejected")
 
+const fixtureRevokedCode quic.ApplicationErrorCode = 0x5352
+
+var errFixtureRevoked = errors.New("stage11 fixture grant revoked")
+
 // Commission just one service and one workload for this fixture. The authority
 // pins the exact issued bytes at A, independently of what arrives on the wire.
 type ingressPolicy struct {
 	now           uint64
 	issuer, proof ed25519.PublicKey
 	digest        [32]byte
+	scope         *ingressRouteScope
+}
+
+type ingressRouteScope struct {
+	sourceOperator, sourceEdge, destinationOperator, destinationEdge, service, issuerKID string
+	port                                                                                 uint64
+}
+
+func (p ingressPolicy) routeScope() ingressRouteScope {
+	if p.scope != nil {
+		return *p.scope
+	}
+	return ingressRouteScope{"workload.operator", clientName, "source.operator", ingressName, serviceName, "stage11-fixture", 8443}
 }
 
 func randomFixtureID() (id [16]byte) { rand.Read(id[:]); return }
@@ -73,26 +90,27 @@ func issueIngress(now uint64, proof ed25519.PublicKey) (ingressPolicy, []byte, e
 		return ingressPolicy{}, nil, err
 	}
 	wire := append([]byte{0xd2}, body...)
-	return ingressPolicy{now, pub, proof, sha256.Sum256(wire)}, wire, nil
+	return ingressPolicy{now: now, issuer: pub, proof: proof, digest: sha256.Sum256(wire)}, wire, nil
 }
 
 func (p ingressPolicy) verify(hello, open Envelope, nonce []byte) (Envelope, error) {
+	scope := p.routeScope()
 	b := open.Body
 	if open.MessageType != RouteOpen || open.Sequence != 2 || open.SessionID != hello.SessionID ||
 		open.RequestID == hello.RequestID || open.RequestID == ([16]byte{}) || b[0] != uint64(1) ||
-		!bytes.Equal(bytesValue(b[3]), nonce) || b[4] != "tcp" || b[5] != uint64(8443) || b[6] != p.now {
+		!bytes.Equal(bytesValue(b[3]), nonce) || b[4] != "tcp" || b[5] != scope.port || b[6] != p.now {
 		return Envelope{}, errIngress
 	}
 	wire := bytesValue(b[2])
-	grant, err := authority.VerifyRouteGrant(wire, p.issuer, []byte("stage11-fixture"), p.now)
+	grant, err := authority.VerifyRouteGrant(wire, p.issuer, []byte(scope.issuerKID), p.now)
 	if err != nil || grant.Digest != p.digest || p.now >= grant.ExpiresAt ||
-		grant.ClientSessionKeyThumbprint != sha256.Sum256(p.proof) || grant.ServiceID != serviceName ||
-		len(grant.DestinationEdges) != 1 || grant.DestinationEdges[0] != ingressName ||
-		len(grant.AllowedPorts) != 1 || grant.AllowedPorts[0] != 8443 {
+		grant.ClientSessionKeyThumbprint != sha256.Sum256(p.proof) || grant.ServiceID != scope.service ||
+		len(grant.DestinationEdges) != 1 || grant.DestinationEdges[0] != scope.destinationEdge ||
+		len(grant.AllowedPorts) != 1 || grant.AllowedPorts[0] != scope.port {
 		return Envelope{}, errIngress
 	}
 	transcript, err := cbor.Encode([]any{"NBSR-ROUTE-OPEN-v2", uint64(2), open.SessionID[:], open.RequestID[:], b[1],
-		grant.RouteID[:], grant.ServiceID, ingressName, nonce, b[4], b[5], grant.Digest[:], p.now})
+		grant.RouteID[:], grant.ServiceID, scope.destinationEdge, nonce, b[4], b[5], grant.Digest[:], p.now})
 	if err != nil || !ed25519.Verify(p.proof, transcript, bytesValue(b[7])) {
 		return Envelope{}, errIngress
 	}
@@ -130,6 +148,12 @@ func (p ingressPolicy) accept(ctx context.Context, c *quic.Conn) (*quic.Stream, 
 }
 
 func (p ingressPolicy) acceptBound(ctx context.Context, c *quic.Conn, bound *[16]byte) (*quic.Stream, error) {
+	return p.acceptBoundGate(ctx, c, bound, nil)
+}
+
+// Optional admission gate receives an already verified grant, before ROUTE_ACCEPT.
+func (p ingressPolicy) acceptBoundGate(ctx context.Context, c *quic.Conn, bound *[16]byte, denied func(Envelope) bool) (*quic.Stream, error) {
+	scope := p.routeScope()
 	ctrl, err := c.AcceptStream(ctx)
 	if err != nil || ctrl.StreamID() != 0 {
 		return nil, errIngress
@@ -143,14 +167,14 @@ func (p ingressPolicy) acceptBound(ctx context.Context, c *quic.Conn, bound *[16
 	}
 	h, err := readIngress(ctrl)
 	if err != nil || h.MessageType != ClientHello || h.Sequence != 1 || h.SessionID == ([16]byte{}) || h.RequestID == ([16]byte{}) ||
-		h.Body[1] != "workload.operator" || h.Body[2] != clientName || h.Body[3] != "source.operator" ||
-		h.Body[4] != ingressName || !bytes.Equal(bytesValue(h.Body[6]), p.proof) || h.Body[7] != p.now {
+		h.Body[1] != scope.sourceOperator || h.Body[2] != scope.sourceEdge || h.Body[3] != scope.destinationOperator ||
+		h.Body[4] != scope.destinationEdge || !bytes.Equal(bytesValue(h.Body[6]), p.proof) || h.Body[7] != p.now {
 		return nil, errIngress
 	}
 	nonce := make([]byte, 32)
 	rand.Read(nonce)
 	if err = writeIngress(ctrl, Envelope{ProtocolVersion: 2, MessageType: EdgeHello, RequestID: h.RequestID, SessionID: h.SessionID, Sequence: 1,
-		Body: map[uint64]any{0: uint64(1), 1: clientName, 2: ingressName, 3: h.Body[5], 4: nonce, 5: sha256Bytes(p.proof), 6: p.now}}); err != nil {
+		Body: map[uint64]any{0: uint64(1), 1: scope.sourceEdge, 2: scope.destinationEdge, 3: h.Body[5], 4: nonce, 5: sha256Bytes(p.proof), 6: p.now}}); err != nil {
 		return nil, err
 	}
 	open, err := readIngress(ctrl)
@@ -160,6 +184,9 @@ func (p ingressPolicy) acceptBound(ctx context.Context, c *quic.Conn, bound *[16
 	reply, err := p.verify(h, open, nonce)
 	if err != nil {
 		return nil, err
+	}
+	if denied != nil && denied(reply) {
+		return nil, errFixtureRevoked
 	}
 	if err = writeIngress(ctrl, reply); err != nil {
 		return nil, err
@@ -233,7 +260,7 @@ func runWorkload(ctx context.Context, dir, address string) error {
 	return workloadExchange(ctx, dir, address, nil)
 }
 
-type fixtureExchange func(*ServiceChannel, *quic.Stream) error
+type fixtureExchange func(*ServiceChannel, *quic.Stream, func() ([16]byte, error)) error
 
 func workloadExchange(ctx context.Context, dir, address string, exchange fixtureExchange) error {
 	deadline, ok := ctx.Deadline()
@@ -279,6 +306,31 @@ func workloadExchange(ctx context.Context, dir, address string, exchange fixture
 	hello := TransportSessionConfig{SessionID: randomFixtureID(), HelloRequestID: randomFixtureID(), SourceOperator: "workload.operator",
 		SourceEdge: clientName, DestinationOperator: "source.operator", DestinationEdge: ingressName, ProofPublicKey: [32]byte(pub), NowUnix: now}
 	rand.Read(hello.ClientNonce[:])
+	reconnect := func() ([16]byte, error) {
+		fresh := hello
+		fresh.SessionID, fresh.HelloRequestID = randomFixtureID(), randomFixtureID()
+		if _, e := rand.Read(fresh.ClientNonce[:]); e != nil {
+			return [16]byte{}, e
+		}
+		if fresh.SessionID == hello.SessionID {
+			return [16]byte{}, errIngress
+		}
+		peer, e := DialTransportSession(ctx, ready, fresh)
+		if e != nil {
+			return [16]byte{}, e
+		}
+		defer peer.Close()
+		_, _, e = peer.OpenServiceChannel(ctx, ServiceChannelConfig{
+			RequestID: randomFixtureID(), ChannelID: randomFixtureID(),
+			ExactRouteGrant: wire, IssuerPublicKey: [32]byte(cfg.Issuer), IssuerKID: []byte("stage11-fixture"), OpenedAt: now,
+			SignProof: func(_ context.Context, raw []byte) ([]byte, error) { return ed25519.Sign(key, raw), nil },
+		})
+		var reject *quic.ApplicationError
+		if !errors.As(e, &reject) || !reject.Remote || reject.ErrorCode != fixtureRevokedCode {
+			return [16]byte{}, errIngress
+		}
+		return fresh.SessionID, nil
+	}
 	peer, err := DialTransportSession(ctx, ready, hello)
 	var stream ApplicationStream
 	if err == nil {
@@ -293,7 +345,7 @@ func workloadExchange(ctx context.Context, dir, address string, exchange fixture
 		if err == nil {
 			err = stream.(*quic.Stream).SetDeadline(deadline)
 			if err == nil && exchange != nil {
-				return exchange(channel, stream.(*quic.Stream))
+				return exchange(channel, stream.(*quic.Stream), reconnect)
 			}
 		}
 	}
@@ -355,6 +407,12 @@ func (f *FixtureIngress) Finish() error {
 }
 
 func OpenFixtureIngress(ctx context.Context, dir string, now uint64, denied bool) (*FixtureIngress, error) {
+	return openFixtureIngress(ctx, dir, now, denied, issueIngress)
+}
+
+type fixtureIssuer func(uint64, ed25519.PublicKey) (ingressPolicy, []byte, error)
+
+func openFixtureIngress(ctx context.Context, dir string, now uint64, denied bool, issue fixtureIssuer) (*FixtureIngress, error) {
 	if _, ok := ctx.Deadline(); !ok || now == 0 {
 		return nil, errIngress
 	}
@@ -396,7 +454,7 @@ func OpenFixtureIngress(ctx context.Context, dir string, now uint64, denied bool
 	if err = dec.Decode(&h); err != nil || h.PID != cmd.Process.Pid || h.PID == os.Getpid() || len(h.Proof) != 32 {
 		return nil, errIngress
 	}
-	pair, err := serveWorkload(ctx, server, h, in, "127.0.0.1:0", now, denied)
+	pair, err := serveFixtureWorkload(ctx, server, h, in, "127.0.0.1:0", now, denied, issue)
 	if err != nil {
 		return nil, err
 	}
@@ -406,6 +464,10 @@ func OpenFixtureIngress(ctx context.Context, dir string, now uint64, denied bool
 }
 
 func serveWorkload(ctx context.Context, server tls.Certificate, h workloadHello, in io.Writer, bind string, now uint64, denied bool) (*FixtureIngress, error) {
+	return serveFixtureWorkload(ctx, server, h, in, bind, now, denied, issueIngress)
+}
+
+func serveFixtureWorkload(ctx context.Context, server tls.Certificate, h workloadHello, in io.Writer, bind string, now uint64, denied bool, issue fixtureIssuer) (*FixtureIngress, error) {
 	success := false
 	leaf, err := x509.ParseCertificate(h.Leaf)
 	if err != nil || leaf.VerifyHostname(clientName) != nil {
@@ -414,7 +476,7 @@ func serveWorkload(ctx context.Context, server tls.Certificate, h workloadHello,
 	pool := x509.NewCertPool()
 	pool.AddCert(leaf)
 	cfg := &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{ALPN}, Certificates: []tls.Certificate{server}, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: pool, SessionTicketsDisabled: true}
-	policy, wire, err := issueIngress(now, h.Proof)
+	policy, wire, err := issue(now, h.Proof)
 	if err != nil {
 		return nil, err
 	}
@@ -427,7 +489,7 @@ func serveWorkload(ctx context.Context, server tls.Certificate, h workloadHello,
 			_ = listener.Close()
 		}
 	}()
-	if err = json.NewEncoder(in).Encode(admission{listener.Addr().String(), server.Leaf.Raw, policy.issuer, wire, now, denied}); err != nil {
+	if err = json.NewEncoder(in).Encode(admission{listener.Addr().String(), server.Leaf.Raw, policy.issuer, wire, policy.now, denied}); err != nil {
 		return nil, err
 	}
 	conn, err := listener.Accept(ctx)
