@@ -62,6 +62,10 @@ def demo_dependency_tree(tmp_path, monkeypatch):
         target = tmp_path / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / relative).read_bytes())
+    for relative in module.CONNECTED16K_SNAPSHOT_DEPENDENCY_HASHES:
+        target = tmp_path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((ROOT / relative).read_bytes())
     entries = []
     for relative in sorted(module.TASK10B_DEPENDENCY_FILES):
         wire = (tmp_path / relative).read_bytes()
@@ -99,6 +103,24 @@ def test_demo_manifest_rejects_extra_dependencies_and_changed_pins(demo_dependen
     module, root, manifest = demo_dependency_tree
     manifest.write_text(contents)
     with pytest.raises(ValueError, match="Demo Lab.*stdlib-only"):
+        module.dependency_inspection(root)
+
+
+def test_connected16k_snapshot_manifest_rejects_content_drift(demo_dependency_tree):
+    module, root, _ = demo_dependency_tree
+    relative = next(iter(module.CONNECTED16K_SNAPSHOT_DEPENDENCY_HASHES))
+    path = root / relative
+    path.write_bytes(path.read_bytes() + b"\n# unreviewed change\n")
+    with pytest.raises(ValueError, match="Connected 16k snapshot dependency digest differs"):
+        module.dependency_inspection(root)
+
+
+def test_connected16k_snapshot_rejects_unknown_manifest(demo_dependency_tree):
+    module, root, _ = demo_dependency_tree
+    unknown = root / "benchmarks/connected16k/files/unreviewed/Cargo.toml"
+    unknown.parent.mkdir(parents=True)
+    unknown.write_text("[dependencies]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="inventory differs"):
         module.dependency_inspection(root)
 
 

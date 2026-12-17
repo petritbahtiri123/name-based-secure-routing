@@ -40,6 +40,28 @@ PERFORMANCE_LAB_DEPENDENCY_HASHES = {
     "tools/performance-lab/requirements.txt": "28b3c13a315d011749e30c5884ed8ddbb099880d33f0d7cef3b8a985ddbe08e6",
     "tools/performance-lab/requirements-dev.txt": "cd704ee23ea4171c534e5aa4fb6722d8ab4c78c1033cf4bf34a90b033627a6d7",
 }
+# Archived Connected 16k inputs at 19a8999, cross-checked with snapshot.json.
+# Keep exact on-disk bytes; the snapshot disables line-ending conversion.
+CONNECTED16K_SNAPSHOT_DEPENDENCY_HASHES = {
+    "benchmarks/connected16k/files/crates/nbsr-transport/Cargo.toml":
+        "81103d93ae135c3e7763c5f81ca4960efd581bd881a1de5016a2731054af0d11",
+    "benchmarks/connected16k/files/native/a/application/Cargo.toml":
+        "f22908242a3fe032691740304d84177ace549663b9be4acc4cfb92709bcf39e4",
+    "benchmarks/connected16k/files/native/a/vendor/quinn-0.11.11/Cargo.toml":
+        "154099ecdb71599574e75fb84a1cbab3c7b26c07d56df6a0b9410e90ca2dbda3",
+    "benchmarks/connected16k/files/native/b/application/Cargo.lock":
+        "f02edef186676498cc7034030f8ec4d2e56c6ce0123fb2445897d8158c986079",
+    "benchmarks/connected16k/files/native/b/application/Cargo.toml":
+        "116dabc497735effb638de2e93bdacbba6a2f50197d354e86b7dfced5b3c804a",
+    "benchmarks/connected16k/files/native/b/vendor/quinn-0.11.11/Cargo.lock":
+        "19d1373831b5caa615f97316dc09d27866cce671efc65c54239c7d52834c97f3",
+    "benchmarks/connected16k/files/native/b/vendor/quinn-0.11.11/Cargo.toml":
+        "5ae9f0ef6d6b95aadd66f7150b9cb4f889a5725f7e50d35b0e5d5c30125d02b9",
+    "benchmarks/connected16k/files/native/b/vendor/quinn-proto-0.11.16/Cargo.lock":
+        "b7d48ce5bcc55bb283673f1bb5b72a6d8cc0e1a352f715a8d511465a3ee1a92b",
+    "benchmarks/connected16k/files/native/b/vendor/quinn-proto-0.11.16/Cargo.toml":
+        "e83fa383d3a86b46e25a054ec4017d0249bf46f0475dfa4d00fbd4a64a5d24b8",
+}
 PERFORMANCE_LAB_MANIFESTS = {"tools/performance-lab/package.json", "tools/performance-lab/package-lock.json"}
 DEPENDENCY_NAMES = {"Cargo.lock", "Cargo.toml", "go.mod", "go.sum", "package.json", "package-lock.json", "pyproject.toml"}
 PRIVATE_SUFFIXES = {".env", ".key", ".p12", ".pfx", ".pkcs8"}
@@ -75,9 +97,16 @@ def dependency_inspection(root: Path) -> str:
         ORIGINAL_DEPENDENCY_FILES | TASK10B_DEPENDENCY_FILES
         | TRANCHE2B_DEPENDENCY_FILES | DEMO_DEPENDENCY_FILES | {ISP_ADAPTER_MANIFEST, DEMO_LAB_MANIFEST}
         | PERFORMANCE_LAB_MANIFESTS | set(STAGE3_DEPENDENCY_HASHES)
+        | set(CONNECTED16K_SNAPSHOT_DEPENDENCY_HASHES)
     )
     if found != expected:
         raise ValueError(f"dependency manifest inventory differs: {sorted(found ^ expected)}")
+    for relative, expected_digest in CONNECTED16K_SNAPSHOT_DEPENDENCY_HASHES.items():
+        path = root / relative
+        if path.is_symlink() or _relative(root, path) != relative:
+            raise ValueError(f"Connected 16k snapshot dependency path differs: {relative}")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected_digest:
+            raise ValueError(f"Connected 16k snapshot dependency digest differs: {relative}")
     for relative, expected_digest in STAGE3_CURRENT_DEPENDENCY_HASHES.items():
         if hashlib.sha256((root / relative).read_text(encoding="utf-8").encode()).hexdigest() != expected_digest:
             raise ValueError(f"Stage 3 dependency digest differs: {relative}")
