@@ -52,9 +52,14 @@ def test_http_session_and_cross_origin_boundary(monkeypatch):
     try:
         assert call('GET', '/api/status')[0] == 401
         assert call('POST', '/api/shutdown', {})[0] == 401
-        assert call('POST', '/api/shutdown', {}, Origin='https://evil.test')[0] == 403
+        # Origin is rejected before body parsing. The HTTP/1.0 server may close
+        # without consuming a rejected POST body, which can reset the socket on
+        # Windows instead of delivering the response. Test the origin decision
+        # with no pending body bytes; the valid-origin cases below exercise JSON.
+        assert call('POST', '/api/shutdown', Origin='https://evil.test')[0] == 403
         assert helpers == []
-        assert call('POST', '/api/start', {'scenario': 'unknown_service', 'request_id': 'one'}, Origin='https://evil.test')[0] == 403
+        assert call('POST', '/api/start', Origin='https://evil.test')[0] == 403
+        assert coordinator.starts == 0
         assert call('GET', '/api/status', Host='evil.test')[0] == 403
         status, result = call('POST', '/api/bootstrap', {'secret': url.fragment})
         assert status == 200
