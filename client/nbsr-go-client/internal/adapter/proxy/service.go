@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"sync"
+	"sync/atomic"
 
 	"nbsr.local/client/nbsr-go-client/internal/adapter"
 	"nbsr.local/client/nbsr-go-client/internal/authority"
@@ -15,9 +17,10 @@ import (
 // ServiceProxy pins one live mapping. The caller owns the store and the
 // session opener. Only the opener can admit a grant and reserve stream credit.
 type ServiceProxy struct {
-	server *Server
-	router *resolution.Router
-	target serviceTarget
+	server  *Server
+	router  *resolution.Router
+	target  serviceTarget
+	serving atomic.Bool
 }
 
 type serviceTarget struct {
@@ -79,7 +82,7 @@ func listenService(addr netip.AddrPort, target serviceTarget, opener resolution.
 		_ = listener.Close()
 		return nil, err
 	}
-	return &ServiceProxy{server, router, target}, nil
+	return &ServiceProxy{server: server, router: router, target: target}, nil
 }
 
 func (s *ServiceProxy) Addr() net.Addr { return s.server.listener.Addr() }
@@ -110,4 +113,53 @@ func (s *ServiceProxy) AcceptRoute(ctx context.Context) (adapter.CapturedFlow, *
 		return adapter.CapturedFlow{}, nil, errors.Join(err, stream.Close())
 	}
 	return flow, stream, err
+}
+
+// ServeOne relays only a flow already admitted by the pinned mapping and the
+// verified NBSR stream opener. It never dials a direct origin or fallback.
+func (s *ServiceProxy) ServeOne(ctx context.Context) error {
+	if s == nil || ctx == nil {
+		return authority.ErrNotReady
+	}
+	flow, route, err := s.AcceptRoute(ctx)
+	if err != nil {
+		return err
+	}
+	return adapter.ForwardBounded(ctx, flow.Downstream, route)
+}
+
+// Serve owns this proxy for its local lifecycle. Connections rejected by
+// admission do not stop other peers. Workers are bounded by Server's
+// active connection cap; cancellation joins established relay streams.
+func (s *ServiceProxy) Serve(ctx context.Context) error {
+	if s == nil || ctx == nil || !s.serving.CompareAndSwap(false, true) {
+		return authority.ErrNotReady
+	}
+	serveCtx, cancel := context.WithCancel(ctx)
+	var active sync.WaitGroup
+	stopAccept := context.AfterFunc(serveCtx, func() { _ = s.Close() })
+	defer func() {
+		cancel()
+		stopAccept()
+		_ = s.Close()
+		active.Wait()
+	}()
+	for {
+		flow, route, err := s.AcceptRoute(serveCtx)
+		if err != nil {
+			if serveCtx.Err() != nil {
+				return serveCtx.Err()
+			}
+			var listenerErr *listenerAcceptError
+			if errors.As(err, &listenerErr) || errors.Is(err, ErrFlowIDExhausted) {
+				return err
+			}
+			continue
+		}
+		active.Add(1)
+		go func() {
+			defer active.Done()
+			_ = adapter.ForwardBounded(serveCtx, flow.Downstream, route)
+		}()
+	}
 }

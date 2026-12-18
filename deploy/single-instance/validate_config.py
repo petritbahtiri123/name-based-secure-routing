@@ -199,7 +199,7 @@ def configuration_schema():
     return schema
 
 
-def validate_bytes(raw):
+def parse_configuration(raw):
     if len(raw) > MAX_CONFIG_BYTES:
         raise ConfigError("configuration exceeds 65536 bytes")
     try:
@@ -210,7 +210,7 @@ def validate_bytes(raw):
     except (ValueError, RecursionError):
         raise ConfigError("invalid UTF-8 JSON or excessive nesting") from None
     try:
-        Configuration.model_validate(document)
+        return Configuration.model_validate(document)
     except ValidationError as error:
         first = error.errors(include_url=False, include_context=False, include_input=False)[0]
         location = list(first["loc"])
@@ -218,6 +218,20 @@ def validate_bytes(raw):
             location = location[:-1]  # Unknown field names may themselves contain secrets.
         field = ".".join(str(part) for part in location) or "configuration"
         raise ConfigError(f"{field}: {first['type']}; check the offline schema and service/gateway bindings") from None
+
+
+def validate_bytes(raw, *, operator_local=False):
+    configuration = parse_configuration(raw)
+    if operator_local:
+        endpoints = (
+            configuration.gateway.endpoint,
+            configuration.client.proxy,
+            configuration.origin.services[0].target,
+        )
+        if any(endpoint.host != "127.0.0.1" for endpoint in endpoints):
+            raise ConfigError("operator_local: gateway, proxy and origin require literal IPv4 loopback")
+        if len({endpoint.port for endpoint in endpoints}) != len(endpoints):
+            raise ConfigError("operator_local: gateway, proxy and origin require distinct ports")
     return {"status": "CONFIG_VALID_OFFLINE", "ready": False, "references_verified": False, "service_count": 1}
 
 
@@ -252,13 +266,14 @@ def local_input_path(name):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Check offline configuration only; no readiness or reference verification.")
     parser.add_argument("--json", action="store_true", help="Write redacted configuration results as JSON.")
+    parser.add_argument("--operator-local", action="store_true", help="Require distinct IPv4 loopback endpoints.")
     parser.add_argument("config")
     args = parser.parse_args(argv)
     try:
         # The only input read is the explicit local regular config file, never its refs.
         path = local_input_path(args.config)
         with path.open("rb") as stream:
-            result = validate_bytes(stream.read(MAX_CONFIG_BYTES + 1))
+            result = validate_bytes(stream.read(MAX_CONFIG_BYTES + 1), operator_local=args.operator_local)
     except (OSError, ConfigError) as error:
         diagnostic = "configuration input unreadable" if isinstance(error, OSError) else str(error)
         if args.json:

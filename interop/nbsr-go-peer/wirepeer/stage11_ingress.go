@@ -4,7 +4,6 @@
 package wirepeer
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -22,22 +21,17 @@ import (
 	"time"
 
 	quic "github.com/quic-go/quic-go"
-	"github.com/quic-go/quic-go/quicvarint"
 	"nbsr.local/interop/nbsr-go-peer/internal/authority"
 	"nbsr.local/interop/nbsr-go-peer/internal/cbor"
-	"nbsr.local/interop/nbsr-go-peer/internal/core"
-	"nbsr.local/interop/nbsr-go-peer/internal/streamcredit"
 )
 
 const ingressName = "source.edge"
 const clientName = "workload.edge"
 const serviceName = "service.example"
 
-var errIngress = errors.New("stage11 ingress rejected")
-
 const fixtureRevokedCode quic.ApplicationErrorCode = 0x5352
 
-var errFixtureRevoked = errors.New("stage11 fixture grant revoked")
+var errFixtureRevoked = errIngressRevoked
 
 // Commission just one service and one workload for this fixture. The authority
 // pins the exact issued bytes at A, independently of what arrives on the wire.
@@ -63,6 +57,13 @@ func (p ingressPolicy) routeScope() ingressRouteScope {
 func randomFixtureID() (id [16]byte) { rand.Read(id[:]); return }
 
 func issueIngress(now uint64, proof ed25519.PublicKey) (ingressPolicy, []byte, error) {
+	return issueIngressWindow(now, proof, 60)
+}
+
+func issueIngressWindow(now uint64, proof ed25519.PublicKey, lifetime uint64) (ingressPolicy, []byte, error) {
+	if lifetime == 0 || lifetime > 600 {
+		return ingressPolicy{}, nil, errIngress
+	}
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return ingressPolicy{}, nil, err
@@ -71,7 +72,7 @@ func issueIngress(now uint64, proof ed25519.PublicKey) (ingressPolicy, []byte, e
 	payload, err := cbor.Encode(map[uint64]any{
 		0: 1, 1: route[:], 2: sha256Bytes([]byte(serviceName)), 3: serviceName,
 		4: "workload.operator", 5: clientName, 6: "source.operator", 7: []any{ingressName},
-		8: []any{"tcp"}, 9: []any{8443}, 10: sha256Bytes(proof), 11: now, 12: now + 60,
+		8: []any{"tcp"}, 9: []any{8443}, 10: sha256Bytes(proof), 11: now, 12: now + lifetime,
 		13: lease[:], 14: 42, 15: sha256Bytes([]byte("stage11-ingress-policy")), 16: nonce[:],
 	})
 	if err != nil {
@@ -94,53 +95,14 @@ func issueIngress(now uint64, proof ed25519.PublicKey) (ingressPolicy, []byte, e
 }
 
 func (p ingressPolicy) verify(hello, open Envelope, nonce []byte) (Envelope, error) {
-	scope := p.routeScope()
-	b := open.Body
-	if open.MessageType != RouteOpen || open.Sequence != 2 || open.SessionID != hello.SessionID ||
-		open.RequestID == hello.RequestID || open.RequestID == ([16]byte{}) || b[0] != uint64(1) ||
-		!bytes.Equal(bytesValue(b[3]), nonce) || b[4] != "tcp" || b[5] != scope.port || b[6] != p.now {
-		return Envelope{}, errIngress
-	}
-	wire := bytesValue(b[2])
-	grant, err := authority.VerifyRouteGrant(wire, p.issuer, []byte(scope.issuerKID), p.now)
-	if err != nil || grant.Digest != p.digest || p.now >= grant.ExpiresAt ||
-		grant.ClientSessionKeyThumbprint != sha256.Sum256(p.proof) || grant.ServiceID != scope.service ||
-		len(grant.DestinationEdges) != 1 || grant.DestinationEdges[0] != scope.destinationEdge ||
-		len(grant.AllowedPorts) != 1 || grant.AllowedPorts[0] != scope.port {
-		return Envelope{}, errIngress
-	}
-	transcript, err := cbor.Encode([]any{"NBSR-ROUTE-OPEN-v2", uint64(2), open.SessionID[:], open.RequestID[:], b[1],
-		grant.RouteID[:], grant.ServiceID, scope.destinationEdge, nonce, b[4], b[5], grant.Digest[:], p.now})
-	if err != nil || !ed25519.Verify(p.proof, transcript, bytesValue(b[7])) {
-		return Envelope{}, errIngress
-	}
-	return Envelope{ProtocolVersion: 2, MessageType: RouteAccept, RequestID: open.RequestID, SessionID: open.SessionID, Sequence: 2,
-		Body: map[uint64]any{0: uint64(1), 1: b[1], 2: grant.RouteID[:], 3: grant.Digest[:], 4: p.now}}, nil
+	return verifyPinnedRouteOpen(p.routePin(), hello, open, nonce)
 }
 
-func readIngress(s io.Reader) (Envelope, error) {
-	var prefix bytes.Buffer
-	n, err := quicvarint.Read(quicvarint.NewReader(io.TeeReader(s, &prefix)))
-	if err != nil || n == 0 || n > 65536 || prefix.Len() != quicvarint.Len(n) {
-		return Envelope{}, errIngress
-	}
-	raw := make([]byte, n)
-	if _, err = io.ReadFull(s, raw); err != nil {
-		return Envelope{}, err
-	}
-	return core.DecodeEnvelope(raw)
-}
-func writeIngress(s io.Writer, e Envelope) error {
-	raw, err := core.EncodeEnvelope(e)
-	if err != nil {
-		return err
-	}
-	frame, err := core.EncodeControlFrame(raw)
-	if err != nil {
-		return err
-	}
-	_, err = s.Write(frame)
-	return err
+func (p ingressPolicy) routePin() routeOpenPin {
+	scope := p.routeScope()
+	return routeOpenPin{now: p.now, port: scope.port, service: scope.service,
+		destinationEdge: scope.destinationEdge, issuerKID: scope.issuerKID, issuer: p.issuer,
+		proof: p.proof, digest: p.digest}
 }
 
 func (p ingressPolicy) accept(ctx context.Context, c *quic.Conn) (*quic.Stream, error) {
@@ -154,67 +116,9 @@ func (p ingressPolicy) acceptBound(ctx context.Context, c *quic.Conn, bound *[16
 // Optional admission gate receives an already verified grant, before ROUTE_ACCEPT.
 func (p ingressPolicy) acceptBoundGate(ctx context.Context, c *quic.Conn, bound *[16]byte, denied func(Envelope) bool) (*quic.Stream, error) {
 	scope := p.routeScope()
-	ctrl, err := c.AcceptStream(ctx)
-	if err != nil || ctrl.StreamID() != 0 {
-		return nil, errIngress
-	}
-	deadline, ok := ctx.Deadline()
-	if !ok {
-		return nil, errIngress
-	}
-	if err = ctrl.SetDeadline(deadline); err != nil {
-		return nil, err
-	}
-	h, err := readIngress(ctrl)
-	if err != nil || h.MessageType != ClientHello || h.Sequence != 1 || h.SessionID == ([16]byte{}) || h.RequestID == ([16]byte{}) ||
-		h.Body[1] != scope.sourceOperator || h.Body[2] != scope.sourceEdge || h.Body[3] != scope.destinationOperator ||
-		h.Body[4] != scope.destinationEdge || !bytes.Equal(bytesValue(h.Body[6]), p.proof) || h.Body[7] != p.now {
-		return nil, errIngress
-	}
-	nonce := make([]byte, 32)
-	rand.Read(nonce)
-	if err = writeIngress(ctrl, Envelope{ProtocolVersion: 2, MessageType: EdgeHello, RequestID: h.RequestID, SessionID: h.SessionID, Sequence: 1,
-		Body: map[uint64]any{0: uint64(1), 1: scope.sourceEdge, 2: scope.destinationEdge, 3: h.Body[5], 4: nonce, 5: sha256Bytes(p.proof), 6: p.now}}); err != nil {
-		return nil, err
-	}
-	open, err := readIngress(ctrl)
-	if err != nil {
-		return nil, err
-	}
-	reply, err := p.verify(h, open, nonce)
-	if err != nil {
-		return nil, err
-	}
-	if denied != nil && denied(reply) {
-		return nil, errFixtureRevoked
-	}
-	if err = writeIngress(ctrl, reply); err != nil {
-		return nil, err
-	}
-	stream, err := c.AcceptStream(ctx)
-	if err != nil || stream.StreamID() != 4 {
-		return nil, errIngress
-	}
-	if err = stream.SetDeadline(deadline); err != nil {
-		return nil, err
-	}
-	if len(bytesValue(open.Body[1])) != 16 {
-		return nil, errIngress
-	}
-	channel := [16]byte(bytesValue(open.Body[1]))
-	if bound != nil {
-		*bound = channel
-	}
-	want, err := streamcredit.EncodePreface(channel, 1, 1, 0, 4)
-	if err != nil {
-		return nil, err
-	}
-	got := make([]byte, len(want))
-	if _, err = io.ReadFull(stream, got); err != nil || !bytes.Equal(got, want) {
-		return nil, errIngress
-	}
-	_, err = stream.Write([]byte{0})
-	return stream, err
+	return acceptPinnedRoute(ctx, c, p.routePin(), routeHandshakeScope{
+		sourceOperator: scope.sourceOperator, sourceEdge: scope.sourceEdge,
+		destinationOperator: scope.destinationOperator}, bound, denied)
 }
 
 func fixtureLeaf(name string, usage x509.ExtKeyUsage) (tls.Certificate, error) {

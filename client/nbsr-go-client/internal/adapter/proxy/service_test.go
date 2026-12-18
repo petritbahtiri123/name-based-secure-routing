@@ -41,6 +41,8 @@ func TestServiceProxyAdmission(t *testing.T) {
 		opened       bool
 	}{
 		{"allow", "service.example:8443", nil, true},
+		{"relay", "service.example:8443", nil, true},
+		{"serve", "service.example:8443", nil, true},
 		{"wrong-name", "other.example:8443", ErrUnresolvedTarget, false},
 		{"wrong-port", "service.example:8080", ErrUnresolvedTarget, false},
 		{"revoked", "service.example:8443", authority.ErrRevoked, true},
@@ -71,6 +73,28 @@ func TestServiceProxyAdmission(t *testing.T) {
 			a, b := net.Pipe()
 			defer a.Close()
 			defer b.Close()
+			var routeSide, applicationSide *net.TCPConn
+			if tc.name == "relay" || tc.name == "serve" {
+				target, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer target.Close()
+				routeSide, err = net.DialTCP("tcp4", nil, target.Addr().(*net.TCPAddr))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer routeSide.Close()
+				applicationSide, err = target.AcceptTCP()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer applicationSide.Close()
+				if err := applicationSide.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
 			opener := fixtureOpen(func(ctx context.Context, route *resolution.MappedRoute) (io.ReadWriteCloser, error) {
 				opened = true
 				info, err := route.Context()
@@ -88,6 +112,9 @@ func TestServiceProxyAdmission(t *testing.T) {
 				case "revoked", "stale":
 					return nil, tc.deny
 				}
+				if routeSide != nil {
+					return routeSide, nil
+				}
 				return a, nil
 			})
 			proxy, err := listenService(netip.MustParseAddrPort("127.0.0.1:0"), serviceTarget{store, mapping.ID, func() bool { return ready }}, opener, ServerLimits{MaxConnections: 1, MaxRequestBytes: 1024, HandshakeTimeout: 2 * time.Second})
@@ -95,16 +122,76 @@ func TestServiceProxyAdmission(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer proxy.Close()
-			conn, err := net.DialTimeout("tcp", proxy.Addr().String(), time.Second)
-			if err != nil {
-				t.Fatal(err)
+			var conn net.Conn
+			dialAllowed := func() {
+				conn, err = net.DialTimeout("tcp", proxy.Addr().String(), time.Second)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { conn.Close() })
+				if err := conn.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := fmt.Fprintf(conn, "CONNECT %s HTTP/1.1\r\n\r\nhello", tc.target); err != nil {
+					t.Fatal(err)
+				}
 			}
-			defer conn.Close()
-			if err = conn.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
-				t.Fatal(err)
+			if tc.name != "serve" {
+				dialAllowed()
 			}
-			if _, err = fmt.Fprintf(conn, "CONNECT %s HTTP/1.1\r\n\r\nhello", tc.target); err != nil {
-				t.Fatal(err)
+			if tc.name == "relay" || tc.name == "serve" {
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				defer cancel()
+				done := make(chan error, 1)
+				if tc.name == "serve" {
+					go func() { done <- proxy.Serve(ctx) }()
+					// A denied target must not stop the listener for the allowed peer.
+					wrong, err := net.DialTimeout("tcp", proxy.Addr().String(), time.Second)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer wrong.Close()
+					_ = wrong.SetDeadline(time.Now().Add(time.Second))
+					if _, err := io.WriteString(wrong, "CONNECT other.example:8443 HTTP/1.1\r\n\r\n"); err != nil {
+						t.Fatal(err)
+					}
+					if got, _ := io.ReadAll(wrong); len(got) != 0 {
+						t.Fatalf("denied response %q", got)
+					}
+					dialAllowed()
+				} else {
+					go func() { done <- proxy.ServeOne(ctx) }()
+				}
+				if err := conn.(*net.TCPConn).CloseWrite(); err != nil {
+					t.Fatal(err)
+				}
+				got, err := io.ReadAll(applicationSide)
+				if err != nil || string(got) != "hello" {
+					t.Fatalf("origin got %q: %v", got, err)
+				}
+				if _, err := io.WriteString(applicationSide, "world"); err != nil {
+					t.Fatal(err)
+				}
+				if err := applicationSide.CloseWrite(); err != nil {
+					t.Fatal(err)
+				}
+				got, err = io.ReadAll(conn)
+				if err != nil || string(got) != "HTTP/1.1 200 Connection Established\r\n\r\nworld" {
+					t.Fatalf("client got %q: %v", got, err)
+				}
+				if tc.name == "serve" {
+					cancel()
+				}
+				if err := <-done; err != nil && !(tc.name == "serve" && errors.Is(err, context.Canceled)) {
+					t.Fatal(err)
+				}
+				if proxy.server.Usage().ActiveConnections != 0 || proxy.server.correlator.flows.Usage().Entries != 0 {
+					t.Fatal("relay left a flow")
+				}
+				if err := store.RemoveMapping(mapping.ID); err != nil {
+					t.Fatal(err)
+				}
+				return
 			}
 			flow, route, err := proxy.AcceptRoute(context.Background())
 			if !errors.Is(err, tc.deny) || opened != tc.opened {

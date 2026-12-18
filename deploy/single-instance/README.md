@@ -568,3 +568,231 @@ closes Stage 11 for isolated development only. It repeated the signed matrix
 and four active interruptions with the corrected controller. All five
 projects passed independent cleanup checks. The earlier shared-network
 SPHERE result remains a failed direct-access control.
+
+## Prova e adminit: zgjedhja e një aplikacioni në lab
+
+Kjo është **vetëm provë zhvillimi**, nuk nis instancë të instaluar dhe nuk
+autorizon trafik pilot. Duhet Go 1.26.5, modulat Go tashmë në cache dhe Docker
+lokal Linux amd64 me imazhin publik Alpine të fiksuar te lab_app.py. Nuk bëhen
+shkarkime gjatë provës. Windows përdor kontekstin desktop-linux; Linux përdor
+default.
+
+Bëj dy kopje të konfigurimit shembull. Te origin.services[0].target vendos
+host = 127.0.0.1. Për kopjen A vendos port = 18761, për B port = 18762.
+Këto dy porta i hap vetëm procesi testues brenda kontejnerit pa rrjet; ato nuk
+i përkasin aplikacioneve të hostit. Nga rrënja e repo-s:
+
+```powershell
+python -B deploy/single-instance/package.py lab-app --config lab-a.json --config lab-b.json --evidence lab-result.json
+```
+
+Komanda verifikon të dy konfigurimet para nisjes. E njëjta binare përdoret për
+të dyja. Rezultati jep hash-in e konfigurimit, emrin A/B, numëruesit dhe
+pastrimin: secili konfigurim duhet të prodhojë nga një përgjigje vetëm prej
+origjinës së vet. Një konfigurim i panjohur bllokon të dy provat pa kthim te
+konfigurimi paraprak. Nga konfigurimi i plotë, vetëm origjina host/port
+përdoret për përzgjedhje në lab; referencat mbeten të paverifikuara dhe
+ready/pilot_authorized mbeten false. Nuk lidhet aplikacion i jashtëm.
+
+### Register a device and grant access separately (Windows development lab)
+
+Use a full lab configuration selecting a synthetic origin, such as A at
+127.0.0.1:18761. Keep the configuration in a local working directory and
+choose a new lab-* session beside it. Run from the repository root:
+
+    python -B -m nbsr.operator_cli lab-access enroll --config .\lab-a.json --session .\lab-first
+    python -B -m nbsr.operator_cli lab-access grant --config .\lab-a.json --session .\lab-first
+
+The first command stores a new test device in the existing Windows-protected
+enrollment store and writes enroll.json with zero app requests. The second
+command loads the same device, verifies freshness, requests a separate signed
+grant and writes grant.json only after one authorized request reaches the mock
+app. Both receipts identify the same device by hash. Missing enrollment, changed
+configuration or a second grant in the same lab session is rejected.
+
+This is a Windows-only, loopback, synthetic-authority rehearsal from the source
+checkout with cached Go dependencies. It does not enroll a real user, expose a
+private production app, or start an installed NBSR service. Keep the session
+directory on this machine; only the redacted JSON receipts are intended for
+sharing. For another rehearsal, choose a new session directory.
+
+To rehearse selective revocation for the enrolled device, follow the two
+commands with:
+
+    python -B -m nbsr.operator_cli lab-access rehearse-revoke --config .\lab-a.json --session .\lab-first
+
+This starts two **fresh test grants** and keeps both streams open until the
+verified, signed revocation. The target stream is reset and a subsequent
+connection for its grant is refused, while the control stream keeps working
+without reconnecting. This action does not revoke the earlier grant: the
+earlier command's temporary runtime has already shut down. It does not revoke
+access on an installed system. The redacted result is rehearse-revoke.json.
+
+Opt-in integration coverage on Windows (requires available loopback ports
+18761 and 18762 and cached Go dependencies):
+
+    $env:NBSR_RUN_WINDOWS_OPERATOR_LAB = "1"
+    python -B -m pytest -q deploy/single-instance/test_lab_access_integration.py
+
+Read the last recorded step without starting Go, Docker or the gateway:
+
+    python -B -m nbsr.operator_cli lab-access status --config .\lab-a.json --session .\lab-first
+
+Status checks that the local receipts agree on the configuration, test device
+and expected counts. It is not authority, a live health check or a signature
+over the reports. It never marks a service ready and cannot verify that
+a revocation survives a gateway restart.
+
+Export a shareable JSON summary to stdout after all three lab steps:
+
+    python -B -m nbsr.operator_cli lab-access export --config .\lab-a.json --session .\lab-first
+
+The export rejects an incomplete or mismatched chain. It includes only the
+configuration hash, synthetic app alias, and the recorded request counts and
+outcomes. It omits paths, device hashes, secrets and raw grants. It does not
+start a process or verify receipt signatures, live readiness or restart.
+
+## Local operator terminal
+
+From the source checkout, select the exact development project ID (nbsr-s7-
+followed by 12 hex digits) recorded as project in its trial report:
+
+    python -B -m nbsr.operator_cli --project nbsr-s7-0123456789ab shell
+
+If the Python project has already been installed, use nbsrctl in place of
+python -B -m nbsr.operator_cli. At nbsr>, enter help, get components, lab, or exit. The lab command works in an interactive console.
+The same read works noninteractively with get components in place of shell.
+
+Component state comes from Docker on each read. A missing container is not
+inferred healthy from an old receipt. Running is not authorization readiness.
+This terminal is local and read-only. It does not start or stop a project or
+execute system commands. It does not yet grant or revoke access on a running
+NBSR instance. To see the project ID while a supervised local Stage 11 trial is active,
+add --announce-project to that trial's existing package.py command. It
+prints NBSR_LOCAL_PROJECT followed by the ID on stderr, only after the
+launcher verifies the isolated containers and networks. The final JSON does
+not change. Use that ID in a second terminal. The bounded trial cleans up
+its project at exit; the CLI does not keep it running.
+
+### Manual selective revocation in the local Windows lab
+
+From the checkout with the existing Go toolchain and cached dependencies:
+
+    python -B -m nbsr.operator_cli lab
+
+This starts a bounded loopback fixture with two synthetic clients. At the
+nbsr-lab> prompt, get clients shows an authenticated application response
+from each before the decision. Enter revoke A to reset A and deny its new
+connection while B keeps its existing stream, or exit to stop without
+revoking. End-of-input also cancels. The decision must arrive within 60
+seconds. This terminal has no network administration listener, cannot select
+any other target, and cannot control a deployed NBSR service. It does not
+prove retained revocation after a gateway restart.
+
+
+### Rehearse gateway and authority process restart locally
+
+    python -B -m nbsr.operator_cli lab-restart
+
+No project ID, Docker engine, SPHERE or production credentials are used.
+Two distinct loopback gateway workers reach one synthetic origin. Two
+distinct authority workers issue the startup views from signed snapshots
+in the owned temporary lab directory. The supervisor retains the minimum
+revision separately from those files. After restart, A remains revoked
+and B connects with its unchanged grant. Missing authority or a restored
+snapshot below the retained minimum must leave listeners closed and create
+no origin requests.
+
+`lab_authority_process_restart_verified` describes only this test-process
+replacement. The per-run signing identity and minimum are retained by the
+supervisor, outside the snapshots; the signing key is never persisted.
+The report does not establish restart of a deployed authority, crash or
+power-loss durability, whole-host rollback protection, or pilot readiness.
+
+For the joined enrollment-to-restart proof on local Docker:
+
+    python -B -m nbsr.operator_cli lab-restart --docker
+
+This variant uses the existing authenticated **synthetic enrollment** fixture.
+Its issued RouteGrant is the exact grant used before and after restart; the
+JSON records the matching hash and the container cleanup result. The
+allowlisted, pinned Docker image runs with no external network, no published
+ports and a synthetic HTTP origin. No installed instance or production trust
+is enabled. The synthetic grant clock and the real startup-proof expiration
+clock are checked separately.
+
+### Real local gateway (opt-in, separate from lab)
+
+The real local runtime serves only a user-configured HTTP GET / origin on
+literal 127.0.0.1. It binds a QUIC/mTLS gateway on a second loopback port.
+The version-one config reserves a third distinct loopback port for the
+startup binding; it does **not** start a browser/TCP proxy. Use an NBSR
+client with a provisioned certificate, proof key and signed RouteGrant.
+This profile is not a public deployment recipe.
+
+Build the native component explicitly from `client/nbsr-go-client`:
+`go build -mod=readonly -modfile roadmap-join.mod -tags nbsr_local_runtime -o <operator-path> ./cmd/nbsr-local-gateway`.
+Normal builds and the synthetic lab are unchanged. Startup never builds
+software or uses banked lab credentials.
+
+Create two **new** private sibling directories for authority and gateway
+state using the component's `-authority-mode mkdir -authority-state <new-directory>`.
+Run its `-authority-mode keygen -authority-key <authority-dir/key>` to
+generate the operator public pin; on Windows the private seed is protected
+with user DPAPI, and on Linux the directory/file must be owner-only.
+Supply your own gateway TLS certificate and key, provisioned client
+certificate, proof public key and signed RouteGrant. Do not use developer
+fixture material. The public config shape is:
+
+    {
+      "version": "nbsr-local-runtime-v1",
+      "installation": "<unique 32 bytes as lowercase hex>",
+      "authority_key": "<keygen authority_key_hex>",
+      "source_operator": "<client source operator>",
+      "gateway": "127.0.0.1:18080",
+      "reserved_proxy": "127.0.0.1:18081",
+      "origin": "127.0.0.1:18082",
+      "tls_certificate_sha256": "<SHA-256 of the gateway leaf DER as lowercase hex>",
+      "routes": [{
+        "service": "<RouteGrant service>",
+        "source_edge": "<client source edge>",
+        "destination_operator": "<destination operator>",
+        "destination_edge": "<destination edge>",
+        "issuer_kid": "<RouteGrant issuer key ID>",
+        "port": 443,
+        "issuer": "<RouteGrant Ed25519 issuer public key as lowercase hex>",
+        "client_proof": "<client Ed25519 proof public key as lowercase hex>",
+        "grant_digest": "<SHA-256 of the exact signed RouteGrant as lowercase hex>",
+        "client_certificate_der": "<base64 of the exact DER client leaf>"
+      }]
+    }
+
+Policy is a JSON list of allowed grant digest strings (0–2); an empty list
+explicitly denies all pinned grants. Provision once with native options
+`-authority-mode init -config <config> -policy <policy> -authority-state <authority-dir/state.json> -authority-key <authority-dir/key> -retained-state <gateway-dir/floor.json>`.
+Provision creates separate signed stores and refuses to overwrite them.
+Edits to the exact deployment config require a new operator provision.
+For a deliberate policy update, replace the local allowlist and use the
+same authority command with `-authority-mode update`. The running gateway
+refreshes challenge-bound operator signatures every 300 ms and only
+applies a signed canonical subset of the installation's pinned grants.
+That interval is a polling target, not a guaranteed revocation latency.
+A verified removal cancels only the matching active transfers and denies
+new requests; an unavailable signer cannot extend the last signed lease.
+On restart, provide the new policy snapshot; a stale one will not bind.
+The streaming path is limited to known-length HTTP 200 bodies up to 8 KiB
+and still requires an exact, authorized loopback GET /. Bytes already
+delivered cannot be withdrawn from a client.
+
+From the repository root, run the installed gateway in the foreground:
+
+    python -B -m nbsr.operator_cli start --profile local --config <config> --gateway-exe <operator-path> --policy <policy> --retained-state <gateway-dir/floor.json> --tls-cert <server-cert.pem> --tls-key <server-key.pem> --authority-state <authority-dir/state.json> --authority-key <authority-dir/key>
+
+`LOCAL_GATEWAY_ACTIVE` means the signed startup was accepted and the
+local listener is bound. It does not mean the application health was
+checked. The origin is not launched by this command. Ctrl+C cancels and
+closes the listener; policy/floor state is retained. The signer child
+uses a private fixed-length pipe; the gateway does not load the signing
+key. Same-user processes are **not an OS privilege boundary**. Keep the
+two state directories separate and exclude authority state from gateway
+restore. Whole-host rollback resistance is outside this profile.

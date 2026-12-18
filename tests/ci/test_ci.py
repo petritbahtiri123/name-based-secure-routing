@@ -58,6 +58,13 @@ def test_quick_profiles_are_bounded_and_do_not_run_ignored_soak():
         "go", "test", "-mod=readonly", "-p=2", "-count=1",
         "-tags=connector_development,stage6_quic,stage11_quic", "-timeout=60s", "./wirepeer",
     )
+    restart = go_tests.pop("go-roadmap-lab-restart-test")
+    assert restart.cwd == "interop/nbsr-go-peer"
+    assert restart.argv == (
+        "go", "test", "-mod=readonly", "-p=2", "-count=1",
+        "-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_restart_lab",
+        "-run=^TestRoadmapLabRestart", "-timeout=45s", "./wirepeer",
+    )
     roadmap = go_tests.pop("go-roadmap-enrollment-revocation-test")
     assert roadmap.cwd == "client/nbsr-go-client"
     assert roadmap.argv == (
@@ -65,6 +72,10 @@ def test_quick_profiles_are_bounded_and_do_not_run_ignored_soak():
         "-timeout=60s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic",
         "-run=^TestRoadmap", "./internal/authority",
     )
+    local = go_tests.pop("go-local-operator-runtime-test")
+    assert local.argv[1:] == ("-B", "scripts/ci/check_local_operator.py")
+    from scripts.ci.check_local_operator import TARGET
+    assert TARGET == "^TestInstalled(StartServesConfiguredOrigin|SelectiveLiveRevocation)$"
     expected = {
         ("client/nbsr-go-client", False),
         ("client/nbsr-go-client/demo", False),

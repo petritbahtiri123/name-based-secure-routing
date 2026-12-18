@@ -680,3 +680,9 @@ profile on scoped Connector pushes to `codex/nbsr-v3-wp0-wp1`. It runs the exact
 reconnect and R2/time-loss P2D tests with the same temporary Go worker. Manual
 extended-suite selection remains available; this does not select soak or VM work
 on push. The ordinary tagged Go work checks include `streamclient` and session.
+
+The Go profile's `go-local-operator-runtime-test` builds the opt-in native
+gateway in a temporary directory and runs the real local `nbsrctl start`
+and signed selective-revocation tests. Both use owned loopback origins and
+fresh fixture keys on the runner. The checks use pinned module inputs; they
+neither contact external test environments nor read a real user's content.

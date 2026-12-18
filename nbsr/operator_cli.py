@@ -1,0 +1,226 @@
+"""Operator terminal for local NBSR development and isolated rehearsals."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+_ROLES = ("gateway", "connector", "origin", "application")
+_STATES = {"created", "running", "paused", "restarting", "removing", "exited", "dead"}
+_PROJECT = re.compile(r"nbsr-s7-[0-9a-f]{12}")
+_FORMAT = (
+    '{"project":{{json (.Label "com.docker.compose.project")}},'
+    '"component":{{json (.Label "com.docker.compose.service")}},"state":{{json .State}}}'
+)
+_HELP = "get components  Show live Docker lifecycle for this instance\nlab             Open the isolated revocation rehearsal\nlab-restart     Prove restart in the isolated lab\nhelp            List commands\nexit            Leave the terminal"
+
+
+class ObservationError(ValueError):
+    pass
+
+
+def docker_snapshot(project: str) -> str:
+    """Inspect only the selected local development project's Docker containers."""
+    if not _PROJECT.fullmatch(project):
+        raise ObservationError("invalid development project")
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("DOCKER_", "COMPOSE_"))}
+    context = "desktop-linux" if os.name == "nt" else "default"
+    cli = ["docker", "--context", context]
+
+    def run(*words: str) -> str:
+        return subprocess.run(
+            [*cli, *words], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True, timeout=5
+        ).stdout
+
+    endpoint = run("context", "inspect", context, "--format", "{{.Endpoints.docker.Host}}").strip()
+    if not endpoint.startswith("npipe:////./pipe/" if os.name == "nt" else "unix:///"):
+        raise ObservationError("local Docker context required")
+    return run("ps", "-a", "--filter", f"label=com.docker.compose.project={project}", "--format", _FORMAT)
+
+
+def get_components(project: str) -> int:
+    try:
+        raw = docker_snapshot(project)
+        if len(raw) > 4096:
+            raise ObservationError("unexpected instance inventory")
+        states: dict[str, str] = {}
+        for line in raw.splitlines():
+            row = json.loads(line)
+            if not isinstance(row, dict) or set(row) != {"project", "component", "state"} or row["project"] != project:
+                raise ObservationError("unexpected instance inventory")
+            role, state = row["component"], row["state"]
+            if (not isinstance(role, str) or not isinstance(state, str) or role not in _ROLES
+                    or role in states or state not in _STATES):
+                raise ObservationError("ambiguous component state")
+            states[role] = state
+    except ObservationError as exc:
+        print(f"nbsrctl: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ValueError, subprocess.SubprocessError):
+        print("nbsrctl: live Docker state unavailable", file=sys.stderr)
+        return 2
+    print(f"{project}: live Docker lifecycle (authorization readiness not checked)")
+    for role in _ROLES:
+        print(f"{role}\t{states.get(role, 'missing')}")
+    return 0
+
+
+def run_fixture(*args: str) -> int:
+    launcher = Path(__file__).resolve().parents[1] / "deploy" / "single-instance" / "package.py"
+    if not launcher.is_file():
+        print("nbsrctl: use a source checkout for the local lab", file=sys.stderr)
+        return 2
+    try:
+        return subprocess.run([sys.executable, "-B", str(launcher), *args], check=False).returncode
+    except OSError:
+        print("nbsrctl: could not start the local lab", file=sys.stderr)
+        return 2
+
+
+def start_preflight(config: str, *, local: bool = False) -> int:
+    """Check configuration; never substitute the lab for an unavailable runtime."""
+    validator = Path(__file__).resolve().parents[1] / "deploy" / "single-instance" / "validate_config.py"
+    reason, code = "config_check_unavailable", 2
+    try:
+        checked = subprocess.run(
+            [sys.executable, "-B", str(validator), "--json", *(("--operator-local",) if local else ()), config],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5, check=False,
+        )
+        report = json.loads(checked.stdout)
+        if checked.returncode == 0 and report == {
+            "status": "CONFIG_VALID_OFFLINE", "ready": False,
+            "references_verified": False, "service_count": 1,
+        }:
+            reason, code = "operator_authority_unavailable", 1
+        elif checked.returncode == 2 and isinstance(report, dict) and report.get("status") == "CONFIG_INVALID":
+            reason = "config_invalid"
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    print(json.dumps(dict(status="START_BLOCKED", reason=reason, ready=False, references_verified=False)))
+    return code
+
+
+_RUNTIME_FILES = ("gateway-exe", "policy", "retained-state", "tls-cert", "tls-key")
+_AUTHORITY_FILES = ("authority-exe", "authority-state", "authority-key")
+_RUNTIME_FLAGS = (*_RUNTIME_FILES, *_AUTHORITY_FILES)
+
+
+def start_local_runtime(args) -> int:
+    """An explicit installed runtime; never invoke a fixture or compile on start."""
+    names = ("config", *_RUNTIME_FILES, *(name for name in _AUTHORITY_FILES if getattr(args, name.replace("-", "_"))))
+    try:
+        files = {name: Path(getattr(args, name.replace("-", "_"))).resolve(strict=True) for name in names}
+        if any(not p.is_file() for p in files.values()):
+            raise OSError("expected files")
+        if any(str(p).startswith(("//", "\\")) for p in files.values()):
+            raise OSError("expected local files")
+        command = [str(files["gateway-exe"])]
+        for name in names:
+            if name != "gateway-exe":
+                command.extend(("--" + name, str(files[name])))
+        if args.run_seconds is not None:
+            command.extend(("--run-seconds", str(args.run_seconds)))
+        return subprocess.run(command, stdin=subprocess.DEVNULL, check=False).returncode
+    except KeyboardInterrupt:
+        return 130
+    except (OSError, RuntimeError):
+        print(json.dumps(dict(status="START_BLOCKED", reason="runtime_input_unavailable", ready=False)))
+        return 2
+
+
+def run_lab() -> int:
+    return run_fixture("lab-terminal")
+
+
+def shell(project: str | None) -> int:
+    print(f"NBSR local development terminal ({project or 'no project selected'}). Type help for commands.")
+    try:
+        while True:
+            command = input("nbsr> ").split()
+            if command == ["get", "components"]:
+                if project:
+                    get_components(project)
+                else:
+                    print("Select a development project with --project to inspect components.", file=sys.stderr)
+            elif command == ["lab"]:
+                if sys.stdin.isatty():
+                    run_lab()
+                    print("Lab ended; back at nbsr>. Type lab to start a fresh run.")
+                else:
+                    print("For redirected input, use nbsrctl lab directly.", file=sys.stderr)
+            elif command in (["lab-restart"], ["lab-restart", "--docker"], ["lab-restart", "--signed-start-quic"]):
+                if project:
+                    print("Open the terminal without --project for lab-restart.", file=sys.stderr)
+                else:
+                    run_fixture(*command)
+            elif command == ["get", "clients"]:
+                print("get clients works only at nbsr-lab>. Type lab to start a fresh run.")
+            elif command == ["help"]:
+                print(_HELP)
+            elif command == ["exit"]:
+                return 0
+            elif command:
+                print("Unknown command. Type help.", file=sys.stderr)
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="nbsrctl", allow_abbrev=False, description=__doc__)
+    parser.add_argument("--project", help="Exact local development project (nbsr-s7- followed by 12 hex digits).")
+    subs = parser.add_subparsers(dest="action", required=True)
+    get = subs.add_parser("get", allow_abbrev=False)
+    get.add_argument("resource", choices=("components",))
+    subs.add_parser("shell", allow_abbrev=False)
+    start = subs.add_parser("start", allow_abbrev=False, help="Validate offline or launch an explicitly configured local gateway.")
+    start.add_argument("--config", required=True)
+    start.add_argument("--profile", choices=("local",), help="Check the explicitly selected one-host loopback profile.")
+    start.add_argument("--run-seconds", type=int, choices=range(1, 301), metavar="1-300")
+    for flag in _RUNTIME_FLAGS:
+        start.add_argument("--" + flag)
+    subs.add_parser("lab", allow_abbrev=False)
+    restart = subs.add_parser("lab-restart", allow_abbrev=False)
+    modes = restart.add_mutually_exclusive_group()
+    modes.add_argument("--docker", action="store_true", help="Run the joined enrollment and restart proof in isolated local Docker.")
+    modes.add_argument("--signed-start-quic", action="store_true", help="Run signed startup and QUIC restart in the loopback lab.")
+    access = subs.add_parser("lab-access", allow_abbrev=False)
+    access.add_argument("step", choices=("enroll", "grant", "rehearse-revoke", "status", "export"))
+    access.add_argument("--config", required=True)
+    access.add_argument("--session", required=True)
+    args = parser.parse_args(argv)
+    if args.project and not _PROJECT.fullmatch(args.project):
+        parser.error("invalid development project")
+    if args.action == "start":
+        if args.project:
+            parser.error("start preflight does not operate on a selected Docker project")
+        supplied = [getattr(args, name.replace("-", "_")) is not None for name in _RUNTIME_FLAGS]
+        if any(supplied) or args.run_seconds is not None:
+            external = bool(args.authority_exe) and not (args.authority_state or args.authority_key)
+            builtin = not args.authority_exe and bool(args.authority_state and args.authority_key)
+            if args.profile != "local" or not all(supplied[:len(_RUNTIME_FILES)]) or not (external or builtin):
+                parser.error("operational start requires --profile local, all runtime inputs and one authority mode")
+            return start_local_runtime(args)
+        return start_preflight(args.config, local=args.profile == "local")
+    if args.action in {"lab", "lab-access", "lab-restart"}:
+        if args.project:
+            parser.error("the isolated lab does not operate on a selected project")
+        if args.action == "lab":
+            return run_lab()
+        if args.action == "lab-restart":
+            flags = ("--docker",) if args.docker else ("--signed-start-quic",) if args.signed_start_quic else ()
+            return run_fixture("lab-restart", *flags)
+        return run_fixture("lab-access", args.step, "--config", args.config, "--session", args.session)
+    if args.action == "shell":
+        return shell(args.project)
+    if not args.project:
+        parser.error("get components requires --project")
+    return get_components(args.project)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

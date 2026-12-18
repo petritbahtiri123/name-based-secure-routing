@@ -269,7 +269,7 @@ class Lifecycle:
         require(self.report["producers_stopped_seconds"] <= DRAIN_SECONDS)
 
 
-def execute(artifacts, trial, report, fault=None, *, before_create=None, check8=False, stage11=False):
+def execute(artifacts, trial, report, fault=None, *, before_create=None, check8=False, stage11=False, project_observer=None):
     from scripts.stage6_local_current import render
 
     vm = pair.vm
@@ -350,6 +350,8 @@ def execute(artifacts, trial, report, fault=None, *, before_create=None, check8=
                 ids[role] = cid
             for network in spec["networks"].values():
                 require(docker("network", "inspect", network["name"], "--format", "{{.Internal}}") == "true")
+            if project_observer is not None:
+                project_observer(project)
             report["phase"] = "matrix"
 
             def launch(role):
@@ -669,14 +671,82 @@ def cycles(artifacts, config, output, *, faults=False, before_repeat=None, expec
     return validated
 
 
+def lab_app_cli(argv):
+    import lab_app
+
+    parser = argparse.ArgumentParser(prog="package.py lab-app", allow_abbrev=False)
+    parser.add_argument("--config", type=Path, action="append", required=True)
+    parser.add_argument("--evidence", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        result = lab_app.run(ROOT, args.config, args.evidence)
+    except (offline.ConfigError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        print(json.dumps(dict(passed=False, ready=False, pilot_authorized=False, error=type(exc).__name__)))
+        return 2
+    print(json.dumps(result, sort_keys=True))
+    return 0 if result["passed"] else 2
+
+
+def lab_access_cli(argv):
+    import lab_app
+
+    parser = argparse.ArgumentParser(prog="package.py lab-access", allow_abbrev=False)
+    parser.add_argument("step", choices=("enroll", "grant", "rehearse-revoke", "status", "export"))
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--session", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        result = lab_app.access(ROOT, args.step, args.config, args.session)
+    except (offline.ConfigError, OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        print(json.dumps(dict(passed=False, ready=False, pilot_authorized=False, error=type(exc).__name__)))
+        return 2
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
 def main():
+    if sys.argv[1:2] == ["lab-restart"]:
+        import lab_app
+
+        parser = argparse.ArgumentParser(prog="package.py lab-restart", description="Isolated synthetic restart proof.")
+        modes = parser.add_mutually_exclusive_group()
+        modes.add_argument("--docker", action="store_true")
+        modes.add_argument("--signed-start-quic", action="store_true")
+        args = parser.parse_args(sys.argv[2:])
+        try:
+            if args.signed_start_quic:
+                result = lab_app.signed_start_quic(ROOT)
+            else:
+                result = lab_app.restart_docker(ROOT) if args.docker else lab_app.restart(ROOT)
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            print(json.dumps(dict(passed=False, ready=False, pilot_authorized=False, lab_restart_verified=False)))
+            return 2
+        print(json.dumps(result, sort_keys=True))
+        return 0
+    if sys.argv[1:2] == ["lab-terminal"]:
+        import lab_app
+
+        argparse.ArgumentParser(prog="package.py lab-terminal", description="Bounded local synthetic operator terminal.").parse_args(sys.argv[2:])
+        try:
+            lab_app.terminal(ROOT)
+        except (OSError, RuntimeError, KeyboardInterrupt, subprocess.SubprocessError):
+            print("Local operator lab did not finish.", file=sys.stderr)
+            return 2
+        return 0
+    if sys.argv[1:2] == ["lab-access"]:
+        return lab_access_cli(sys.argv[2:])
+    if sys.argv[1:2] == ["lab-app"]:
+        return lab_app_cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("action", choices=("check", "check8", "stage11", "trial", "cycles", "accept", "simulate10"))
     parser.add_argument("--config", type=Path)
     parser.add_argument("--interrupt", choices=tuple(dict.fromkeys((*ROLES, *CHILDREN, "stop", *FAULTS))))
+    parser.add_argument("--announce-project", action="store_true", help="Print the verified local Stage 11 project ID to stderr.")
     parser.add_argument("--artifacts", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
     args = parser.parse_args()
+    if args.announce_project and args.action != "stage11":
+        parser.error("--announce-project requires stage11")
     if args.interrupt and not (
         (args.action == "trial" and args.interrupt in (*ROLES, *CHILDREN, "stop"))
         or (args.action == "stage11" and args.interrupt in FAULTS)
@@ -705,8 +775,9 @@ def main():
     report = dict(phase="input", passed=False, ready=False)
     with args.evidence.open("x", encoding="utf-8") as output:
         try:
+            observer = {"project_observer": lambda project: print(f"NBSR_LOCAL_PROJECT {project}", file=sys.stderr, flush=True)}
             execute(args.artifacts.absolute(), args.action in ("trial", "stage11"), report, args.interrupt,
-                    check8=args.action == "check8", stage11=args.action == "stage11")
+                    check8=args.action == "check8", stage11=args.action == "stage11", **(observer if args.announce_project else {}))
             if args.action == "stage11" and args.interrupt:
                 verify_interruption(report, args.interrupt)
                 require(report["ingress"] == ([] if args.interrupt == "startup" else ["allow"]))

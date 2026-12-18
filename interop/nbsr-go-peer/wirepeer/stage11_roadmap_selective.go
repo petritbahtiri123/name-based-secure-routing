@@ -12,11 +12,13 @@ import (
 	"crypto/x509"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync/atomic"
+	"time"
 
 	quic "github.com/quic-go/quic-go"
 )
@@ -38,7 +40,7 @@ type roadmapEndpoint struct {
 	cert     *x509.Certificate
 }
 
-func newRoadmapEndpoint(dir string, policy ingressPolicy, wire []byte, proof ed25519.PrivateKey) (*roadmapEndpoint, error) {
+func newRoadmapEndpoint(dir string, policy ingressPolicy, wire []byte, proof ed25519.PrivateKey, keepAlive time.Duration) (*roadmapEndpoint, error) {
 	scope := policy.routeScope()
 	leaf, err := fixtureLeaf(scope.destinationEdge, x509.ExtKeyUsageServerAuth)
 	if err != nil {
@@ -66,7 +68,7 @@ func newRoadmapEndpoint(dir string, policy ingressPolicy, wire []byte, proof ed2
 	}
 	listener, err := quic.ListenAddr("127.0.0.1:0", &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{ALPN},
 		Certificates: []tls.Certificate{leaf}, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: pool, SessionTicketsDisabled: true},
-		&quic.Config{Versions: []quic.Version{quic.Version1}, MaxIncomingStreams: 2, MaxIncomingUniStreams: -1})
+		&quic.Config{Versions: []quic.Version{quic.Version1}, MaxIncomingStreams: 2, MaxIncomingUniStreams: -1, KeepAlivePeriod: keepAlive})
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +118,28 @@ func (r *roadmapEndpoint) dial(ctx context.Context) (*TransportSession, *Service
 // signed control. This is not the production revocation implementation.
 func RoadmapFixtureSelective(ctx context.Context, dir string, now uint64, aWire, bWire []byte, aDigest [32]byte,
 	issuer ed25519.PublicKey, aProof, bProof ed25519.PrivateKey) (RoadmapSelectiveEvidence, error) {
+	return RoadmapFixtureSelectiveOnLoopback(ctx, dir, now, aWire, bWire, aDigest, issuer, aProof, bProof, "0")
+}
+
+// RoadmapFixtureSelectiveOnLoopback owns the entire mock origin. It must never
+// attach to a deployed application or publish an origin address.
+func RoadmapFixtureSelectiveOnLoopback(ctx context.Context, dir string, now uint64, aWire, bWire []byte, aDigest [32]byte,
+	issuer ed25519.PublicKey, aProof, bProof ed25519.PrivateKey, port string) (RoadmapSelectiveEvidence, error) {
+	return RoadmapFixtureSelectiveWithOperator(ctx, dir, now, aWire, bWire, aDigest, issuer, aProof, bProof, port, nil)
+}
+
+// RoadmapFixtureSelectiveWithOperator may wait for an explicit local fixture
+// decision once both clients have reached the owned mock origin. The callback
+// sees only the selected grant digest and counts; the signer stays local.
+func RoadmapFixtureSelectiveWithOperator(ctx context.Context, dir string, now uint64, aWire, bWire []byte, aDigest [32]byte,
+	issuer ed25519.PublicKey, aProof, bProof ed25519.PrivateKey, port string,
+	operator func(context.Context, [32]byte, int32, int32) error) (RoadmapSelectiveEvidence, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	zero := RoadmapSelectiveEvidence{}
+	if port != "0" && port != "18761" && port != "18762" {
+		return zero, errIngress
+	}
 	bDigest := sha256.Sum256(bWire)
 	if sha256.Sum256(aWire) != aDigest || aDigest == bDigest || len(aProof) != 64 || len(bProof) != 64 {
 		return zero, errIngress
@@ -126,12 +149,19 @@ func RoadmapFixtureSelective(ctx context.Context, dir string, now uint64, aWire,
 		return zero, errIngress
 	}
 	scope := ingressRouteScope{"source.operator", "edge-a", "target.operator", "edge-b", "service.internal", "nbsr-roadmap-test-route", 443}
-	a, err := newRoadmapEndpoint(filepath.Join(dir, "a"), ingressPolicy{now: now, issuer: issuer, proof: aPub, digest: aDigest, scope: &scope}, aWire, aProof)
+	// The operator can pause longer than QUIC's 30s idle timeout. Transport
+	// keepalive carries no app traffic and applies only to this loopback lab.
+	// It does not extend grant lifetimes or the context's decision deadline.
+	var keepAlive time.Duration
+	if operator != nil {
+		keepAlive = 10 * time.Second
+	}
+	a, err := newRoadmapEndpoint(filepath.Join(dir, "a"), ingressPolicy{now: now, issuer: issuer, proof: aPub, digest: aDigest, scope: &scope}, aWire, aProof, keepAlive)
 	if err != nil {
 		return zero, err
 	}
 	defer a.listener.Close()
-	b, err := newRoadmapEndpoint(filepath.Join(dir, "b"), ingressPolicy{now: now, issuer: issuer, proof: bPub, digest: bDigest, scope: &scope}, bWire, bProof)
+	b, err := newRoadmapEndpoint(filepath.Join(dir, "b"), ingressPolicy{now: now, issuer: issuer, proof: bPub, digest: bDigest, scope: &scope}, bWire, bProof, keepAlive)
 	if err != nil {
 		return zero, err
 	}
@@ -141,16 +171,12 @@ func RoadmapFixtureSelective(ctx context.Context, dir string, now uint64, aWire,
 		return zero, err
 	}
 	decision := labDecision{ID: randomFixtureID(), Generation: 1, Mode: 2}
-	payload, err := fixtureDecisionPayload(aDigest, now, decision)
+	var aHits, bHits atomic.Int32
+	listener, err := net.Listen("tcp4", "127.0.0.1:"+port)
 	if err != nil {
 		return zero, err
 	}
-	decision.Signature = ed25519.Sign(signer, append([]byte(domain), payload...))
-	if verifyFixtureDecision(key, bDigest, now, 0, decision) == nil {
-		return zero, errIngress
-	}
-	var aHits, bHits atomic.Int32
-	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/a":
 			aHits.Add(1)
@@ -161,7 +187,9 @@ func RoadmapFixtureSelective(ctx context.Context, dir string, now uint64, aWire,
 			return
 		}
 		_, _ = io.WriteString(w, "OK")
-	}))
+	})
+	app := &httptest.Server{Listener: listener, Config: &http.Server{Handler: handler}}
+	app.Start()
 	defer app.Close()
 	round := func(s *quic.Stream, path string) error {
 		var mark [1]byte
@@ -296,6 +324,25 @@ func RoadmapFixtureSelective(ctx context.Context, dir string, now uint64, aWire,
 	}
 	if err = ask(bs); err != nil {
 		return zero, err
+	}
+	if aHits.Load() != 1 || bHits.Load() != 1 {
+		return zero, errIngress
+	}
+	if operator != nil {
+		if err = operator(ctx, aDigest, aHits.Load(), bHits.Load()); err != nil {
+			return zero, err
+		}
+	}
+	if err = ctx.Err(); err != nil {
+		return zero, err
+	}
+	payload, err := fixtureDecisionPayload(aDigest, now, decision)
+	if err != nil {
+		return zero, err
+	}
+	decision.Signature = ed25519.Sign(signer, append([]byte(domain), payload...))
+	if verifyFixtureDecision(key, bDigest, now, 0, decision) == nil {
+		return zero, errIngress
 	}
 	close(revoke)
 	var one [1]byte

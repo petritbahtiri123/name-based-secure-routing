@@ -17,6 +17,11 @@ import (
 var ErrInvalidServerLimits = errors.New("invalid proxy server limits")
 var ErrConnectionCapacity = errors.New("proxy connection capacity exhausted")
 
+type listenerAcceptError struct{ cause error }
+
+func (e *listenerAcceptError) Error() string { return e.cause.Error() }
+func (e *listenerAcceptError) Unwrap() error { return e.cause }
+
 type ServerLimits struct {
 	MaxConnections   int
 	MaxRequestBytes  int64
@@ -57,7 +62,7 @@ func (server *Server) accept(ctx context.Context, admit func(context.Context, re
 	}
 	connection, err := server.listener.Accept()
 	if err != nil {
-		return adapter.CapturedFlow{}, err
+		return adapter.CapturedFlow{}, &listenerAcceptError{cause: err}
 	}
 	select {
 	case server.active <- struct{}{}:

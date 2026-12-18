@@ -83,6 +83,21 @@ func TestStage11Proof(t *testing.T) {
 		}
 	}
 	check(true)
+	// Default or missing pins cannot authorize an otherwise valid opening.
+	scoped := p.routeScope()
+	pin := routeOpenPin{now: p.now, port: scoped.port, service: scoped.service,
+		destinationEdge: scoped.destinationEdge, issuerKID: scoped.issuerKID, issuer: p.issuer, proof: p.proof, digest: p.digest}
+	for name, invalid := range map[string]func(*routeOpenPin){
+		"service":   func(v *routeOpenPin) { v.service = "other.example" },
+		"no issuer": func(v *routeOpenPin) { v.issuer = nil },
+		"no grant":  func(v *routeOpenPin) { v.digest = [32]byte{} },
+	} {
+		wrong := pin
+		invalid(&wrong)
+		if _, err := verifyPinnedRouteOpen(wrong, hello, open, session.edgeNonce[:]); err == nil {
+			t.Fatalf("accepted RouteOpen with %s", name)
+		}
+	}
 	hello.SessionID[0] ^= 1
 	check(false)
 	hello.SessionID[0] ^= 1

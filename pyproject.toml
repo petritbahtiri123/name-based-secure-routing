@@ -21,6 +21,7 @@ dependencies = [
 
 [project.scripts]
 nbsr-gateway-plan = "nbsr.gateway_cli:main"
+nbsrctl = "nbsr.operator_cli:main"
 
 [project.optional-dependencies]
 dev = [

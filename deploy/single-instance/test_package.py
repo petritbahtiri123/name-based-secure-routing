@@ -320,3 +320,189 @@ def test_interrupt_requires_matching_profile(package, monkeypatch, tmp_path, act
     with pytest.raises(SystemExit) as failure:
         package.main()
     assert failure.value.code == 2 and not evidence.exists()
+
+
+def test_lab_app_selects_from_full_config_after_validation(package, tmp_path):
+    import lab_app
+
+    example = (package.HERE / "config.example.json").read_text()
+    paths = []
+    for port in (18761, 18762):
+        obj = json.loads(example)
+        obj["origin"]["services"][0]["target"].update(host="127.0.0.1", port=port)
+        path = tmp_path / f"{port}.json"
+        path.write_text(json.dumps(obj), encoding="utf-8")
+        paths.append(path)
+    rows = lab_app.selections(paths)
+    assert [(port, alias) for port, alias, _ in rows] == [(18761, "A"), (18762, "B")]
+    assert rows[0][2] != rows[1][2]
+
+
+@pytest.mark.parametrize("change", ["unknown_port", "wrong_binding", "hostname"])
+def test_lab_app_rejects_before_build_or_start(package, tmp_path, monkeypatch, change):
+    import lab_app
+
+    obj = json.loads((package.HERE / "config.example.json").read_text())
+    target = obj["origin"]["services"][0]["target"]
+    target.update(host="127.0.0.1", port=18761)
+    if change == "unknown_port":
+        target["port"] = 18763
+    elif change == "hostname":
+        target["host"] = "private-origin.example.test"
+    else:
+        obj["client"]["gateway_id"] = "gateway.other"
+    path = tmp_path / "invalid.json"
+    path.write_text(json.dumps(obj), encoding="utf-8")
+    evidence = tmp_path / "receipt.json"
+
+    def must_not_start(*args, **kwargs):
+        pytest.fail("invalid configuration must not run a subprocess")
+
+    monkeypatch.setattr(lab_app.subprocess, "run", must_not_start)
+    with pytest.raises(package.offline.ConfigError):
+        lab_app.run(package.ROOT, [path], evidence)
+    assert not evidence.exists()
+
+@pytest.mark.parametrize("case", ["bad-config", "missing-session"])
+def test_lab_access_rejects_before_build(package, tmp_path, monkeypatch, case):
+    import lab_app
+
+    obj = json.loads((package.HERE / "config.example.json").read_bytes())
+    obj["origin"]["services"][0]["target"].update(host="127.0.0.1", port=18763 if case == "bad-config" else 18761)
+    config = tmp_path / "lab.json"
+    config.write_text(json.dumps(obj), encoding="utf-8")
+    session = tmp_path / "lab-new-session"
+    monkeypatch.setattr(lab_app.subprocess, "run", lambda *a, **kw: pytest.fail("invalid input started subprocess"))
+    monkeypatch.setattr(sys, "argv", ["package.py", "lab-access", "enroll" if case == "bad-config" else "grant",
+                                     "--config", str(config), "--session", str(session)])
+    assert package.main() == 2
+    assert not session.exists()
+
+def test_lab_access_revocation_requires_successful_grant(package, tmp_path, monkeypatch):
+    import lab_app
+
+    obj = json.loads((package.HERE / "config.example.json").read_bytes())
+    obj["origin"]["services"][0]["target"].update(host="127.0.0.1", port=18761)
+    config = tmp_path / "lab.json"
+    config.write_text(json.dumps(obj), encoding="utf-8")
+    session = tmp_path / "lab-revoke"
+    session.mkdir()
+    (session / "enroll.json").write_text(json.dumps(dict(status="LAB_ENROLLED",
+        config_sha256=lab_app.selections([config])[0][2], device_sha256="a"*64)), encoding="utf-8")
+    monkeypatch.setattr(lab_app.subprocess, "run", lambda *a, **kw: pytest.fail("no grant, no runtime"))
+    monkeypatch.setattr(sys, "argv", ["package.py", "lab-access", "rehearse-revoke",
+                                     "--config", str(config), "--session", str(session)])
+    assert package.main() == 2
+    assert not (session / "rehearse-revoke.json").exists()
+
+
+def test_operator_status_reports_only_recorded_milestones(package, tmp_path, monkeypatch, capsys):
+    import lab_app
+
+    obj = json.loads((package.HERE / "config.example.json").read_bytes())
+    obj["origin"]["services"][0]["target"].update(host="127.0.0.1", port=18761)
+    config = tmp_path / "app.json"
+    config.write_text(json.dumps(obj), encoding="utf-8")
+    session = tmp_path / "lab-status"
+    digest = lab_app.selections([config])[0][2]
+    monkeypatch.setattr(lab_app.subprocess, "run", lambda *a, **kw: pytest.fail("status must not start a subprocess"))
+    monkeypatch.setattr(sys, "argv", ["package.py", "lab-access", "status", "--config", str(config), "--session", str(session)])
+
+    def run(code=0):
+        assert package.main() == code
+        result = json.loads(capsys.readouterr().out)
+        assert result["ready"] is result["pilot_authorized"] is False
+        return result
+
+    assert run()["recorded_stage"] == "NOT_STARTED"
+    assert not session.exists()
+    session.mkdir()
+    row = dict(passed=True, ready=False, pilot_authorized=False, mode="development-lab-windows",
+               config_sha256=digest, device_sha256="a"*64, effective_app="A")
+    enroll = session / "enroll.json"
+    grant = session / "grant.json"
+    revoke = session / "rehearse-revoke.json"
+    enroll.write_text(json.dumps(dict(row, status="LAB_ENROLLED", application_requests=0)), encoding="utf-8")
+    assert run()["recorded_stage"] == "ENROLLED"
+    grant.write_text(json.dumps(dict(row, status="LAB_GRANT_VERIFIED", application_requests=1)), encoding="utf-8")
+    assert run()["recorded_stage"] == "GRANT_REHEARSED"
+    proof = dict(row, status="LAB_SELECTIVE_REVOCATION_VERIFIED", target_before=1, target_after=0,
+                 control_before=1, control_after=1, control_same_stream=True, target_reset=True,
+                 target_fresh_denied=True, uses_fresh_fixture_grants=True)
+    revoke.write_text(json.dumps(proof), encoding="utf-8")
+    assert run()["recorded_stage"] == "SELECTIVE_REVOCATION_REHEARSED"
+    monkeypatch.setattr(sys, "argv", ["package.py", "lab-access", "export", "--config", str(config), "--session", str(session)])
+    report = run()
+    assert report["receipt_authenticity_verified"] is report["restart_verified"] is False
+    assert report["checks"]["rehearse-revoke"]["target_after"] == 0
+    assert row["device_sha256"] not in json.dumps(report)
+    revoke.write_text('{"passed":false,' + json.dumps(proof)[1:], encoding="utf-8")
+    run(2)
+    proof["device_sha256"] = "b"*64
+    revoke.write_text(json.dumps(proof), encoding="utf-8")
+    run(2)
+    revoke.write_text("{}", encoding="utf-8")
+    run(2)
+    revoke.write_text(" " * 8193, encoding="utf-8")
+    run(2)
+    enroll.unlink()
+    run(2)
+
+
+def test_stage11_can_announce_project_without_changing_result_json(package, monkeypatch, tmp_path, capsys):
+    project = "nbsr-s7-0123456789ab"
+    evidence = tmp_path / "evidence.json"
+
+    def execute(artifacts, trial, report, fault, *, check8, stage11, project_observer):
+        assert trial and stage11 and not check8 and fault is None
+        project_observer(project)
+        report.update(project=project, phase="cleanup_complete")
+
+    monkeypatch.setattr(package, "execute", execute)
+    monkeypatch.setattr(sys, "argv", ["package.py", "stage11", "--announce-project",
+                                     "--artifacts", str(tmp_path), "--evidence", str(evidence)])
+    assert package.main() == 0
+    out, err = capsys.readouterr()
+    assert err == f"NBSR_LOCAL_PROJECT {project}\n"
+    assert json.loads(out)["phase"] == "cleanup_complete"
+    assert json.loads(evidence.read_bytes())["project"] == project
+
+
+def test_announce_project_needs_stage11(package, monkeypatch, tmp_path):
+    evidence = tmp_path / "absent.json"
+    monkeypatch.setattr(sys, "argv", ["package.py", "check", "--announce-project",
+                                     "--artifacts", str(tmp_path), "--evidence", str(evidence)])
+    with pytest.raises(SystemExit) as failure:
+        package.main()
+    assert failure.value.code == 2 and not evidence.exists()
+
+
+
+def test_lab_restart_receipt_requires_stale_authority_control(package):
+    import lab_app
+
+    marker = (
+        "    NBSR_LAB_RESTART first_pid=10 second_pid=11 before=1,1 after=0,1 "
+        "A=denied unavailable=listeners_closed"
+    )
+    with pytest.raises(RuntimeError, match="receipt missing"):
+        lab_app.restart_receipt(marker)
+    report = lab_app.restart_receipt(marker + " stale=listeners_closed authority_pid=21 recovered_authority_pid=22")
+    assert report["stale_authority_kept_listeners_closed"] is True
+    assert report["authority_restart_verified"] is report["ready"] is report["pilot_authorized"] is False
+
+
+
+def test_lab_restart_receipt_requires_authority_process_replacement(package):
+    import lab_app
+
+    marker = (
+        "    NBSR_LAB_RESTART first_pid=10 second_pid=11 before=1,1 after=0,1 "
+        "A=denied unavailable=listeners_closed stale=listeners_closed"
+    )
+    for suffix in ("", " authority_pid=22 recovered_authority_pid=22"):
+        with pytest.raises(RuntimeError, match="receipt missing"):
+            lab_app.restart_receipt(marker + suffix)
+    report = lab_app.restart_receipt(marker + " authority_pid=21 recovered_authority_pid=22")
+    assert report["lab_authority_process_restart_verified"] is True
+    assert report["authority_restart_verified"] is report["ready"] is report["pilot_authorized"] is False
