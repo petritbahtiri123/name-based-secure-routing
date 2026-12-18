@@ -648,3 +648,181 @@ def test_arbitrary_failure_order_never_exposes_origin_or_direct_address(
             assert resolution.synthetic_ipv4 == initial.synthetic_ipv4
             assert resolution.synthetic_ipv6 == initial.synthetic_ipv6
             assert "192.0.2" not in repr(resolution)
+
+def test_signed_name_over_udp_hands_off_live_resolution_context() -> None:
+    import os
+    import socket
+
+    from dnslib import DNSRecord, RCODE
+
+    from nbsr.dns_stub import DnsStub, RouteTable
+    from nbsr.name_node_dns import NameNodeDnsAdapter
+    from nbsr.name_node_server import NameNodeLabServer
+
+    pin_at = os.getenv("NBSR_TEST_PROVISION_RESOLVER_AT")
+    now = int(pin_at) if pin_at else 1_893_456_000  # Existing Go lab authority fixture clock.
+    owner = Ed25519PrivateKey.generate()
+    chosen = os.getenv("NBSR_TEST_PROVISION_RESOLVER_SERVICE") if pin_at else None
+    if chosen:
+        from hashlib import sha256
+        from nbsr.operator_cli import _lab_service_name
+
+        _lab_service_name(chosen)
+    record = service_record(
+        canonical_name=chosen or "service-a.nbsr.test",
+        service_id="lab-svc-" + sha256(chosen.encode("ascii")).hexdigest()[:24] if chosen else "nbsr-demo-service-a-v1",
+        ports=(8080,),
+        not_before=now - 10, not_after=now + 300, destination_edge_set=("destination.edge",),
+    )
+    registry = SignedServiceRegistry({record.owner_key_id: owner.public_key()}, {}, max_records=8)
+    registry.install_record(sign1(encode_model(record), record.owner_key_id, owner), now=now)
+    policy = nbsr_policy(canonical_name=record.canonical_name)
+    store = ResolutionContextStore(max_entries=8)
+    legacy = CountingLegacyProvider()
+    node = NameNode(
+        registry, (policy,), (), legacy, lambda _request, _endpoint: False,
+        LegacyOriginCache(max_entries=8),
+        SyntheticAddressPool("127.80.0.0/29", "fd00:6e62:7372::/125", ttl_seconds=60),
+        store, SequentialIds(),
+    )
+    server = NameNodeLabServer(DnsStub(NameNodeDnsAdapter(node, now=lambda: now), RouteTable()))
+    server.start()
+    try:
+        query = DNSRecord.question(record.canonical_name, "A")
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(2)
+            client.sendto(query.pack(), server.udp_address)
+            raw, sender = client.recvfrom(4096)
+        answer = DNSRecord.parse(raw)
+        assert sender == server.udp_address
+        assert answer.header.id == query.header.id and answer.header.rcode == RCODE.NOERROR
+        assert len(answer.rr) == 1 and not answer.ar and not answer.auth
+        synthetic = str(answer.rr[0].rdata)
+        assert synthetic == "127.80.0.1"
+        binding = store.lookup(synthetic, now=now)
+        assert binding is not None and binding.originset is None
+        intent = binding.route_intent
+        assert intent.canonical_name == record.canonical_name
+        assert intent.service_id == record.service_id and intent.record_sequence == record.sequence
+        assert intent.source_edge_id == "source.edge"
+        assert intent.destination_edge_set == record.destination_edge_set
+        assert intent.policy_hash == policy.policy_hash
+        assert intent.route_id not in raw and legacy.calls == 0
+        if pin_at:
+            import json
+            print("NBSR_PROVISIONING_BINDING " + json.dumps(resolver_test_payload(synthetic, binding)))
+        else:
+            check_go_source_edge_binding(synthetic, binding, lambda: store.lookup(synthetic, now=now))
+        assert store.lookup(synthetic, now=binding.expires_at) is None
+    finally:
+        server.close()
+
+def check_go_source_edge_binding(synthetic, binding, live_lookup) -> None:
+    """Optional test-only cross-language handoff. No runtime or file protocol."""
+    import json
+    import os
+    from pathlib import Path
+    import subprocess
+    import tempfile
+
+    if os.getenv("NBSR_CHECK_GO_RESOLVER_HANDOFF") != "1":
+        return
+    fixture = resolver_test_payload(synthetic, binding)
+    env = dict(os.environ, GOPROXY="off", GOSUMDB="off", GOWORK="off", GOTOOLCHAIN="local", GOMAXPROCS="2")
+    module = Path(__file__).resolve().parents[1] / "client" / "nbsr-go-client"
+    with tempfile.TemporaryDirectory(prefix="nbsr-test-handoff-") as scratch:
+        path = Path(scratch) / "binding.json"
+        path.write_text(json.dumps(fixture), encoding="utf-8")
+        env["NBSR_TEST_RESOLVER_BINDING"] = str(path)
+        env["NBSR_TEST_RESOLVER_ACQUIRE"] = str(Path(scratch) / "acquire.json")
+        result = subprocess.run(
+            ["go", "test", "-mod=readonly", "-p", "2", "-count=1", "-v",
+             "-run", "^TestPythonResolverBindingReachesGoRouter$", "./internal/resolution"],
+            cwd=module, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=45, check=False,
+        )
+        assert result.returncode == 0 and "--- PASS: TestPythonResolverBindingReachesGoRouter" in result.stdout, (
+            result.stdout + result.stderr
+        )
+        authority_check = subprocess.run(
+            ["go", "test", "-mod=readonly", "-p", "2", "-count=1", "-v",
+             "-run", "^TestResolverMappedAcquireGetsSignedLabGrant$", "./internal/client"],
+            cwd=module / "demo", env=env, stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=45, check=False,
+        )
+        assert authority_check.returncode == 0 and (
+            "--- PASS: TestResolverMappedAcquireGetsSignedLabGrant" in authority_check.stdout
+        ), authority_check.stdout + authority_check.stderr
+
+        if os.getenv("NBSR_CHECK_GO_RESOLVER_QUIC") == "1":
+            from concurrent.futures import ThreadPoolExecutor
+
+            # Only the owned child inherits these pipes. The app worker cannot
+            # read binding.json or acquire.json; it must request a live result.
+            executable = Path(scratch) / "resolver-live.test.exe"
+            build = subprocess.run(
+                ["go", "test", "-c", "-mod=readonly", "-p", "2", "-o", str(executable), "./internal/client"],
+                cwd=module / "demo", env=env, stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, timeout=45, check=False,
+            )
+            assert build.returncode == 0, build.stdout + build.stderr
+            del env["NBSR_TEST_RESOLVER_BINDING"], env["NBSR_TEST_RESOLVER_ACQUIRE"]
+            env["NBSR_TEST_LIVE_RESOLVER"] = "1"
+            test_name = "TestLiveResolverBindingReachesLabApplication"
+            with ThreadPoolExecutor(max_workers=1) as reader, subprocess.Popen(
+                [str(executable), "-test.v", "-test.run", "^" + test_name + "$", "-test.timeout=25s"],
+                cwd=module / "demo", env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+            ) as child:
+                try:
+                    assert reader.submit(child.stdout.readline).result(timeout=5).strip() == "=== RUN   " + test_name
+                    query = reader.submit(child.stdout.readline).result(timeout=5).strip()
+                    assert query == "NBSR_RESOLVE " + binding.route_intent.canonical_name
+                    live = live_lookup()
+                    assert live is not None and live.route_intent == binding.route_intent and live.expires_at == fixture["expiry"]
+                    output, _ = child.communicate(json.dumps(resolver_test_payload(synthetic, live)) + "\n", timeout=30)
+                    assert child.returncode == 0 and "--- PASS: " + test_name in output, output
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait(timeout=5)
+
+            no_binding = subprocess.run(
+                [str(executable), "-test.v", "-test.run", "^" + test_name + "$", "-test.timeout=8s"],
+                cwd=module / "demo", env=env, input="", capture_output=True, text=True, timeout=10,
+                check=False,
+            )
+            assert no_binding.returncode != 0 and "missing or oversized resolver reply" in no_binding.stdout
+
+
+def resolver_test_payload(synthetic, binding):
+    import base64
+    from hashlib import sha256
+
+    intent = binding.route_intent
+    canonical = encode_model(intent)
+    transport, = intent.allowed_transports
+    # Pick exactly one permitted port for this synthetic application request.
+    port, = intent.allowed_ports
+    return {
+        "name": intent.canonical_name,
+        "synthetic": synthetic,
+        "now": intent.created_at,
+        "expiry": binding.expires_at,
+        "intent": {
+            "Canonical": base64.b64encode(canonical).decode("ascii"),
+            "Digest": list(sha256(canonical).digest()),
+            "ServiceIdentity": intent.service_id,
+            "SourceOperator": intent.source_operator_id,
+            "SourceEdge": intent.source_edge_id,
+            "TargetOperator": intent.destination_operator_id,
+            "TargetEdges": intent.destination_edge_set,
+            "Transport": transport,
+            "Port": port,
+            "RecordSequence": intent.record_sequence,
+            "PolicyHash": list(intent.policy_hash),
+            "RouteID": list(intent.route_id),
+            "LeaseID": list(intent.lease_id),
+            "ExpiresAt": intent.expires_at,
+        },
+    }

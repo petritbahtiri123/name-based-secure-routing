@@ -302,3 +302,37 @@ def test_shell_quickstart_cannot_use_a_selected_project(monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", io.StringIO("quickstart\nexit\n"))
     assert operator_cli.main(["--project", PROJECT, "shell"]) == 0
     assert "without --project" in capsys.readouterr().err
+
+
+def test_resolver_rehearsal_uses_same_cli_and_cannot_target_a_project(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(operator_cli, "run_resolver_lab", lambda: calls.append(True) or 0, raising=False)
+    assert operator_cli.main(["lab-resolve"]) == 0
+    monkeypatch.setattr("sys.stdin", io.StringIO("help\nlab-resolve\nexit\n"))
+    assert operator_cli.main(["shell"]) == 0
+    output = capsys.readouterr().out
+    assert "lab-resolve" in output and calls == [True, True]
+    with pytest.raises(SystemExit):
+        operator_cli.main(["--project", PROJECT, "lab-resolve"])
+    assert calls == [True, True]
+
+def test_named_resolver_rehearsal_routes_the_selected_service_in_the_same_shell(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(operator_cli, "run_named_resolver_lab", lambda name: calls.append(name) or 0, raising=False)
+    assert operator_cli.main(["lab-resolve", "--service", "orders.nbsr.test"]) == 0
+    monkeypatch.setattr("sys.stdin", io.StringIO("lab-resolve --service inventory.nbsr.test\nlab-resolve --service example.com\nexit\n"))
+    assert operator_cli.main(["shell"]) == 0
+    assert calls == ["orders.nbsr.test", "inventory.nbsr.test"]
+    assert "local .test" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        operator_cli.main(["lab-resolve", "--service", "https://orders.nbsr.test"])
+
+def test_named_resolver_rehearsal_can_select_private_inventory_app(monkeypatch):
+    calls = []
+    monkeypatch.setattr(operator_cli, "run_named_resolver_lab", lambda name, app: calls.append((name, app)) or 0)
+    assert operator_cli.main(["lab-resolve", "--service", "inventory.nbsr.test", "--app", "inventory"]) == 0
+    monkeypatch.setattr("sys.stdin", io.StringIO("lab-resolve --service inventory.nbsr.test --app inventory\nexit\n"))
+    assert operator_cli.main(["shell"]) == 0
+    assert calls == [("inventory.nbsr.test", "inventory")] * 2
+    with pytest.raises(SystemExit):
+        operator_cli.main(["lab-resolve", "--app", "inventory"])

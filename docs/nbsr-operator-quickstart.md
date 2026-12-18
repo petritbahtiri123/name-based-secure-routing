@@ -76,3 +76,36 @@ run, type `exit`, open the shell again, then use `quickstart`.
 If a step fails, note the first failing command and the wording from
 `logs`. Confirm the Go module prefetch succeeded and port 18761 is not
 already in use. Do not stop someone else's process to free the port.
+
+## Optional: rehearse Resolver → private application
+
+At the same `nbsr>` prompt, without `--project`, type `lab-resolve`.
+This separate Windows lab needs Rust/Cargo and the Windows build tools,
+pytest and the pinned Python test dependencies, cached Go/Cargo dependencies,
+and 8 GiB free on the checkout and temporary-directory drive. No Docker,
+admin privileges, downloads, or remote server are used by the command.
+It builds local test binaries offline and can take a few minutes.
+
+A passing run reports `"passed": true` and `"cleanup_confirmed": true`.
+The Go client requests the live binding, uses a signed test grant and
+reaches the demo application once over QUIC. An absent resolver reply
+must fail before forwarding. This command is not `nbsrctl start`, does not
+alter the earlier Quickstart workspace, and reports `"ready": false` and
+`"pilot_authorized": false` even on success. If it fails, report the
+`stage` value instead of copying raw logs.
+
+To choose the service name for the **installed-start lab proof** instead,
+type `lab-resolve --service orders.nbsr.test` at `nbsr>`. Use a lowercase
+DNS name ending in `.test`, not a URL or a real domain. This mode builds
+the local Go gateway offline and needs the project's cached Go and Python
+test dependencies, but not Rust. It creates the test record and grant for
+the selected name, pins the grant to the isolated installation, and runs
+the actual local startup. The origin is still a short-lived demo app;
+this command does not connect an existing private app or register a domain.
+
+To run a separate private sample application rather than the embedded demo,
+type `lab-resolve --service inventory.nbsr.test --app inventory`. The inventory
+process binds only to loopback and uses two synthetic items. The proof checks
+the JSON bytes and an origin receipt on authorized access, no receipt after
+the grant is removed, and shuts down the application and gateway. No existing
+application, firewall, or system DNS settings are changed.

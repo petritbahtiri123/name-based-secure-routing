@@ -72,6 +72,9 @@ def test_quick_profiles_are_bounded_and_do_not_run_ignored_soak():
         "-timeout=60s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic",
         "-run=^TestRoadmap", "./internal/authority",
     )
+    resolver = go_tests.pop("go-local-resolver-origin-test")
+    assert resolver.argv[1:] == ("-B", "scripts/ci/check_local_operator.py", "--resolver",
+                                 "--service", "inventory.nbsr.test", "--app", "inventory")
     local = go_tests.pop("go-local-operator-runtime-test")
     assert local.argv[1:] == ("-B", "scripts/ci/check_local_operator.py")
     from scripts.ci.check_local_operator import TARGET

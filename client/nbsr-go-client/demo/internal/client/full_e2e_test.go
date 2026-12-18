@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -20,8 +21,10 @@ import (
 
 	"nbsr.local/client/nbsr-go-client/demo/internal/fixture"
 	"nbsr.local/client/nbsr-go-client/demo/internal/testfixture"
+	"nbsr.local/client/nbsr-go-client/internal/authority"
 	"nbsr.local/client/nbsr-go-client/internal/corestate"
 	"nbsr.local/client/nbsr-go-client/internal/identity"
+	"nbsr.local/client/nbsr-go-client/internal/resolution"
 	"nbsr.local/client/nbsr-go-client/internal/session"
 	"nbsr.local/interop/nbsr-go-peer/wirepeer"
 )
@@ -29,6 +32,56 @@ import (
 const expectedTask4Body = "hello from service-a through NBSR"
 
 func TestFullTask4RealSecureRoute(t *testing.T) {
+	runFullTask4RealSecureRoute(t, demoResolutionInput(), netip.MustParseAddr("127.0.0.2"), nil)
+}
+
+// The test runner owns the pipes. This is not a public resolver API.
+func TestLiveResolverBindingReachesLabApplication(t *testing.T) {
+	if os.Getenv("NBSR_TEST_LIVE_RESOLVER") != "1" {
+		t.Skip("requires the live Name Node test worker")
+	}
+	const name = "service-a.nbsr.test"
+	fmt.Println("NBSR_RESOLVE " + name)
+	raw, err := io.ReadAll(io.LimitReader(os.Stdin, 16385))
+	if err != nil || len(raw) == 0 || len(raw) > 16384 {
+		t.Fatal("missing or oversized resolver reply")
+	}
+	var reply struct {
+		Name, Synthetic string
+		Now, Expiry     uint64
+		Intent          authority.RouteIntent
+	}
+	if err := json.Unmarshal(raw, &reply); err != nil {
+		t.Fatal("invalid resolver reply")
+	}
+	if reply.Name != name || reply.Intent.Port != 8080 {
+		t.Fatal("reply does not match the requested name and port")
+	}
+	ip, err := netip.ParseAddr(reply.Synthetic)
+	if err != nil || !ip.Is4() || !ip.IsLoopback() {
+		t.Fatal("expected a lab-only synthetic IPv4 loopback address")
+	}
+	input := resolution.ResultInput{PresentationName: name, ServiceIdentity: reply.Intent.ServiceIdentity, Intent: reply.Intent, RecordExpiresAt: reply.Expiry}
+	now := uint64(1_893_456_000) // Independent fixture clock, not supplied by the resolver.
+	if reply.Now != now {
+		t.Fatal("resolver and authority did not use the same lab clock")
+	}
+	result, err := resolution.NewResult(input, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	intent := result.Intent
+	request := authority.AcquireRequest{Key: authority.AuthorityKey{
+		IntentDigest: intent.Digest, ServiceDigest: authority.ServiceDigest(result.ServiceDigest),
+		SourceOperator: intent.SourceOperator, SourceEdge: intent.SourceEdge,
+		TargetOperator: intent.TargetOperator, TargetEdgeSetDigest: authority.TargetEdgeSetDigest(intent.TargetEdges),
+		Transport: intent.Transport, Port: intent.Port, PolicyHash: intent.PolicyHash,
+	}, Intent: intent}
+	runFullTask4RealSecureRoute(t, input, ip, &request)
+}
+
+func runFullTask4RealSecureRoute(t *testing.T, input resolution.ResultInput, syntheticIP netip.Addr, mapped *authority.AcquireRequest) {
+	t.Helper()
 	rustBinary := requiredE2EPath(t, "NBSR_TASK4_RUST_BINARY")
 	backendBinary := requiredE2EPath(t, "NBSR_TASK4_BACKEND_BINARY")
 	authorityDir := requiredE2EPath(t, "NBSR_TASK4_AUTHORITY_DIR")
@@ -47,6 +100,13 @@ func TestFullTask4RealSecureRoute(t *testing.T) {
 	}
 	request := defaults.AcquireRequest()
 	defaults.Close()
+	if mapped != nil {
+		lab := request.Key
+		request.Key, request.Intent = mapped.Key, mapped.Intent
+		request.Key.Profile = lab.Profile
+		request.Key.DeviceID, request.Key.DeviceGeneration = lab.DeviceID, lab.DeviceGeneration
+		request.Key.PolicyGeneration, request.Key.AuthorityGeneration = lab.PolicyGeneration, lab.AuthorityGeneration
+	}
 	request.Key.TSGeneration = 2
 	request.Key.ProofThumbprint = proof.KeyRef().Thumbprint
 	view := session.DestinationRouteView{ServiceIdentity: request.Intent.ServiceIdentity, ServiceDigest: corestate.ServiceDigest(request.Key.ServiceDigest), Intent: request.Intent, ProofThumbprint: request.Key.ProofThumbprint}
@@ -117,7 +177,7 @@ func TestFullTask4RealSecureRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime, err := NewRuntime(RuntimeConfig{ListenAddress: "127.0.0.1:0", SharedSyntheticIP: netip.MustParseAddr("127.0.0.2"), NowUnix: server.NowUnix(), MaxConnections: 2, MaxRequestBytes: 4096}, demoResolutionInput(), opener)
+	runtime, err := NewRuntime(RuntimeConfig{ListenAddress: "127.0.0.1:0", SharedSyntheticIP: syntheticIP, NowUnix: server.NowUnix(), MaxConnections: 2, MaxRequestBytes: 4096}, input, opener)
 	if err != nil {
 		t.Fatal(err)
 	}

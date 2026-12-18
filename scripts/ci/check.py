@@ -212,6 +212,8 @@ def command_groups(profile: str) -> list[Command]:
                         "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic",
                         "-run=^TestRoadmap", "./internal/authority"), "client/nbsr-go-client"),
                     Command("go-local-operator-runtime-test", (py, "-B", "scripts/ci/check_local_operator.py")),
+                    Command("go-local-resolver-origin-test", (py, "-B", "scripts/ci/check_local_operator.py",
+                        "--resolver", "--service", "inventory.nbsr.test", "--app", "inventory")),
                     Command("connector-docker-supervisor", (py, "-B", "-m", "unittest", "discover",
                         "-s", "interop/nbsr-go-peer/connector", "-p", "test_docker_trial.py")),
                     Command("connector-vm-runner-local", (py, "-B", "-m", "unittest", "discover",

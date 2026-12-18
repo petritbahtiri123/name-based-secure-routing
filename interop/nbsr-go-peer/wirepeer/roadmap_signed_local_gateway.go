@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
@@ -180,6 +181,27 @@ func NewRoadmapRuntimeClientWithTLS(t *testing.T, dir, gateway string, lifetime 
 	if err != nil {
 		t.Fatal(err)
 	}
+	return newRoadmapRuntimeClientWithGrant(t, dir, gateway, tlsCert, key, p, grant)
+}
+
+// NewRoadmapRuntimeClientForProvisionedGrant is a tagged test helper, never
+// present in the installed binary. It does not issue or admit any grant.
+func NewRoadmapRuntimeClientForProvisionedGrant(t *testing.T, dir, gateway string, route LocalHTTPRoute, proof ed25519.PrivateKey, grant []byte) *RoadmapRuntimeClient {
+	t.Helper()
+	addr, err := netip.ParseAddrPort(gateway)
+	if err != nil || addr.Addr() != netip.MustParseAddr("127.0.0.1") || addr.Port() == 0 ||
+		len(proof) != ed25519.PrivateKeySize || len(grant) == 0 || len(grant) > 4096 ||
+		route.GrantDigest != sha256.Sum256(grant) || route.ClientProof != [32]byte(proof.Public().(ed25519.PublicKey)) {
+		t.Fatal("invalid local provisioned grant fixture")
+	}
+	scope := ingressRouteScope{route.SourceOperator, route.SourceEdge, route.DestinationOperator, route.DestinationEdge, route.Service, route.IssuerKID, uint64(route.Port)}
+	policy := ingressPolicy{now: uint64(time.Now().Unix()), issuer: ed25519.PublicKey(route.Issuer[:]),
+		proof: ed25519.PublicKey(route.ClientProof[:]), digest: route.GrantDigest, scope: &scope}
+	return newRoadmapRuntimeClientWithGrant(t, dir, gateway, tls.Certificate{}, proof, policy, grant)
+}
+
+func newRoadmapRuntimeClientWithGrant(t *testing.T, dir, gateway string, tlsCert tls.Certificate, key ed25519.PrivateKey, p ingressPolicy, grant []byte) *RoadmapRuntimeClient {
+	t.Helper()
 	c, err := newRoadmapEndpoint(filepath.Join(dir, "private-client"), p, grant, key, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -200,7 +222,7 @@ func NewRoadmapRuntimeClientWithTLS(t *testing.T, dir, gateway string, lifetime 
 	c.ready.Endpoint = gateway
 	return &RoadmapRuntimeClient{tlsCert, LocalHTTPRoute{Service: scope.service, SourceOperator: scope.sourceOperator,
 		SourceEdge: scope.sourceEdge, DestinationOperator: scope.destinationOperator, DestinationEdge: scope.destinationEdge,
-		Port: uint16(scope.port), IssuerKID: scope.issuerKID, Issuer: [32]byte(p.issuer), ClientProof: [32]byte(pub), GrantDigest: p.digest,
+		Port: uint16(scope.port), IssuerKID: scope.issuerKID, Issuer: [32]byte(p.issuer), ClientProof: [32]byte(p.proof), GrantDigest: p.digest,
 		ClientCertificate: c.cert}, c}
 }
 

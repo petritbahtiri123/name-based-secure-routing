@@ -45,6 +45,20 @@ func ownedRuntimeTestDir(t *testing.T) string {
 }
 
 func TestInstalledStartServesConfiguredOrigin(t *testing.T) {
+	runInstalledStart(t, func(t *testing.T, dir, gateway string, lifetime uint64) *wirepeer.RoadmapRuntimeClient {
+		return wirepeer.NewRoadmapRuntimeClient(t, dir, gateway, lifetime)
+	})
+}
+
+func TestInstalledStartServesResolverBoundOrigin(t *testing.T) {
+	if os.Getenv("NBSR_RUNTIME_TEST_RESOLVER") != "1" {
+		t.Skip("requires the local Name Node proof")
+	}
+	runInstalledStart(t, newResolverBoundRuntimeClient)
+}
+
+func runInstalledStart(t *testing.T, newClient func(*testing.T, string, string, uint64) *wirepeer.RoadmapRuntimeClient) {
+	t.Helper()
 	exe := os.Getenv("NBSR_RUNTIME_TEST_EXE")
 	if exe == "" {
 		t.Skip("production-tagged gateway executable required")
@@ -108,7 +122,7 @@ func TestInstalledStartServesConfiguredOrigin(t *testing.T) {
 	if previewPath != "" {
 		lifetime = 300
 	}
-	f := wirepeer.NewRoadmapRuntimeClient(t, tmp, bound.String(), lifetime)
+	f := newClient(t, tmp, bound.String(), lifetime)
 	key, err := x509.MarshalPKCS8PrivateKey(f.GatewayTLS.PrivateKey)
 	if err != nil {
 		t.Fatal(err)

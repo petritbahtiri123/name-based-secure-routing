@@ -21,7 +21,7 @@ _FORMAT = (
 _WINDOWS_LAB = sys.platform == "win32"
 _GUIDED = ("enroll", "grant", "rehearse-revoke", "status", "export")
 _GUIDED_HELP = "quickstart      Create a fresh Windows loopback lab\nenroll          Register a test device\ngrant           Prove a separate grant reaches the synthetic app\nrehearse-revoke Verify selective revocation\nstatus          Show the recorded lab stage\nlogs            Show this shell's lab action results\nexport          Save a redacted evidence.json after all steps\n"
-_HELP = "get components  Show live Docker lifecycle for this instance\nlab             Open the isolated revocation rehearsal\nlab-restart     Prove restart in the isolated lab\nhelp            List commands\nexit            Leave the terminal"
+_HELP = "get components  Show live Docker lifecycle for this instance\nlab             Open the isolated revocation rehearsal\nlab-restart     Prove restart in the isolated lab\nlab-resolve     Rehearse local QUIC; --service NAME.test selects the name\nhelp            List commands\nexit            Leave the terminal"
 
 
 class ObservationError(ValueError):
@@ -208,6 +208,53 @@ def run_lab() -> int:
     return run_fixture("lab-terminal")
 
 
+def run_resolver_lab() -> int:
+    if not _WINDOWS_LAB:
+        print("nbsrctl: lab-resolve currently requires Windows.", file=sys.stderr)
+        return 2
+    runner = Path(__file__).resolve().parents[1] / "scripts" / "ci" / "check_local_resolver.py"
+    try:
+        return subprocess.run([sys.executable, "-B", str(runner)], stdin=subprocess.DEVNULL, check=False).returncode
+    except KeyboardInterrupt:
+        return 130
+    except OSError:
+        print("nbsrctl: could not start the resolver lab.", file=sys.stderr)
+        return 2
+
+
+def _lab_service_name(name: str) -> str:
+    if len(name) > 253 or not name.endswith(".test") or any(
+        not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in name.split(".")
+    ):
+        raise argparse.ArgumentTypeError("use a local .test service name, e.g. orders.nbsr.test")
+    return name
+
+
+def run_named_resolver_lab(name: str, app: str | None = None) -> int:
+    if not _WINDOWS_LAB:
+        print("nbsrctl: lab-resolve currently requires Windows.", file=sys.stderr)
+        return 2
+    runner = Path(__file__).resolve().parents[1] / "scripts" / "ci" / "check_local_operator.py"
+    try:
+        print(f"Preparing one signed lab grant for {name}.", file=sys.stderr, flush=True)
+        result = subprocess.run(
+            [sys.executable, "-B", str(runner), "--resolver", "--service", name, *(("--app", app) if app else ())],
+            stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", check=False,
+        )
+        passed = (result.returncode == 0
+                  and "--- PASS: TestInstalledStartServesResolverBoundOrigin " in result.stdout
+                  and "actual nbsrctl start admitted real QUIC" in result.stdout)
+        print(json.dumps(dict(mode="isolated-named-resolver-installation", service=name, passed=passed,
+                              **({"app": app} if app else {}),
+                              cleanup_confirmed=passed, ready=False, pilot_authorized=False)))
+        return 0 if passed else 2
+    except (OSError, ValueError):
+        print("nbsrctl: named resolver lab could not run.", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+
+
 def shell(project: str | None) -> int:
     print(f"NBSR local development terminal ({project or 'no project selected'}). Type help for commands.")
     if project is None and _WINDOWS_LAB:
@@ -258,6 +305,25 @@ def shell(project: str | None) -> int:
                     print("Open the terminal without --project for lab-restart.", file=sys.stderr)
                 else:
                     run_fixture(*command)
+            elif command[:1] == ["lab-resolve"] and len(command) in (3, 5) and command[1] == "--service":
+                if project:
+                    print("Open the terminal without --project for lab-resolve.", file=sys.stderr)
+                else:
+                    try:
+                        name = _lab_service_name(command[2])
+                        if len(command) == 3:
+                            run_named_resolver_lab(name)
+                        elif command[3:] == ["--app", "inventory"]:
+                            run_named_resolver_lab(name, "inventory")
+                        else:
+                            print("Use --app inventory or omit --app.", file=sys.stderr)
+                    except argparse.ArgumentTypeError as exc:
+                        print(exc, file=sys.stderr)
+            elif command == ["lab-resolve"]:
+                if project:
+                    print("Open the terminal without --project for lab-resolve.", file=sys.stderr)
+                else:
+                    run_resolver_lab()
             elif command == ["get", "clients"]:
                 print("get clients works only at nbsr-lab>. Type lab to start a fresh run.")
             elif command == ["help"]:
@@ -285,6 +351,9 @@ def main(argv: list[str] | None = None) -> int:
     for flag in _RUNTIME_FLAGS:
         start.add_argument("--" + flag)
     subs.add_parser("lab", allow_abbrev=False)
+    resolver_lab = subs.add_parser("lab-resolve", allow_abbrev=False, help="Run the isolated Windows name-to-application rehearsal.")
+    resolver_lab.add_argument("--service", type=_lab_service_name, help="Choose a local .test name for the installed lab proof.")
+    resolver_lab.add_argument("--app", choices=("inventory",), help="Choose a separate private lab application.")
     restart = subs.add_parser("lab-restart", allow_abbrev=False)
     modes = restart.add_mutually_exclusive_group()
     modes.add_argument("--docker", action="store_true", help="Run the joined enrollment and restart proof in isolated local Docker.")
@@ -307,9 +376,15 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error("operational start requires --profile local, all runtime inputs and one authority mode")
             return start_local_runtime(args)
         return start_preflight(args.config, local=args.profile == "local")
-    if args.action in {"lab", "lab-access", "lab-restart"}:
+    if args.action in {"lab", "lab-access", "lab-restart", "lab-resolve"}:
         if args.project:
             parser.error("the isolated lab does not operate on a selected project")
+        if args.action == "lab-resolve":
+            if args.app and not args.service:
+                parser.error("--app requires --service")
+            if args.app:
+                return run_named_resolver_lab(args.service, args.app)
+            return run_named_resolver_lab(args.service) if args.service else run_resolver_lab()
         if args.action == "lab":
             return run_lab()
         if args.action == "lab-restart":
