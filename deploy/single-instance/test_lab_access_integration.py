@@ -112,3 +112,28 @@ def test_terminal_allows_human_pause_before_revoke():
         stdout, _ = process.communicate("get clients\nrevoke A\n", timeout=35)
         assert process.returncode == 0, greeting + stdout
         assert "LAB_REVOKED A active=0 fresh=denied B=same-stream" in stdout
+
+
+def test_fresh_windows_guided_shell_real_lab(tmp_path):
+    env = dict(os.environ, TEMP=str(tmp_path), TMP=str(tmp_path))
+    result = subprocess.run(
+        [sys.executable, "-B", "-m", "nbsr.operator_cli", "shell"],
+        input="quickstart\nstatus\nenroll\ngrant\nrehearse-revoke\nlogs\nexport\nexit\n",
+        capture_output=True, encoding="utf-8", timeout=310, env=env, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "FAILED:" not in result.stdout, result.stdout + result.stderr
+    assert "PASS: NOT_STARTED" in result.stdout
+    lab, = tmp_path.glob("nbsr-quickstart-*")
+    report = json.loads((lab / "evidence.json").read_bytes())
+    assert report["checks"]["enroll"]["application_requests"] == 0
+    assert report["checks"]["grant"]["application_requests"] == 1
+    assert report["checks"]["rehearse-revoke"]["control_same_stream"] is True
+    assert report["checks"]["rehearse-revoke"]["target_fresh_denied"] is True
+    assert report["ready"] is report["pilot_authorized"] is False
+    assert "device_sha256" not in json.dumps(report)
+    actions = [json.loads(line)["action"] for line in (lab / "operator.jsonl").read_text().splitlines()]
+    assert actions == ["status", "enroll", "grant", "rehearse-revoke", "export"]
+    with socket.socket() as endpoint:
+        endpoint.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        endpoint.bind(("127.0.0.1", 18761))

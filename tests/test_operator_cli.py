@@ -264,3 +264,41 @@ def test_operational_local_start_uses_explicit_native_gateway(monkeypatch, tmp_p
     with pytest.raises(SystemExit):
         operator_cli.main(argv + ["--authority-exe", files["gateway-exe"]])
     assert len(calls) == 1
+
+def test_first_run_shell_guides_a_fresh_lab_and_exports_safe_evidence(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(operator_cli, "_WINDOWS_LAB", True, raising=False)
+    monkeypatch.setattr(operator_cli.shutil if hasattr(operator_cli, "shutil") else __import__("shutil"),
+                        "which", lambda _: "go")
+    monkeypatch.setattr(__import__("tempfile"), "tempdir", str(tmp_path))
+    calls = []
+    def report(*args):
+        calls.append(args)
+        step = args[1]
+        return 0, {"passed": True, "ready": False, "pilot_authorized": False,
+                   "recorded_stage": "SELECTIVE_REVOCATION_REHEARSED",
+                   "format": "nbsr-lab-evidence-v1", "receipt_authenticity_verified": False,
+                   "restart_verified": False, "effective_app": "A", "config_sha256": "a" * 64,
+                   "mode": "development-lab-receipts-only", "checks": {}, "device_sha256": "must-not-leak"}
+    monkeypatch.setattr(operator_cli, "_fixture_report", report, raising=False)
+    monkeypatch.setattr("sys.stdin", io.StringIO(
+        "enroll\nquickstart\nquickstart\nenroll\ngrant\nrehearse-revoke\nstatus\nlogs\nexport\nexit\n"))
+    assert operator_cli.main(["shell"]) == 0
+    out, err = capsys.readouterr()
+    assert "Type quickstart" in err
+    assert "already active" in err
+    assert "must-not-leak" not in out + err
+    assert [call[1] for call in calls] == ["enroll", "grant", "rehearse-revoke", "status", "export"]
+    lab, = tmp_path.iterdir()
+    cfg = json.loads((lab / "app.json").read_bytes())
+    assert cfg["origin"]["services"][0]["target"]["host"] == "127.0.0.1"
+    assert cfg["origin"]["services"][0]["target"]["port"] == 18761
+    assert all(call[3] == str(lab / "app.json") and call[5] == str(lab / "lab-first") for call in calls)
+    log = (lab / "operator.jsonl").read_text(encoding="utf-8")
+    assert "rehearse-revoke" in log and "must-not-leak" not in log
+    assert "device_sha256" not in json.loads((lab / "evidence.json").read_bytes())
+
+
+def test_shell_quickstart_cannot_use_a_selected_project(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO("quickstart\nexit\n"))
+    assert operator_cli.main(["--project", PROJECT, "shell"]) == 0
+    assert "without --project" in capsys.readouterr().err

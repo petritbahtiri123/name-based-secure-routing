@@ -652,6 +652,11 @@ configuration hash, synthetic app alias, and the recorded request counts and
 outcomes. It omits paths, device hashes, secrets and raw grants. It does not
 start a process or verify receipt signatures, live readiness or restart.
 
+## First run in the operator terminal (Windows lab)
+
+Follow the [NBSR operator quickstart](../../docs/nbsr-operator-quickstart.md)
+to run the guided lab and export evidence from one shell.
+
 ## Local operator terminal
 
 From the source checkout, select the exact development project ID (nbsr-s7-

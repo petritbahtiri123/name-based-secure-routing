@@ -6,8 +6,10 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 _ROLES = ("gateway", "connector", "origin", "application")
 _STATES = {"created", "running", "paused", "restarting", "removing", "exited", "dead"}
@@ -16,6 +18,9 @@ _FORMAT = (
     '{"project":{{json (.Label "com.docker.compose.project")}},'
     '"component":{{json (.Label "com.docker.compose.service")}},"state":{{json .State}}}'
 )
+_WINDOWS_LAB = sys.platform == "win32"
+_GUIDED = ("enroll", "grant", "rehearse-revoke", "status", "export")
+_GUIDED_HELP = "quickstart      Create a fresh Windows loopback lab\nenroll          Register a test device\ngrant           Prove a separate grant reaches the synthetic app\nrehearse-revoke Verify selective revocation\nstatus          Show the recorded lab stage\nlogs            Show this shell's lab action results\nexport          Save a redacted evidence.json after all steps\n"
 _HELP = "get components  Show live Docker lifecycle for this instance\nlab             Open the isolated revocation rehearsal\nlab-restart     Prove restart in the isolated lab\nhelp            List commands\nexit            Leave the terminal"
 
 
@@ -81,6 +86,73 @@ def run_fixture(*args: str) -> int:
         return 2
 
 
+def _fixture_report(*args: str) -> tuple[int, dict]:
+    launcher = Path(__file__).resolve().parents[1] / "deploy" / "single-instance" / "package.py"
+    result = subprocess.run(
+        [sys.executable, "-B", str(launcher), *args], stdin=subprocess.DEVNULL,
+        capture_output=True, encoding="utf-8", timeout=100, check=False,
+    )
+    report = json.loads(result.stdout)
+    if not isinstance(report, dict):
+        raise ValueError("invalid lab report")
+    return result.returncode, report
+
+
+def _quickstart() -> Path | None:
+    if not _WINDOWS_LAB:
+        print("Quickstart needs Windows with protected device storage. Use help for other commands.", file=sys.stderr)
+        return None
+    template = Path(__file__).resolve().parents[1] / "deploy" / "single-instance" / "config.example.json"
+    if not template.is_file() or not shutil.which("go"):
+        print("Quickstart needs a source checkout and Go on PATH with the project's dependencies cached.",
+              file=sys.stderr)
+        return None
+    try:
+        config = json.loads(template.read_bytes())
+        config["origin"]["services"][0]["target"].update(host="127.0.0.1", port=18761)
+        work = Path(tempfile.mkdtemp(prefix="nbsr-quickstart-")).resolve(strict=True)
+        with (work / "app.json").open("x", encoding="utf-8") as dest:
+            json.dump(config, dest)
+    except (OSError, ValueError, KeyError, IndexError):
+        print("Could not create the local lab workspace.", file=sys.stderr)
+        return None
+    print(f"Local synthetic lab workspace: {work}")
+    print("No production access. Type enroll, grant, rehearse-revoke, then export. Type logs at any time.")
+    return work
+
+
+def _guided_action(work: Path, action: str) -> str:
+    try:
+        code, report = _fixture_report("lab-access", action, "--config", str(work / "app.json"),
+                                      "--session", str(work / "lab-first"))
+        if code or report.get("passed") is not True:
+            return "FAILED: check status, step order, Go cache, and local port 18761."
+        if action == "export":
+            if report.get("format") != "nbsr-lab-evidence-v1":
+                return "FAILED: no valid redacted evidence."
+            # Use the lab export, never copy raw receipts or subprocess output.
+            fields = ("format", "mode", "passed", "ready", "pilot_authorized", "recorded_stage",
+                      "effective_app", "restart_verified", "config_sha256", "receipt_authenticity_verified", "checks")
+            evidence = {key: report[key] for key in fields}
+            with (work / "evidence.json").open("x", encoding="utf-8") as dest:
+                json.dump(evidence, dest, indent=2)
+            return "PASS: saved redacted evidence.json."
+        if action == "status":
+            stage = report.get("recorded_stage")
+            if stage in ("NOT_STARTED", "ENROLLED", "GRANT_REHEARSED", "SELECTIVE_REVOCATION_REHEARSED"):
+                return f"PASS: {stage} (lab receipts only)."
+            return "FAILED: invalid recorded stage."
+        return {
+            "enroll": "PASS: device enrolled; no app traffic. Next: grant.",
+            "grant": "PASS: one app request allowed. Next: rehearse-revoke.",
+            "rehearse-revoke": "PASS: A stopped and denied on retry; B continued. Next: export.",
+        }[action]
+    except FileExistsError:
+        return "FAILED: evidence.json already exists; it was not overwritten."
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return "FAILED: lab result unavailable; check the source checkout and local prerequisites."
+
+
 def start_preflight(config: str, *, local: bool = False) -> int:
     """Check configuration; never substitute the lab for an unavailable runtime."""
     validator = Path(__file__).resolve().parents[1] / "deploy" / "single-instance" / "validate_config.py"
@@ -138,10 +210,39 @@ def run_lab() -> int:
 
 def shell(project: str | None) -> int:
     print(f"NBSR local development terminal ({project or 'no project selected'}). Type help for commands.")
+    if project is None and _WINDOWS_LAB:
+        print("New to NBSR? Type quickstart for the isolated local lab.")
+    work = None
+    log = []
     try:
         while True:
             command = input("nbsr> ").split()
-            if command == ["get", "components"]:
+            if command == ["quickstart"]:
+                if project:
+                    print("Open the terminal without --project for quickstart.", file=sys.stderr)
+                elif work:
+                    print("A lab is already active in this shell. Use exit before starting another.", file=sys.stderr)
+                else:
+                    work = _quickstart()
+            elif len(command) == 1 and command[0] in (*_GUIDED, "logs"):
+                if project:
+                    print("Open the terminal without --project for quickstart commands.", file=sys.stderr)
+                elif not work:
+                    print("Type quickstart first.", file=sys.stderr)
+                elif command == ["logs"]:
+                    print("\n".join(f"{row['action']}: {row['result']}" for row in log) or "No lab actions recorded.")
+                else:
+                    action = command[0]
+                    result = _guided_action(work, action)
+                    row = {"action": action, "result": result}
+                    log.append(row)
+                    print(result)
+                    try:
+                        with (work / "operator.jsonl").open("a", encoding="utf-8") as dest:
+                            dest.write(json.dumps(row) + "\n")
+                    except OSError:
+                        print("Could not save the action log. Type logs to view it here.", file=sys.stderr)
+            elif command == ["get", "components"]:
                 if project:
                     get_components(project)
                 else:
@@ -160,7 +261,7 @@ def shell(project: str | None) -> int:
             elif command == ["get", "clients"]:
                 print("get clients works only at nbsr-lab>. Type lab to start a fresh run.")
             elif command == ["help"]:
-                print(_HELP)
+                print((_GUIDED_HELP if not project else "") + _HELP)
             elif command == ["exit"]:
                 return 0
             elif command:
