@@ -21,7 +21,7 @@ def main() -> int:
            if not key.upper().startswith("NBSR_RUNTIME_TEST_") and not key.upper().startswith("NBSR_LIVE_TEST_")}
     env.update(GOWORK="off", GOPROXY="off", GOSUMDB="off", GOMAXPROCS="2", GOTOOLCHAIN="local")
     with tempfile.TemporaryDirectory(prefix="nbsr-local-runtime-ci-") as directory:
-        binary = Path(directory) / ("gateway.exe" if os.name == "nt" else "gateway")
+        binary = Path(directory).resolve(strict=True) / ("gateway.exe" if os.name == "nt" else "gateway")
         build = subprocess.run(["go", "build", *MOD, "-tags=nbsr_local_runtime", "-o", str(binary), PACKAGE],
                                cwd=MODULE, env=env, check=False)
         if build.returncode:

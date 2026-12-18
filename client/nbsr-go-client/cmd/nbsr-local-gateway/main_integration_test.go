@@ -31,6 +31,19 @@ type readyWriter chan []byte
 
 func (w readyWriter) Write(p []byte) (int, error) { w <- append([]byte(nil), p...); return len(p), nil }
 
+// Resolve only directories created by the test. The runtime continues to
+// reject aliases in caller-supplied paths.
+func ownedRuntimeTestDir(t *testing.T) string {
+	t.Helper()
+	supplied := t.TempDir()
+	resolved, err := filepath.EvalSymlinks(supplied)
+	if err != nil {
+		t.Fatalf("resolve owned runtime test directory %q: %v", supplied, err)
+	}
+	t.Logf("owned runtime test directory: supplied=%q resolved=%q", supplied, resolved)
+	return resolved
+}
+
 func TestInstalledStartServesConfiguredOrigin(t *testing.T) {
 	exe := os.Getenv("NBSR_RUNTIME_TEST_EXE")
 	if exe == "" {
@@ -39,7 +52,7 @@ func TestInstalledStartServesConfiguredOrigin(t *testing.T) {
 	previous := gatewayExecutable
 	gatewayExecutable = func() (string, error) { return exe, nil }
 	defer func() { gatewayExecutable = previous }()
-	tmp := t.TempDir()
+	tmp := ownedRuntimeTestDir(t)
 	authDir, gwDir := filepath.Join(tmp, "operator"), filepath.Join(tmp, "gateway")
 	for _, dir := range []string{authDir, gwDir} {
 		if err := authority.CreateLocalOperatorDirectory(dir); err != nil {

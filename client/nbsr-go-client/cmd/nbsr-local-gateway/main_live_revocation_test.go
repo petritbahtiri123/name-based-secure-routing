@@ -113,9 +113,9 @@ func TestInstalledSelectiveLiveRevocation(t *testing.T) {
 	}
 	addr := sock.LocalAddr().(*net.UDPAddr).AddrPort()
 	_ = sock.Close()
-	a := wirepeer.NewRoadmapRuntimeClient(t, t.TempDir(), addr.String(), 60)
-	b := wirepeer.NewRoadmapRuntimeClientWithTLS(t, t.TempDir(), addr.String(), 60, a.GatewayTLS)
-	dir := t.TempDir()
+	a := wirepeer.NewRoadmapRuntimeClient(t, ownedRuntimeTestDir(t), addr.String(), 60)
+	b := wirepeer.NewRoadmapRuntimeClientWithTLS(t, ownedRuntimeTestDir(t), addr.String(), 60, a.GatewayTLS)
+	dir := ownedRuntimeTestDir(t)
 	authDir, gwDir := filepath.Join(dir, "authority"), filepath.Join(dir, "gateway")
 	for _, path := range []string{authDir, gwDir} {
 		if err := authority.CreateLocalOperatorDirectory(path); err != nil {
