@@ -11,7 +11,7 @@ import (
 type closeWriter interface{ CloseWrite() error }
 
 func forwardBounded(ctx context.Context, application, secure io.ReadWriteCloser) error {
-	return adapter.ForwardBounded(ctx, application, secure)
+	return adapter.RelayBounded(ctx, application, secure)
 }
 
 type onceReadWriteCloser struct {

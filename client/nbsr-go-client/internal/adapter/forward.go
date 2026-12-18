@@ -13,6 +13,17 @@ type relayCloseWriter interface{ CloseWrite() error }
 // ForwardBounded relays one application flow without buffering the complete
 // request or response and closes both endpoints before returning.
 func ForwardBounded(ctx context.Context, application, secure io.ReadWriteCloser) error {
+	return forwardBounded(ctx, application, secure, true)
+}
+
+// RelayBounded leaves final closure to the caller on normal completion.
+// Cancellation or a copy error still closes both ends to unblock the pumps.
+func RelayBounded(ctx context.Context, application, secure io.ReadWriteCloser) error {
+	return forwardBounded(ctx, application, secure, false)
+}
+
+func forwardBounded(ctx context.Context, application, secure io.ReadWriteCloser, closeOnSuccess bool) error {
+
 	type result struct{ err error }
 	results := make(chan result, 2)
 	copyDirection := func(destination io.Writer, source io.Reader) {
@@ -48,6 +59,8 @@ func ForwardBounded(ctx context.Context, application, secure io.ReadWriteCloser)
 			closeEndpoints()
 		}
 	}
-	closeEndpoints()
+	if closeOnSuccess {
+		closeEndpoints()
+	}
 	return combined
 }
