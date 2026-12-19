@@ -723,6 +723,16 @@ def main():
             return 2
         print(json.dumps(result, sort_keys=True))
         return 0
+    if sys.argv[1:2] == ["lab-live"]:
+        import lab_app
+
+        argparse.ArgumentParser(prog="package.py lab-live", description="Isolated, loopback-only live enrollment.").parse_args(sys.argv[2:])
+        try:
+            lab_app.live_enrollment_terminal(ROOT)
+        except (OSError, RuntimeError, KeyboardInterrupt, subprocess.SubprocessError):
+            print("Local live enrollment lab did not finish.", file=sys.stderr)
+            return 2
+        return 0
     if sys.argv[1:2] == ["lab-terminal"]:
         import lab_app
 

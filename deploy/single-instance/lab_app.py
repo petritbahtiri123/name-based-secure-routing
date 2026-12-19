@@ -240,6 +240,32 @@ def terminal(root):
                        cwd=cwd, env=env, timeout=73, check=True)
 
 
+def live_enrollment_terminal(root):
+    """Run one build-tagged loopback fixture; never attaches to an installation."""
+    if sha256((root / _REGISTRY).read_bytes()).hexdigest() != _REGISTRY_SHA256:
+        raise RuntimeError("development registry pin differs")
+    env = {k: v for k, v in os.environ.items()
+           if not k.upper().startswith(("GO", "NBSR_", "DOCKER_", "COMPOSE_"))}
+    env.update(GOWORK="off", GOPROXY="off", GOSUMDB="off", GOTOOLCHAIN="local", GOMAXPROCS="2")
+    cwd = root / "interop/nbsr-go-peer"
+    tags = "connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab"
+    with tempfile.TemporaryDirectory(prefix="nbsr-live-enrollment-lab-") as tmp:
+        worker = Path(tmp) / ("lab.exe" if os.name == "nt" else "lab")
+        build = subprocess.run(
+            ["go", "test", "-c", "-p=2", "-mod=readonly", "-tags=" + tags,
+             "-o", str(worker), "./wirepeer"],
+            cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=75, check=False,
+        )
+        if build.returncode:
+            print("The offline live enrollment fixture did not build.", file=sys.stderr)
+            raise RuntimeError("offline fixture build failed")
+        env["NBSR_LIVE_ENROLLMENT_LAB_WORKER"] = "1"
+        subprocess.run(
+            [str(worker), "-test.run=^TestLiveEnrollmentTerminalWorker$", "-test.timeout=160s"],
+            cwd=cwd, env=env, timeout=165, check=True,
+        )
+
+
 def signed_start_quic(root):
     """Run only the synthetic, loopback signed-start/QUIC test, never start."""
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("GO", "NBSR_", "DOCKER_", "COMPOSE_"))}

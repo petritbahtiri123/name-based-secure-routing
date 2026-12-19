@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"sync/atomic"
 	"testing"
@@ -41,6 +42,32 @@ type labOwner struct {
 
 const resetCode quic.StreamErrorCode = 0x534c
 const synthetic = "10.203.18.3:9081"
+
+type selectivePlacement struct{ bind, dial, origin string }
+
+func selectiveHomePlacement(mode, bind, dial, origin string) (selectivePlacement, error) {
+	if mode == "" && bind == "" && dial == "" && origin == "" {
+		return selectivePlacement{containerA + ":0", containerA, synthetic}, nil
+	}
+	b, be := netip.ParseAddrPort(bind)
+	d, de := netip.ParseAddrPort(dial)
+	o, oe := netip.ParseAddrPort(origin)
+	if mode != "private-dnat" || be != nil || de != nil || oe != nil ||
+		!b.Addr().Is4() || !d.Addr().Is4() || !b.Addr().IsPrivate() || !d.Addr().IsPrivate() ||
+		b.Addr() == d.Addr() || b.Port() < 1024 || b.Port() != d.Port() ||
+		o.Addr() != netip.MustParseAddr("127.0.0.1") || o.Port() < 1024 {
+		return selectivePlacement{}, errIngress
+	}
+	return selectivePlacement{b.String(), d.Addr().String(), o.String()}, nil
+}
+
+func selectivePlacementFromEnv() (selectivePlacement, error) {
+	mode := os.Getenv("S11_HOME_MODE")
+	if mode != "" && (os.Getenv("S11_HOPS") != "" || os.Getenv("S11_FRESH") != "") {
+		return selectivePlacement{}, errIngress
+	}
+	return selectiveHomePlacement(mode, os.Getenv("S11_HOME_LISTEN"), os.Getenv("S11_HOME_DIAL"), os.Getenv("S11_HOME_ORIGIN"))
+}
 
 func (o *labOwner) payload(d labDecision) ([]byte, error) {
 	// Exact Core Revocation subset. Test assignment ROUTE = SHA256(exact COSE).
@@ -132,8 +159,26 @@ func frame(label string, n int) string {
 	}
 	return fmt.Sprintf("%s-%s-%d\n", label, phase, n)
 }
+func selectiveRevocationTarget(mode, target string) (string, error) {
+	if target == "" {
+		return "A", nil
+	}
+	if mode != "private-dnat" || (target != "A" && target != "B") {
+		return "", errIngress
+	}
+	return target, nil
+}
+
 func (l labIO) client(ctx context.Context, label string, dir string) error {
-	return workloadExchange(ctx, dir, containerA, func(ch *ServiceChannel, s *quic.Stream, reconnect func() ([16]byte, error)) error {
+	target, err := selectiveRevocationTarget(os.Getenv("S11_HOME_MODE"), os.Getenv("S11_HOME_TARGET"))
+	if err != nil {
+		return err
+	}
+	placement, err := selectivePlacementFromEnv()
+	if err != nil {
+		return err
+	}
+	return workloadExchange(ctx, dir, placement.dial, func(ch *ServiceChannel, s *quic.Stream, reconnect func() ([16]byte, error)) error {
 		if _, err := io.WriteString(s, FixtureConnect); err != nil {
 			return err
 		}
@@ -151,7 +196,7 @@ func (l labIO) client(ctx context.Context, label string, dir string) error {
 			return err
 		}
 		for n := 1; n <= 4; n++ {
-			if label == "A" && n == 3 {
+			if label == target && n == 3 {
 				// Wait for the authority barrier before attempting new work.
 				var proceed string
 				if err := l.in.Decode(&proceed); err != nil || proceed != "applied" {
@@ -240,7 +285,11 @@ func (o *labOwner) dispatch(ctx context.Context, s *quic.Stream, label string, r
 		return o.forward(s, request)
 	}
 	var dial net.Dialer
-	backend, err := dial.DialContext(ctx, "tcp", synthetic)
+	placement, err := selectivePlacementFromEnv()
+	if err != nil {
+		return err
+	}
+	backend, err := dial.DialContext(ctx, "tcp", placement.origin)
 	if err != nil {
 		return err
 	}
@@ -327,7 +376,11 @@ func (l labIO) gateway(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	listener, err := quic.ListenAddr(containerA+":0", &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{ALPN}, Certificates: []tls.Certificate{server}, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: pool, SessionTicketsDisabled: true}, &quic.Config{Versions: []quic.Version{quic.Version1}, MaxIncomingStreams: 3, MaxIncomingUniStreams: -1})
+	placement, err := selectivePlacementFromEnv()
+	if err != nil {
+		return err
+	}
+	listener, err := quic.ListenAddr(placement.bind, &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{ALPN}, Certificates: []tls.Certificate{server}, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: pool, SessionTicketsDisabled: true}, &quic.Config{Versions: []quic.Version{quic.Version1}, MaxIncomingStreams: 3, MaxIncomingUniStreams: -1})
 	if err != nil {
 		return err
 	}
@@ -460,7 +513,11 @@ func (l labIO) gateway(ctx context.Context) error {
 }
 
 func (l labIO) origin(ctx context.Context) error {
-	listener, err := net.Listen("tcp", synthetic)
+	placement, err := selectivePlacementFromEnv()
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", placement.origin)
 	if err != nil {
 		return err
 	}

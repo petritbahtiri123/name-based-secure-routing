@@ -64,10 +64,18 @@ func issueIngressWindow(now uint64, proof ed25519.PublicKey, lifetime uint64) (i
 	if lifetime == 0 || lifetime > 600 {
 		return ingressPolicy{}, nil, errIngress
 	}
-	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return ingressPolicy{}, nil, err
 	}
+	return issueIngressWithFixtureSigner(now, proof, lifetime, key)
+}
+
+func issueIngressWithFixtureSigner(now uint64, proof ed25519.PublicKey, lifetime uint64, key ed25519.PrivateKey) (ingressPolicy, []byte, error) {
+	if lifetime == 0 || lifetime > 600 || len(key) != ed25519.PrivateKeySize || len(proof) != ed25519.PublicKeySize {
+		return ingressPolicy{}, nil, errIngress
+	}
+	pub := key.Public().(ed25519.PublicKey)
 	route, lease, nonce := randomFixtureID(), randomFixtureID(), randomFixtureID()
 	payload, err := cbor.Encode(map[uint64]any{
 		0: 1, 1: route[:], 2: sha256Bytes([]byte(serviceName)), 3: serviceName,
@@ -122,12 +130,15 @@ func (p ingressPolicy) acceptBoundGate(ctx context.Context, c *quic.Conn, bound 
 }
 
 func fixtureLeaf(name string, usage x509.ExtKeyUsage) (tls.Certificate, error) {
+	return fixtureLeafUntil(name, usage, time.Minute)
+}
+func fixtureLeafUntil(name string, usage x509.ExtKeyUsage, lifetime time.Duration) (tls.Certificate, error) {
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return tls.Certificate{}, err
 	}
 	now := time.Now()
-	leaf := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{name}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Minute),
+	leaf := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{name}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(lifetime),
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{usage}}
 	raw, err := x509.CreateCertificate(rand.Reader, leaf, leaf, pub, key)
 	if err != nil {

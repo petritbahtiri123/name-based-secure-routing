@@ -23,6 +23,14 @@ const localRuntimeResponseMaxBytes = 8192
 // a listener or creates TLS/route authority.
 func servePinnedLocalApplication(ctx context.Context, conn *quic.Conn, pin routeOpenPin,
 	scope routeHandshakeScope, peer *x509.Certificate, origin netip.AddrPort, permit func([32]byte) bool,
+) error {
+	return servePinnedLocalApplicationWithTrace(ctx, conn, pin, scope, peer, origin, permit, nil)
+}
+
+// The trace callback is opt-in; the normal gateway still forwards no client headers.
+func servePinnedLocalApplicationWithTrace(ctx context.Context, conn *quic.Conn, pin routeOpenPin,
+	scope routeHandshakeScope, peer *x509.Certificate, origin netip.AddrPort, permit func([32]byte) bool,
+	trace func(*http.Request) (string, bool),
 ) (result error) {
 	if ctx == nil || conn == nil || peer == nil || permit == nil ||
 		origin.Addr() != netip.AddrFrom4([4]byte{127, 0, 0, 1}) || origin.Port() == 0 {
@@ -75,6 +83,13 @@ func servePinnedLocalApplication(ctx context.Context, conn *quic.Conn, pin route
 		return errIngress
 	}
 	request.Host = pin.service
+	if trace != nil {
+		id, ok := trace(req)
+		if !ok {
+			return errIngress
+		}
+		request.Header.Set("X-NBSR-Lab-Request-ID", id)
+	}
 	// No HTTP proxy, redirects, or user-controlled upstream details.
 	transport := &http.Transport{DisableKeepAlives: true}
 	defer transport.CloseIdleConnections()

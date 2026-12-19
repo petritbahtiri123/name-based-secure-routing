@@ -21,7 +21,7 @@ _FORMAT = (
 _WINDOWS_LAB = sys.platform == "win32"
 _GUIDED = ("enroll", "grant", "rehearse-revoke", "status", "export")
 _GUIDED_HELP = "quickstart      Create a fresh Windows loopback lab\nenroll          Register a test device\ngrant           Prove a separate grant reaches the synthetic app\nrehearse-revoke Verify selective revocation\nstatus          Show the recorded lab stage\nlogs            Show this shell's lab action results\nexport          Save a redacted evidence.json after all steps\n"
-_HELP = "get components  Show live Docker lifecycle for this instance\nlab             Open the isolated revocation rehearsal\nlab-restart     Prove restart in the isolated lab\nlab-resolve     Rehearse local QUIC; --service NAME.test selects the name\nhelp            List commands\nexit            Leave the terminal"
+_HELP = "get components  Show live Docker lifecycle for this instance\nlab             Open the isolated revocation rehearsal\nlab-live        Add a synthetic device after gateway startup\nlab-restart     Prove restart in the isolated lab\nlab-resolve     Rehearse local QUIC; --service NAME.test selects the name\nhelp            List commands\nexit            Leave the terminal"
 
 
 class ObservationError(ValueError):
@@ -300,6 +300,14 @@ def shell(project: str | None) -> int:
                     print("Lab ended; back at nbsr>. Type lab to start a fresh run.")
                 else:
                     print("For redirected input, use nbsrctl lab directly.", file=sys.stderr)
+            elif command == ["lab-live"]:
+                if project or work:
+                    print("Open a fresh terminal without --project for lab-live.", file=sys.stderr)
+                elif not sys.stdin.isatty():
+                    print("For redirected input, use nbsrctl lab-live directly.", file=sys.stderr)
+                else:
+                    run_fixture("lab-live")
+                    print("Live enrollment lab ended; back at nbsr>.")
             elif command in (["lab-restart"], ["lab-restart", "--docker"], ["lab-restart", "--signed-start-quic"]):
                 if project:
                     print("Open the terminal without --project for lab-restart.", file=sys.stderr)
@@ -351,6 +359,7 @@ def main(argv: list[str] | None = None) -> int:
     for flag in _RUNTIME_FLAGS:
         start.add_argument("--" + flag)
     subs.add_parser("lab", allow_abbrev=False)
+    subs.add_parser("lab-live", allow_abbrev=False, help="Run the isolated late enrollment fixture.")
     resolver_lab = subs.add_parser("lab-resolve", allow_abbrev=False, help="Run the isolated Windows name-to-application rehearsal.")
     resolver_lab.add_argument("--service", type=_lab_service_name, help="Choose a local .test name for the installed lab proof.")
     resolver_lab.add_argument("--app", choices=("inventory",), help="Choose a separate private lab application.")
@@ -376,7 +385,7 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error("operational start requires --profile local, all runtime inputs and one authority mode")
             return start_local_runtime(args)
         return start_preflight(args.config, local=args.profile == "local")
-    if args.action in {"lab", "lab-access", "lab-restart", "lab-resolve"}:
+    if args.action in {"lab", "lab-live", "lab-access", "lab-restart", "lab-resolve"}:
         if args.project:
             parser.error("the isolated lab does not operate on a selected project")
         if args.action == "lab-resolve":
@@ -385,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.app:
                 return run_named_resolver_lab(args.service, args.app)
             return run_named_resolver_lab(args.service) if args.service else run_resolver_lab()
+        if args.action == "lab-live":
+            return run_fixture("lab-live")
         if args.action == "lab":
             return run_lab()
         if args.action == "lab-restart":

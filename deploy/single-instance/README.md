@@ -726,6 +726,46 @@ ports and a synthetic HTTP origin. No installed instance or production trust
 is enabled. The synthetic grant clock and the real startup-proof expiration
 clock are checked separately.
 
+### Add a device after gateway startup (isolated live-enrollment lab)
+
+From the existing terminal, type `lab-live` without a selected project.
+This builds only the local test worker offline. The worker starts a new
+loopback-only gateway and an owned mock origin; it does not attach to a
+running installation or expose a management listener. The lab is bounded
+to 48 seconds after startup.
+
+At the lab prompt, run:
+
+```text
+status
+probe C
+pair C
+pending
+approve C <CODE>
+probe C
+grant C service.example
+revoke C
+restart
+exit
+```
+
+C is absent at startup. The simulated client shows a one-use pairing code
+(30 seconds; at most three failed entries). The pending list shows only a
+synthetic user label and the public certificate fingerprint. Approval
+checks the code and a signed proof tied to this installation and device;
+it does not verify a real person, a device hostname or network address.
+Successful enrollment does not grant access. The grant uses the existing RouteGrant
+format and the gateway verifies the new lab policy before reporting that
+C reached the application. Revocation cancels C and denies a fresh request
+while B finishes on its existing stream. Restart recreates the lab gateway
+listener and loads the retained revision from a separate temporary
+directory; it is not a full-host rollback or authority process test.
+
+There are no real clients, external credentials, SSH steps, pilot access,
+or production changes. The command reports readiness and pilot authorization
+as false, even when the lab passes. The public runtime keeps its existing
+static allowlist.
+
 ### Real local gateway (opt-in, separate from lab)
 
 The real local runtime serves only a user-configured HTTP GET / origin on
