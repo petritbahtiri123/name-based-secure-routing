@@ -1,0 +1,4 @@
+additions/** -text whitespace=cr-at-eol
+additions/vendor/**/examples/README.md -text whitespace=-blank-at-eol
+*.patch -text whitespace=-blank-at-eol
+evidence/*.csv text eol=lf

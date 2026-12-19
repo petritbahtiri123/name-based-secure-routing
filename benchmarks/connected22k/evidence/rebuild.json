@@ -1,0 +1,128 @@
+{
+  "base": "a4ceb6310dea4e161abf448a90d40a00e8e9f555",
+  "inventory_sha256": "d28416db90b2c71240cd6d388478ebed14a05550768a359eb0780500b5b3bce4",
+  "roles": {
+    "source": {
+      "input_sha256": "2f3d29ba18457641db24ede77abaf8ab1f6b2178ac9b96bf116bcc6939e7a73d",
+      "image": "sha256:7d59795425e21fc5ff09eabea1aad314806e8f20d3a505c5e47cc2df0e20e53d",
+      "runner_sha256": "026c782b3adc86ce645b2f036cf008d7e9336206ec62a3a12fecdce4dc487c44",
+      "supervisor_sha256": "952cfbe1d3639f071baf8a1ce465a5fb05f3ba3e5df56350e61762b1e22c765f",
+      "test": {
+        "complete": true,
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "--locked",
+          "--offline",
+          "--jobs",
+          "2",
+          "--manifest-path",
+          "/input/crates/nbsr-transport/Cargo.toml",
+          "--features",
+          "benchmark-recv-errors",
+          "--bin",
+          "perf_rust_source",
+          "--message-format=json",
+          "--no-run"
+        ],
+        "error": null,
+        "executable": "/target/release/deps/perf_rust_source-3c971e11cb866b2e",
+        "sha256": "3e778a6dc0b07133d88ecb0f81d2b0f19579c94bf4356d43cad2a22ad358386a",
+        "bytes": 3846024,
+        "elapsed": 33.893402451,
+        "filter": "--test-threads=1 sphere_credit_setup",
+        "summary": "test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 159 filtered out; finished in 0.04s",
+        "elapsed_supervised": 46.52887710003415,
+        "stopped": true
+      },
+      "build": {
+        "complete": true,
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--locked",
+          "--offline",
+          "--jobs",
+          "2",
+          "--manifest-path",
+          "/input/crates/nbsr-transport/Cargo.toml",
+          "--features",
+          "benchmark-recv-errors",
+          "--bin",
+          "perf_rust_source",
+          "--message-format=json"
+        ],
+        "error": null,
+        "executable": "/target/release/perf_rust_source",
+        "sha256": "dbe8cac18c80b5fd2f82da0849587b2afa01b51d33650338904b5f8d4c92d5eb",
+        "bytes": 6905176,
+        "elapsed": 18.325122740000005,
+        "elapsed_supervised": 18.963304299977608,
+        "stopped": true
+      }
+    },
+    "destination": {
+      "input_sha256": "9c0b749c1582b11ac87b0b55a46ebf31ded2453410c06d607bf171d2d98a0b29",
+      "image": "sha256:7d59795425e21fc5ff09eabea1aad314806e8f20d3a505c5e47cc2df0e20e53d",
+      "runner_sha256": "026c782b3adc86ce645b2f036cf008d7e9336206ec62a3a12fecdce4dc487c44",
+      "supervisor_sha256": "a687c672d6f70ebd3d24bb9b7af1d5de6a8a90d0a1ccf27f28a2bb86096d3220",
+      "test": {
+        "complete": true,
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "--locked",
+          "--offline",
+          "--jobs",
+          "2",
+          "--manifest-path",
+          "/input/crates/nbsr-transport/Cargo.toml",
+          "--features",
+          "benchmark-harness",
+          "--bin",
+          "wp8_interop_server",
+          "--message-format=json",
+          "--no-run"
+        ],
+        "error": null,
+        "executable": "/target/release/deps/wp8_interop_server-eb022c0c3ac48628",
+        "sha256": "a6dcbc70238ed186efcd6d83bd03d82b3cd9ff2a472b4feb0dd02c9e72ed973c",
+        "bytes": 2579144,
+        "elapsed": 22.80069269100001,
+        "filter": "--test-threads=1 sphere_credit_setup",
+        "summary": "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 0.01s",
+        "elapsed_supervised": 23.82962850003969,
+        "stopped": true
+      },
+      "build": {
+        "complete": true,
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--locked",
+          "--offline",
+          "--jobs",
+          "2",
+          "--manifest-path",
+          "/input/crates/nbsr-transport/Cargo.toml",
+          "--features",
+          "benchmark-harness",
+          "--bin",
+          "wp8_interop_server",
+          "--message-format=json"
+        ],
+        "error": null,
+        "executable": "/target/release/wp8_interop_server",
+        "sha256": "d45950f112cb3549960be85840b56abaeb496583671de2c30e55ba762450ce02",
+        "bytes": 6103864,
+        "elapsed": 15.304345386999998,
+        "elapsed_supervised": 15.870775300019886,
+        "stopped": true
+      }
+    }
+  }
+}

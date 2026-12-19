@@ -1,0 +1,547 @@
+--- a/application/src/benchmark_frame.rs
++++ b/application/src/benchmark_frame.rs
+@@ -18,13 +18,3 @@
+     }
+     Ok(filled == CAP)
+ }
+-
+-// Validate the first ordered chunk before lending it or staging its prefix.
+-pub(crate) fn first113(bytes: &[u8], frame: &mut [u8; CAP]) -> Result<bool, ()> {
+-    if bytes.is_empty() || bytes.len() > CAP { return Err(()); }
+-    if let Ok(full) = <&[u8; CAP]>::try_from(bytes) {
+-        return complete(full, CAP);
+-    }
+-    frame[..bytes.len()].copy_from_slice(bytes);
+-    complete(frame, bytes.len())
+-}
+--- a/application/src/bin/benchmark_support/sphere_credit_setup.rs
++++ b/application/src/bin/benchmark_support/sphere_credit_setup.rs
+@@ -46,7 +46,6 @@
+     m::batch(Some(30));m::received(4,4);m::wake(4,50);m::read(4,1,55,0);
+     m::complete93(0,1999,400_000);
+     m::check93();
+-    m::check147();
+ }
+ 
+ fn check(state: StreamCreditSnapshot, epoch: u64, ids: &[u64]) -> Result<(), &'static str> {
+@@ -359,26 +358,8 @@
+     }
+     code
+ }
+-
+-fn compact147(code:&str)->String {
+-    const A:&[u8;64]=b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+-    let mut out=String::new();
+-    let (mut word,mut bits)=(0u32,0);
+-    for x in code.bytes() {
+-        word=word<<4 | (x as char).to_digit(16).unwrap();
+-        bits+=4;
+-        if bits>=6 {bits-=6;out.push(A[((word>>bits)&63)as usize]as char);}
+-    }
+-    if bits>0 {out.push(A[((word<<(6-bits))&63)as usize]as char);}
+-    out
+-}
+-#[test]
+-fn sphere_credit_setup_compact147(){
+-    assert_eq!(compact147("0003ffff"),"AAP__w");
+-    assert_eq!(compact147("000000000000"),"AAAAAAAA");
+-}
+ pub fn report79(slept:usize){
+-    WAIT79.with(|log|eprintln!("NBSR_CPU147 {} {}",slept,compact147(&pack79(&log.borrow()))));
++    WAIT79.with(|log|eprintln!("NBSR_CPU79 {} {}",slept,pack79(&log.borrow())));
+ }
+ #[test]
+ fn sphere_credit_setup_cpu79_no_filled_gaps(){
+@@ -414,59 +395,3 @@
+ fn schedstat_no_missing_counter() {
+     parse_row(1,"2 3");
+ }
+-
+-#[test]
+-fn sphere_credit_setup_ordered_response113() {
+-    let mut wire = [0u8; framing::CAP];
+-    framing::small_frame(&[19; 1052], &mut wire).unwrap();
+-    let mut buf = [0xff; framing::CAP];
+-    assert_eq!(framing::first113(&wire, &mut buf), Ok(true));
+-    assert_eq!(buf, [0xff; framing::CAP]);
+-    for n in 1..framing::CAP {
+-        buf.fill(0xff);
+-        assert_eq!(framing::first113(&wire[..n], &mut buf), Ok(false));
+-        buf[n..].copy_from_slice(&wire[n..]);
+-        assert_eq!(framing::complete(&buf, framing::CAP), Ok(true));
+-        assert_eq!(wire, buf);
+-    }
+-    assert!(framing::first113(&[], &mut buf).is_err());
+-    assert!(framing::first113(&[0; framing::CAP+1], &mut buf).is_err());
+-    wire[3] ^= 1;
+-    assert!(framing::first113(&wire, &mut buf).is_err());
+-    assert!(framing::first113(&wire[..4], &mut buf).is_err());
+-    assert_eq!(framing::first113(&wire[..3], &mut buf), Ok(false));
+-    buf[3] = wire[3];
+-    assert!(framing::complete(&buf, 4).is_err());
+-}
+-
+-#[test]
+-fn client141_write_and_wake_all_streams() {
+-    let rt = nbsr_transport::p2a_benchmark::build_benchmark_runtime(1).unwrap();
+-    assert_eq!(rt.metrics().num_workers(), 1);
+-    rt.block_on(async {
+-        let mut tasks = tokio::task::JoinSet::new();
+-        for stream in 0..12u32 {
+-            let (tx, mut rx) = tokio::sync::mpsc::channel::<(u32, tokio::sync::oneshot::Sender<u32>)>(1);
+-            tasks.spawn(async move {
+-                for seq in 0..64 {
+-                    let (v, reply) = rx.recv().await.unwrap();
+-                    assert_eq!(v, stream * 64 + seq);
+-                    reply.send(v).unwrap();
+-                }
+-                0u16
+-            });
+-            tasks.spawn(async move {
+-                for seq in 0..64 {
+-                    let v = stream * 64 + seq;
+-                    let (reply, wait) = tokio::sync::oneshot::channel();
+-                    tx.send((v, reply)).await.unwrap();
+-                    assert_eq!(wait.await.unwrap(), v);
+-                }
+-                1u16 << stream
+-            });
+-        }
+-        let mut seen = 0;
+-        while let Some(x) = tasks.join_next().await { seen |= x.unwrap(); }
+-        assert_eq!(seen, 4095);
+-    });
+-}
+--- a/application/src/bin/perf_rust_source.rs
++++ b/application/src/bin/perf_rust_source.rs
+@@ -1578,7 +1578,6 @@
+                 let mut tracker = OutstandingTracker::new(outstanding_per_stream).unwrap();
+                 let mut frame = nbsr_transport::p2a_benchmark::MeasuredFrame::new(&payload);
+                 let mut response_buf = [0u8; 1056];
+-                let mut costs147 = [0u64;3];
+                 let cpu_origin79=paced.as_ref().map(|driver|driver.run.status().origin_ns.expect("measurement origin"));
+                 let mut read_observer = paced.as_ref().and_then(|d| d.read_observer());
+                 let epoch = Instant::now();
+@@ -1595,13 +1594,10 @@
+                             b5_driver::Action::Permit => {
+                                 let started = Instant::now();
+                                 let wire = frame.encode(sequence);
+-                                costs147[0]=started.elapsed().as_nanos() as u64;
+                                 {
+                                     quinn::timing92::write(application.id(),sequence,quinn::timing78::now());
+                                 }
+-                                let before147=Instant::now();
+                                 application.benchmark_write_frame(wire).await.unwrap();
+-                                costs147[1]=before147.elapsed().as_nanos() as u64;
+                                 tracker.issue(sequence, started).unwrap();
+                                 driver.run.issued_key(partition,Some(nbsr_transport::benchmark_correlation::Key{stream:application.id(),sequence})).unwrap();
+                                 sequence += 1;
+@@ -1609,20 +1605,15 @@
+                             b5_driver::Action::Read => {
+                                 let expected = tracker.next_sequence().unwrap();
+                                 let observed;
+-                                let direct113;
+                                 let response = if let Some(o) = &mut read_observer {
+                                     observed = application.benchmark_read_frame_observed(o).await.unwrap();
+                                     observed.as_slice()
+                                 } else {
+-                                    direct113 = split.observe(0, application.benchmark_response113(&mut response_buf)).await.unwrap();
+-                                    let frame: &[u8] = direct113.as_deref().unwrap_or(&response_buf);
+-                                    &frame[4..]
++                                    split.observe(0, application.benchmark_read_1k(&mut response_buf)).await.unwrap()
+                                 };
+                                 let read_returned = driver.diagnostic_timestamp();
+                                 quinn::timing92::read(application.id(),expected,quinn::timing78::now(),0);
+-                                let verify147=Instant::now();
+                                 nbsr_transport::p2a_benchmark::validate_measured_frame(response, expected, &payload).unwrap();
+-                                costs147[2]=verify147.elapsed().as_nanos() as u64;
+                                 let validated = driver.diagnostic_timestamp();
+                                 let started = tracker.complete(expected).unwrap();
+                                 if expected & 8191 == 0 {
+@@ -1634,9 +1625,7 @@
+                                     split.take();
+                                     split.take_edges()
+                                 };
+-                                let elapsed147=u64::try_from(started.elapsed().as_nanos()).unwrap();
+-                                quinn::timing92::slow147(elapsed147,expected,costs147);
+-                                driver.run.completed_read_edges(partition, elapsed147, read_returned.zip(validated),read_observer.as_mut().map(|o| (o.take(),o.residual_ns)),edges).unwrap();
++                                driver.run.completed_read_edges(partition, u64::try_from(started.elapsed().as_nanos()).unwrap(), read_returned.zip(validated),read_observer.as_mut().map(|o| (o.take(),o.residual_ns)),edges).unwrap();
+                             }
+                             b5_driver::Action::WaitUntil(deadline) => driver.idle_until_partition(deadline, partition).await.unwrap(),
+                             b5_driver::Action::Draining => break,
+@@ -1854,7 +1843,6 @@
+                 quinn::timing78::dump();
+                 sphere_credit_setup::report79(driver.slept79());
+                 quinn::timing92::dump93();
+-                quinn::timing92::dump147();
+                 eprintln!("NBSR_WAKE42 {:?}",driver.wake_rows(sample_origin));
+                 for (time,stats) in path_rows {
+                     eprintln!("NBSR_PATH42 {} {:?}",time,stats);
+@@ -2358,47 +2346,3 @@
+     bad[47] ^= 1;
+     assert!(validate_measured_frame(&bad, 1024, &payload).is_err());
+ }
+-
+-#[cfg(all(test, feature = "benchmark-harness"))]
+-#[test]
+-fn sphere_credit_setup_receive_width175() {
+-    for cap in [1,8,12,32] {
+-        assert_eq!(quinn::receive_width175(cap,false),cap.min(12));
+-        assert_eq!(quinn::receive_width175(cap,true),cap);
+-    }
+-    let mut width = quinn::receive_width175(32,false);
+-    for (received,expected) in [(12,32),(32,32),(1,12),(11,12),(12,32)] {
+-        width = quinn::receive_width175(32,received==width);
+-        assert_eq!(width,expected);
+-    }
+-}
+-
+-#[cfg(all(test, feature = "benchmark-harness"))]
+-#[test]
+-fn sphere_credit_setup_tx189() {
+-    for (supported, expected) in [(0,0),(1,1),(2,2),(3,2),(4,2),(5,2),(10,2),(64,2)] {
+-        assert_eq!(quinn::client_tx_width189(supported),expected);
+-    }
+-}
+-
+-#[cfg(all(test, feature = "benchmark-harness"))]
+-#[test]
+-fn sphere_credit_setup_receive_width192() {
+-    for cap in 1..=32 {
+-        for width in 1..=cap {
+-            for n in 0..=width {
+-                let next = quinn::receive_width192(cap, width, n);
+-                assert!((1..=cap).contains(&next));
+-                if n == width && width < cap {
+-                    assert!(next > width);
+-                }
+-            }
+-        }
+-    }
+-    let mut width = quinn::receive_width192(32, 0, 0);
+-    assert_eq!(width, 4);
+-    for (n, expected) in [(1,4),(4,12),(11,12),(12,32),(32,32),(16,12),(3,4)] {
+-        width = quinn::receive_width192(32, width, n);
+-        assert_eq!(width, expected);
+-    }
+-}
+--- a/application/src/bin/wp8_interop_server.rs
++++ b/application/src/bin/wp8_interop_server.rs
+@@ -4233,3 +4233,47 @@
+     )
+     .await
+ }
++
++#[cfg(all(test, feature = "benchmark-harness"))]
++#[test]
++fn sphere_credit_setup_receive_width158() {
++    for cap in [1,8,12,32] {
++        assert_eq!(quinn::receive_width158(cap,false),cap.min(12));
++        assert_eq!(quinn::receive_width158(cap,true),cap);
++    }
++    let mut width = quinn::receive_width158(32,false);
++    for (received,expected) in [(12,32),(32,32),(1,12),(11,12),(12,32)] {
++        width = quinn::receive_width158(32,received==width);
++        assert_eq!(width,expected);
++    }
++}
++
++#[cfg(all(test, feature = "benchmark-harness"))]
++#[test]
++fn sphere_credit_setup_tx184() {
++    for (supported, expected) in [(0,0),(1,1),(2,2),(3,2),(4,2),(5,2),(10,2),(64,2)] {
++        assert_eq!(quinn::server_tx_width184(supported),expected);
++    }
++}
++
++#[cfg(all(test, feature = "benchmark-harness"))]
++#[test]
++fn sphere_credit_setup_receive_width193() {
++    for cap in 1..=32 {
++        for width in 1..=cap {
++            for n in 0..=width {
++                let next = quinn::receive_width193(cap, width, n);
++                assert!((1..=cap).contains(&next));
++                if n == width && width < cap {
++                    assert!(next > width);
++                }
++            }
++        }
++    }
++    let mut width = quinn::receive_width193(32, 0, 0);
++    assert_eq!(width, 4);
++    for (n, expected) in [(1,4),(4,12),(11,12),(12,32),(32,32),(16,12),(3,4)] {
++        width = quinn::receive_width193(32, width, n);
++        assert_eq!(width, expected);
++    }
++}
+--- a/application/src/p2a_benchmark.rs
++++ b/application/src/p2a_benchmark.rs
+@@ -140,10 +140,10 @@
+     workers: usize,
+ ) -> Result<tokio::runtime::Runtime, RuntimeWorkerError> {
+     let mut builder = if workers == 1 {
+-        // Trial 141 client: service I/O and posted wakeups more often.
+-        // Only the single-worker benchmark runtime changes.
++        // The dedicated eight-stream pair shares one scheduling thread.
++        // Poll I/O after at most one round of eight runnable tasks.
+         let mut builder = tokio::runtime::Builder::new_current_thread();
+-        builder.event_interval(2).global_queue_interval(4);
++        builder.event_interval(4).global_queue_interval(8);
+         builder
+     } else if matches!(workers, 2 | 4 | 8 | 16 | 32) {
+         let mut builder = tokio::runtime::Builder::new_multi_thread();
+--- a/application/src/quinn_adapter.rs
++++ b/application/src/quinn_adapter.rs
+@@ -805,21 +805,6 @@
+         &mut self,
+         frame: &'a mut [u8; crate::benchmark_frame::CAP],
+     ) -> Result<&'a [u8], TransportError> {
+-        self.read_fixed113(frame, false).await?;
+-        Ok(&frame[4..])
+-    }
+-
+-    #[cfg(feature = "benchmark-harness")]
+-    pub async fn benchmark_response113(
+-        &mut self, frame: &mut [u8; crate::benchmark_frame::CAP],
+-    ) -> Result<Option<bytes::Bytes>, TransportError> {
+-        self.read_fixed113(frame, true).await
+-    }
+-
+-    #[cfg(feature = "benchmark-harness")]
+-    async fn read_fixed113(
+-        &mut self, frame: &mut [u8; crate::benchmark_frame::CAP], ordered_chunk: bool,
+-    ) -> Result<Option<bytes::Bytes>, TransportError> {
+         const _: () = assert!(crate::benchmark_frame::CAP - 4 <= MAX_BUFFERED_APPLICATION_BYTES_PER_STREAM);
+         let _revocation_cleanup = BorrowedSendCancellation {
+             shared: &self.shared,
+@@ -846,16 +831,6 @@
+             _ = &mut notified => Err(TransportError::ApplicationStreamRejected),
+             result = async {
+                 let mut filled = 0;
+-                if ordered_chunk {
+-                    let chunk = inner.receive.read_chunk(frame.len(), true).await
+-                        .map_err(|_| TransportError::ApplicationStreamFailed)?
+-                        .ok_or(TransportError::ApplicationStreamFailed)?;
+-                    if crate::benchmark_frame::first113(&chunk.bytes, frame)
+-                        .map_err(|_| TransportError::ApplicationStreamFailed)? {
+-                        return Ok(Some(chunk.bytes));
+-                    }
+-                    filled = chunk.bytes.len();
+-                }
+                 loop {
+                     let n = inner.receive.read(&mut frame[filled..]).await
+                         .map_err(|_| TransportError::ApplicationStreamFailed)?
+@@ -863,7 +838,7 @@
+                     filled += n;
+                     if crate::benchmark_frame::complete(frame, filled)
+                         .map_err(|_| TransportError::ApplicationStreamFailed)? {
+-                        break Ok(None);
++                        break Ok(());
+                     }
+                 }
+             } => result,
+@@ -871,7 +846,8 @@
+         if self.shared.cancelled.load(Ordering::Acquire) {
+             return Err(TransportError::ApplicationStreamRejected);
+         }
+-        result
++        result?;
++        Ok(&frame[4..])
+     }
+ 
+     /// Sends a borrowed payload and finishes this send direction.
+--- a/vendor/quinn-0.11.11/src/connection.rs
++++ b/vendor/quinn-0.11.11/src/connection.rs
+@@ -1000,7 +1000,7 @@
+         let now = self.runtime.now();
+         let mut transmits = 0;
+ 
+-        let max_datagrams = crate::client_tx_width189(self
++        let max_datagrams = crate::server_tx_width184(self
+             .socket
+             .max_transmit_segments()
+             .min(MAX_TRANSMIT_SEGMENTS));
+--- a/vendor/quinn-0.11.11/src/endpoint.rs
++++ b/vendor/quinn-0.11.11/src/endpoint.rs
+@@ -790,7 +790,7 @@
+             // exactly BATCH_SIZE times.
+             std::array::from_fn(|_| bufs.next().expect("BATCH_SIZE elements"))
+         };
+-        let mut width = crate::receive_width192(BATCH_SIZE, 0, 0);
++        let mut width = crate::receive_width193(BATCH_SIZE, 0, 0);
+         loop {
+             match socket.poll_recv(cx, &mut iovs[..width], &mut metas[..width]) {
+                 Poll::Ready(Ok(msgs)) => {
+@@ -801,10 +801,17 @@
+                         Some(Instant::now())
+                     } else { None };
+                     self.recv_limiter.record_work(msgs);
+-                    width = crate::receive_width192(BATCH_SIZE, width, msgs);
++                    width = crate::receive_width193(BATCH_SIZE, width, msgs);
+                     for (meta, buf) in metas.iter().zip(iovs.iter()).take(msgs) {
+                         let mut data: BytesMut = buf[0..meta.len].into();
++                        // Per receive metadata entry, including all its GRO segments.
++                        static NEXT131: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
++                        let group131 = NEXT131.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                        let mut ordinal131 = 0u64;
++                        let count131 = meta.len.div_ceil(meta.stride.max(1)) as u64;
+                         while !data.is_empty() {
++                            ordinal131 += 1;
++                            let tag131 = proto::timing92::group131(group131, ordinal131, count131);
+                             let buf = data.split_to(meta.stride.min(data.len()));
+                             crate::timing78::packet(0,stamp78,&buf);
+                             let mut response_buffer = Vec::new();
+@@ -843,7 +850,7 @@
+                                         .get_mut(&handle)
+                                         .unwrap()
+                                         .send(ConnectionEvent::Proto(event,Some((stamp78,
+-                                            proto::timing92::rx_age(real100,meta.kernel100,meta.len>meta.stride),meta.spans102))));
++                                            proto::timing92::rx_age(real100,meta.kernel100,meta.len>meta.stride),meta.spans102 | (tag131 << 36)))));
+                                 }
+                                 Some(DatagramEvent::Response(transmit)) => {
+                                     respond(transmit, &response_buffer, socket);
+--- a/vendor/quinn-0.11.11/src/lib.rs
++++ b/vendor/quinn-0.11.11/src/lib.rs
+@@ -200,24 +200,24 @@
+ }
+ 
+ 
+-// Isolated client benchmark. Return to full capacity on a saturated read.
+-#[doc(hidden)]
+-pub fn receive_width175(cap: usize, full: bool) -> usize {
++// Isolated server benchmark. Return to full capacity on a saturated read.
++#[doc(hidden)]
++pub fn receive_width158(cap: usize, full: bool) -> usize {
+     if full { cap } else { cap.min(12) }
+ }
+ 
+ #[doc(hidden)]
+-pub fn client_tx_width189(supported: usize) -> usize {
++pub fn server_tx_width184(supported: usize) -> usize {
+     supported.min(2)
+ }
+ 
+-// Isolated benchmark client. Empty/short reads use fewer UDP slots.
++// Isolated benchmark server. Empty/short reads use fewer UDP slots.
+ // A full read expands the next batch, capped by the original socket limit.
+ #[doc(hidden)]
+-pub fn receive_width192(cap: usize, width: usize, received: usize) -> usize {
++pub fn receive_width193(cap: usize, width: usize, received: usize) -> usize {
+     if received < 4 {
+         cap.min(4)
+     } else {
+-        receive_width175(cap, received == width && width >= 12)
+-    }
+-}
++        receive_width158(cap, received == width && width >= 12)
++    }
++}
+--- a/vendor/quinn-proto-0.11.16/src/lib.rs
++++ b/vendor/quinn-proto-0.11.16/src/lib.rs
+@@ -296,60 +296,9 @@
+             m.last[part]=[NA;5];
+         });
+     }
+-
+-    #[derive(Default)]
+-    struct Slow147 {
+-        // [covered, sum ns, max ns] for every slow completion. Never fill missing spans.
+-        stats:[[u64;3];12],
+-        top:Vec<[u64;6]>,
+-    }
+-    thread_local!{static SLOW:RefCell<Slow147>=RefCell::new(Slow147{
+-        stats:[[0;3];12],top:Vec::with_capacity(24)
+-    });}
+-    fn capped(x:u64,limit:u64)->u64 {if x<limit {x*1000} else {NA}}
+-    impl Slow147 {
+-        fn push(&mut self,ns:u64,seq:u64,app:[u64;3],edges:[u64;5],extra:u128) {
+-            if ns<400_000 {return;}
+-            assert_eq!(seq,edges[0]);
+-            let hi=(extra>>36) as u32 as u64;
+-            let lo=(extra&0xfffffffff) as u64;
+-            let fields=[ns,app[0],app[1],app[2],edges[1],edges[2],edges[3],
+-                capped((hi>>20)&2047,2045),capped((hi>>10)&1023,1023),capped(hi&1023,1023),
+-                capped((lo>>12)&4095,4095),capped(lo&4095,4093)];
+-            for (row,v) in self.stats.iter_mut().zip(fields) {
+-                if v!=NA {row[0]+=1;row[1]=row[1].checked_add(v).unwrap();row[2]=row[2].max(v);}
+-            }
+-            let i=self.top.partition_point(|r|r[0]>=ns);
+-            if i<24 {
+-                if self.top.len()==24 {self.top.pop();}
+-                self.top.insert(i,[ns,seq,app[0],app[1],app[2],(extra>>12) as u64 & ((1<<56)-1)]);
+-            }
+-        }
+-    }
+-    pub fn slow147(ns:u64,seq:u64,app:[u64;3]){
+-        if ns<400_000 {return;}
+-        MON.with(|x|{
+-            let m=x.borrow();
+-            let i=(seq>>56) as usize;
+-            assert!(!m.server);
+-            SLOW.with(|s|s.borrow_mut().push(ns,seq,app,m.last[i],m.current[i]));
+-        });
+-    }
+-    pub fn check147(){
+-        let mut s=Slow147::default();
+-        for i in 0..26 {
+-            s.push(399999+i,i,[2,3,4],[i,5,NA,NA,NA],u128::MAX);
+-        }
+-        assert_eq!(s.stats[0][0],25);
+-        assert_eq!(s.stats[1],[25,50,2]);
+-        assert_eq!(s.stats[5],[0;3]);
+-        assert_eq!(s.stats[7],[0;3]);
+-        assert_eq!(s.top.len(),24);
+-        assert_eq!(s.top[23][1],2);
+-        assert_eq!(s.top[0][1],25);
+-    }
+-    pub fn dump147(){
+-        SLOW.with(|x|{let s=x.borrow();eprintln!("NBSR_SLOW147 {:?} {:?}",s.stats,s.top);});
++    pub fn group131(id:u64, ordinal:u64, count:u64)->u64 {
++        if id == 0 || id >= (1<<20) || ordinal == 0 || ordinal > count || count > 16 {return 0;}
++        (id<<8) | ((ordinal-1)<<4) | (count-1)
+     }
+     pub fn dump93(){
+         MON.with(|x|{
+@@ -365,6 +314,12 @@
+                 pairs.push(A[(extra&63) as usize] as char);
+             }
+             eprintln!("NBSR_BEFORE103 {pairs}");
++            let mut tags=String::with_capacity(m.extras.len()*5);
++            for &extra in &m.extras {
++                let v=if extra==u128::MAX {0} else {extra>>68};
++                for i in (0..5).rev(){tags.push(A[((v>>(6*i))&63) as usize] as char);}
++            }
++            eprintln!("NBSR_GROUP131 {tags}");
+         });
+     }
+     fn read93(seq:u64,pair:Option<(u64,u64)>,now:u64,local:u64){
+@@ -391,6 +346,10 @@
+     }
+     #[doc(hidden)]
+     pub fn check93(){
++        assert_eq!(group131(1,1,1),256);
++        assert_eq!(group131(2,3,2),0);
++        assert_eq!(group131(1,16,16),511);
++        assert_eq!(group131(1<<20,1,1),0);
+         let at=|us|Some(std::time::Duration::from_micros(us));
+         assert_eq!(rx_age(at(90),at(65),false),25);
+         assert_eq!(rx_age(at(90),at(65),true),2073);
+@@ -509,7 +468,7 @@
+     pub fn wake(id:u64,now:u64){
+         T.with(|x| if let Some(s)=x.borrow_mut().slots.get_mut(id as usize) {
+             s.woke=s.received.take().map(|(at,age,start,spans)|{
+-                s.extra=((extra100(at,age,start,now) as u128)<<36)|spans as u128;
++                s.extra=((extra100(at,age,start,now) as u128)<<36)|u128::from(spans & ((1<<36)-1))|(u128::from(spans>>36)<<68);
+                 (at,now)
+             });
+         });
+@@ -519,7 +478,7 @@
+             let mut t=x.borrow_mut();
+             let s=&mut t.slots[id as usize];
+             let pair=s.woke.take();
+-            if seq>>56<12 {
++            if seq&2047==73+(seq>>56)*157 {
+                 MON.with(|m|m.borrow_mut().current[(seq>>56)as usize]=if pair.is_some(){s.extra}else{u128::MAX});
+             }
+             read93(seq,pair,now,local);

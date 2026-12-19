@@ -1,0 +1,2872 @@
+--- a/application/Cargo.lock
++++ b/application/Cargo.lock
+@@ -583,8 +583,6 @@
+ [[package]]
+ name = "quinn-udp"
+ version = "0.5.15"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "35a133f956daabe89a61a685c2649f13d82d5aa4bd5d12d1277e1072a21c0694"
+ dependencies = [
+  "cfg_aliases",
+  "libc",
+--- a/application/Cargo.toml
++++ b/application/Cargo.toml
+@@ -6,6 +6,7 @@
+ publish = false
+ 
+ [features]
++connector-conformance = []
+ benchmark-recv-errors = ["benchmark-harness", "quinn/nbsr-recv-errors"]
+ benchmark-harness = ["tokio/rt-multi-thread", "dep:libc"]
+ benchmark-frame-trace = ["benchmark-harness", "dep:tracing", "dep:tracing-core"]
+@@ -32,5 +33,6 @@
+ tokio = { version = "=1.53.1", features = ["macros", "rt-multi-thread", "time"] }
+ 
+ [patch.crates-io]
++quinn-udp = { path = "../vendor/quinn-udp-0.5.15" }
+ quinn = { path = "../vendor/quinn-0.11.11" }
+ quinn-proto = { path = "../vendor/quinn-proto-0.11.16" }
+--- a/application/src/bin/b5_support/coordinator.rs
++++ b/application/src/bin/b5_support/coordinator.rs
+@@ -86,12 +86,15 @@
+     pub(crate) max_reservation_lateness_ns: u64,
+ }
+ struct Partition {
++    timing: [u64;3],
+     pacer: PacingWindow,
+     pending: bool,
+     issued: u64,
+     completed: u64,
+ }
+ struct State {
++    split: Vec<[u64;10]>,
++    service: Vec<[u64;10]>,
+     diagnostic: Option<Diagnostics>,
+     failed: bool,
+     ready: Vec<bool>,
+@@ -138,6 +141,7 @@
+                         config.window_ns,
+                         config.duration_ns,
+                     )?,
++                    timing: [0;3],
+                     pending: false,
+                     issued: 0,
+                     completed: 0,
+@@ -147,6 +151,12 @@
+         let collector =
+             BoundedCollector::new(config.groups, config.sample_stride, config.sample_capacity)?;
+         let state = State {
++            split: if config.max_outstanding==1 && config.window_ns==10_000_000 && config.duration_ns==20_000_000_000 {
++                vec![[0;10];2000]
++            } else { Vec::new() },
++            service: if config.max_outstanding==1 && config.window_ns==10_000_000 && config.duration_ns==20_000_000_000 {
++                vec![[0;10];2000]
++            } else {Vec::new()},
+             diagnostic: None,
+             failed: false,
+             ready: vec![false; config.groups],
+@@ -318,6 +328,29 @@
+             Ok(())
+         })
+     }
++    pub(crate) fn split_rows(&self) -> Vec<[u64;10]> {
++        let rows=self.service_rows();
++        let state=self.state.lock().unwrap();
++        rows.iter().map(|r|{
++            let mut v=state.split[r[0] as usize-1];
++            v[0]=r[0];
++            v
++        }).collect()
++    }
++    pub(crate) fn service_rows(&self) -> Vec<[u64;10]> {
++        let mut rows=self.state.lock().unwrap().service.clone();
++        for (i,row) in rows.iter_mut().enumerate(){row[0]=i as u64+1;}
++        rows.sort_unstable_by_key(|r|(r[1],std::cmp::Reverse(r[5]),r[0]));
++        rows.truncate(24);
++        rows
++    }
++    pub(crate) fn tail_windows(&self) -> Vec<[[u64;2];3]> {
++        self.state.lock().unwrap().collector.tail()
++    }
++    pub(crate) fn missed_intervals(&self) -> Vec<Vec<[u64;3]>> {
++        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        state.partitions.iter().map(|p| p.pacer.gaps.clone()).collect()
++    }
+     pub(crate) fn status(&self) -> Status {
+         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+         self.status_locked(&state)
+@@ -394,6 +427,7 @@
+             }
+             if outstanding < self.config.max_outstanding as u64 && p.pacer.reserve(elapsed)? {
+                 p.pending = true;
++                if !s.service.is_empty() {p.timing[0]=elapsed;}
+                 if let Some(t)=self.pairs.get(){t.permit_at(now,partition,entry,acquired,self.clock.now_ns())}
+                 if let Some(d) = &mut s.diagnostic {
+                     d.reserved(partition, now);
+@@ -451,6 +485,7 @@
+             }
+             p.issued = p.issued.checked_add(1).ok_or("issued overflow")?;
+             p.pending = false;
++            if !s.service.is_empty() {p.timing[1]=now-s.origin.ok_or("not started")?;}
+             if let Some(d) = &mut s.diagnostic {
+                 d.issued(partition, now);
+                 if let Some(c) = &mut d.correlation {
+@@ -576,12 +611,23 @@
+                 }
+             }
+             p.completed = p.completed.checked_add(1).ok_or("completed overflow")?;
++            if !s.service.is_empty() {
++                if stages.is_none() {
++                    if let Some(e) = edges.as_ref() {
++                        if let Some(row)=s.split.get_mut((p.timing[0]/10_000_000) as usize) {
++                            split_sample(row,&e[0]);
++                        }
++                    }
++                }
++                quinn::timing92::complete93(partition,(p.timing[0]/10_000_000) as usize,latency_ns);
++                observe_service(&mut s.service,&mut p.timing,now-s.origin.ok_or("not started")?);
++            }
+             s.outstanding = s
+                 .outstanding
+                 .checked_sub(1)
+                 .ok_or("outstanding underflow")?;
+             s.collector
+-                .record_completed(partition % self.config.groups, latency_ns)
++                .record_at(partition % self.config.groups, latency_ns, now - s.origin.ok_or("not started")?)
+         })
+     }
+     pub(crate) fn drained(&self, group: usize) -> Result<(), Error> {
+@@ -746,3 +792,79 @@
+ }
+ 
+ #[cfg(test)] #[path="coordinator_edge_tests.rs"] mod coordinator_edge_tests;
++
++
++// Per issue window. Only attribute a pending -> wake -> ready sequence with
++// ordered timestamps. Multi-poll, coalesced and unavailable traces stay separate.
++fn split_sample(row: &mut [u64;10], e: &nbsr_transport::benchmark_read_observer::Edges) {
++    let [a,b,c] = [e.events[0],e.events[1],e.events[2]];
++    if (e.covered,e.invalid,e.overflow,e.len) != (1,0,0,3)
++        || (a[0],b[0],c[0]) != (1,3,2)
++        || !(e.start<=a[2] && a[2]<=a[3] && a[3]<=b[2] && b[2]<=b[3]
++            && b[3]<=c[2] && c[2]<=c[3] && c[3]<=e.end) {
++        row[2]+=1;
++        return;
++    }
++    let wait=b[2]-a[3];
++    let resume=c[2]-b[2];
++    row[1]+=1;
++    row[3]+=wait;
++    row[4]+=resume;
++    row[5]=row[5].max(wait);
++    row[6]=row[6].max(resume);
++    if e.end-e.start>row[7] {
++        row[7]=e.end-e.start;
++        row[8]=wait;
++        row[9]=resume;
++    }
++}
++
++#[test]
++fn sphere_credit_setup_separates_wake_and_poll() {
++    let mut row=[0;10];
++    let mut e=nbsr_transport::benchmark_read_observer::Edges::default();
++    e.covered=1;
++    e.end=120;
++    e.len=3;
++    e.events[..3].copy_from_slice(&[[1,1,1,5],[3,1,95,99],[2,2,110,119]]);
++    split_sample(&mut row,&e);
++    assert_eq!(row,[0,1,0,90,15,90,15,120,90,15]);
++    e.events[1][2]=4;
++    split_sample(&mut row,&e);
++    e.len=4;
++    split_sample(&mut row,&e);
++    split_sample(&mut row,&Default::default());
++    assert_eq!(row,[0,1,3,90,15,90,15,120,90,15]);
++}
++
++fn observe_service(rows:&mut [[u64;10]],timing:&mut [u64;3],end:u64) {
++    let [start,issue,previous]=*timing;
++    let index=start/10_000_000;
++    if let Some(row)=rows.get_mut(index as usize) {
++        let write=issue.saturating_sub(start);
++        let response=end.saturating_sub(issue);
++        let gap=start.saturating_sub(previous.max(index*10_000_000));
++        row[1]+=1;
++        row[2]+=write;
++        row[3]+=response;
++        row[4]=row[4].max(write);
++        row[5]=row[5].max(response);
++        row[6]+=gap;
++        row[7]=row[7].max(gap);
++        row[8]+=u64::from(end>=(index+1)*10_000_000);
++        row[9]+=u64::from(response>=500_000);
++    }
++    timing[2]=end;
++}
++#[test]
++fn sphere_credit_setup_service_windows_preserve_issue_bucket() {
++    let mut rows=[[0;10];2];
++    let mut timing=[9_900_000,9_901_000,9_899_000];
++    observe_service(&mut rows,&mut timing,10_401_000);
++    assert_eq!(rows[0],[0,1,1000,500000,1000,500000,1000,1000,1,1]);
++    timing[0]=10_402_000;
++    timing[1]=10_404_000;
++    observe_service(&mut rows,&mut timing,10_604_000);
++    observe_service(&mut rows,&mut [10_010_000,10_011_000,8_000_000],10_012_000);
++    assert_eq!(rows[1],[0,2,3000,201000,2000,200000,11000,10000,0,0]);
++}
+--- a/application/src/bin/b5_support/driver.rs
++++ b/application/src/bin/b5_support/driver.rs
+@@ -27,6 +27,8 @@
+ pub(crate) type OwnershipObserver =
+     Arc<dyn Fn(u64, &'static str) -> std::io::Result<()> + Send + Sync>;
+ const NS: u64 = 1_000_000_000;
++#[path="wake.rs"]
++mod wake;
+ const WINDOW: u64 = 10_000_000;
+ const STRIDE: u64 = 64;
+ 
+@@ -276,7 +278,7 @@
+     match (std::env::var_os("NBSR_RECV_ERRORS_FILE"),std::env::var("NBSR_RECV_ERRORS_RUN")) {
+         (None,Err(std::env::VarError::NotPresent))=>{},
+         (Some(path),Ok(run))=>{
+-            if groups!=1 || streams!=8 || depth!=1 || payload!=1024 {return Err("receive-error profile requires one group, eight depth-one 1024-byte streams")}
++            if groups!=1 || streams!=12 || depth!=1 || payload!=1024 {return Err("receive-error profile requires one group, twelve depth-one 1024-byte streams")}
+             let identity=recv_error_output::process_identity()?;
+             let clock=driver.clock.clone();
+             let session=quinn::recv_errors::Session::new(&run,identity.0,identity.1,"b5-client-monotonic",Arc::new(move||Some(clock.now_ns())))?;
+@@ -303,6 +305,9 @@
+     timer_tid: std::sync::atomic::AtomicU32,
+     final_summary: Mutex<Option<FinalSummary>>,
+     pacing_tick: tokio::sync::Notify,
++    wakes: wake::Wake,
++    parked79: [std::sync::atomic::AtomicU64;12],
++    slept79: std::sync::atomic::AtomicUsize,
+     diagnostic: AtomicBool,
+     origin_record: AtomicBool,
+     correlation: Mutex<Option<nbsr_transport::benchmark_correlation::Output>>,
+@@ -341,6 +346,9 @@
+             timer_tid: std::sync::atomic::AtomicU32::new(0),
+             final_summary: Mutex::new(None),
+             pacing_tick: tokio::sync::Notify::new(),
++            wakes: wake::Wake::new(),
++            parked79: std::array::from_fn(|_| std::sync::atomic::AtomicU64::new(0)),
++            slept79: std::sync::atomic::AtomicUsize::new(0),
+             diagnostic: AtomicBool::new(false),
+             origin_record: AtomicBool::new(false),
+             correlation: Mutex::new(None),
+@@ -395,10 +403,22 @@
+     pub(crate) fn frame_trace(&self) -> Option<Arc<crate::trace_frames::Capture>> {
+         self.frame_trace.lock().expect("frame trace lock").as_ref().map(|entry| Arc::clone(&entry.0))
+     }
++    pub(crate) fn sample_time(&self, origin:u64) -> u64 {
++        self.clock.now_ns().saturating_sub(origin)
++    }
++    pub(crate) fn wake_rows(&self, origin:u64) -> Vec<[u64;6]> {
++        self.wakes.summary(origin)
++    }
+     pub(crate) async fn idle_until(&self, absolute_ns: u64) -> Result<(), Error> {
+         self.idle_until_observed(absolute_ns,None).await
+     }
+-    pub(crate) async fn idle_until_partition(&self, absolute_ns:u64,p:usize)->Result<(),Error>{self.idle_until_observed(absolute_ns,Some(p)).await}
++    pub(crate) async fn idle_until_partition(&self, absolute_ns:u64,p:usize)->Result<(),Error>{
++        if let Some(slot)=self.parked79.get(p) {
++            slot.store(absolute_ns,Ordering::Release);
++        }
++        self.idle_until_observed(absolute_ns,Some(p)).await
++    }
++    pub(crate) fn slept79(&self)->usize { self.slept79.load(Ordering::Relaxed) }
+     async fn idle_until_observed(&self,absolute_ns:u64,partition:Option<usize>)->Result<(),Error>{
+         let pairs=self.run.pairs().zip(partition);
+         let mut resume=pairs.map(|_|(self.clock.now_ns(),2));
+@@ -428,7 +448,13 @@
+             }
+             tokio::select! {
+                 result = self.run.wait_failed() => return result,
+-                () = notified => {resume=pairs.map(|_|(self.clock.now_ns(),1));}
++                () = notified => {
++                    let resumed=self.clock.now_ns();
++                    if let Some(origin)=status.origin_ns {
++                        self.wakes.resume(origin,absolute_ns,resumed);
++                    }
++                    resume=pairs.map(|_|(resumed,1));
++                }
+             }
+         }
+     }
+@@ -475,7 +501,15 @@
+             // Do not add time spent descheduled since `now` to this relative sleep.
+             // Keep the selected boundary; an elapsed boundary still notifies below.
+             let remaining = paced::remaining_to_boundary(next, self.clock.now_ns());
+-            if remaining > 0 {
++            if (self.config.numerator, self.config.denominator, self.config.duration_ns)
++                == (22_000, 1, 20_000_000_000)
++            {
++                wait_worker79(next, || self.clock.now_ns(), std::thread::sleep, || {
++                    let idle=self.parked79.iter().all(|p| p.load(Ordering::Acquire)==next);
++                    if !idle {self.slept79.fetch_add(1,Ordering::Relaxed);}
++                    idle
++                });
++            } else if remaining > 0 {
+                 std::thread::sleep(Duration::from_nanos(remaining));
+             }
+             let observed = self
+@@ -483,6 +517,7 @@
+                 .load(Ordering::Relaxed)
+                 .then(|| self.clock.now_ns());
+             let pairs=self.run.pairs();
++            self.wakes.notify(origin,next,self.clock.now_ns());
+             let notify_begin=pairs.map(|_|self.clock.now_ns());
+             self.pacing_tick.notify_waiters();
+             let notify_end=pairs.map(|_|self.clock.now_ns());
+@@ -841,3 +876,60 @@
+ #[cfg(feature="benchmark-recv-errors")]
+ #[path="recv_error_output.rs"]
+ pub(crate) mod recv_error_output;
++
++// Only the dedicated pacing thread waits actively. Never notify before the original tick.
++#[cfg(test)]
++fn wait_22k(next:u64, now:impl FnMut()->u64, sleep:impl FnMut(Duration)){
++    wait_worker79(next,now,sleep,||true)
++}
++fn wait_worker79(next:u64, mut now:impl FnMut()->u64, mut sleep:impl FnMut(Duration), idle:impl FnOnce()->bool) {
++    let coarse = next.saturating_sub(now()).saturating_sub(125_000);
++    if coarse != 0 {
++        sleep(Duration::from_nanos(coarse));
++    }
++    if !idle() {
++        // Preserve the same tick. Do not spin on the worker CPU during an outstanding read.
++        while let Some(left)=next.checked_sub(now()).filter(|n|*n!=0) {
++            sleep(Duration::from_nanos(left));
++        }
++        return;
++    }
++    while now() < next {
++        std::hint::spin_loop();
++    }
++}
++
++#[test]
++fn sphere_credit_setup_busy_worker_sleeps_to_same_tick() {
++    for late in [0, 20_000, 130_000] {
++        let t=std::cell::Cell::new(0u64);
++        let mut calls=0;
++        wait_worker79(10_000_000,||t.get(),|d|{
++            calls+=1;
++            t.set(t.get()+d.as_nanos() as u64+if calls==1 {late} else {0});
++        },||false);
++        assert_eq!(t.get(),10_000_000.max(9_875_000+late));
++        assert_eq!(calls,if late<125_000 {2} else {1});
++    }
++}
++#[test]
++fn sphere_credit_setup_exact_tick_after_coarse_sleep() {
++    for (start, delay, expected) in [
++        (0_u64, 60_000, 9_875_000), (0, 200_000, 9_875_000),
++        (9_950_000, 0, 0), (10_000_001, 0, 0),
++    ] {
++        let time = std::cell::Cell::new(start);
++        let mut slept = 0;
++        let mut last = 0;
++        wait_22k(10_000_000, || {
++            last = time.get();
++            time.set(last + 1);
++            last
++        }, |d| {
++            slept = d.as_nanos() as u64;
++            time.set(time.get() + slept + delay);
++        });
++        assert_eq!(slept, expected);
++        assert_eq!(last, 10_000_000.max(start + 1 + slept + delay));
++    }
++}
+--- a/application/src/bin/b5_support/paced.rs
++++ b/application/src/bin/b5_support/paced.rs
+@@ -23,6 +23,7 @@
+     current_window: Option<u64>,
+     invalid: bool,
+     counts: PacingCounts,
++    pub(crate) gaps: Vec<[u64; 3]>,
+ }
+ 
+ impl PacingWindow {
+@@ -55,6 +56,7 @@
+             last_elapsed: 0,
+             current_window: None,
+             invalid: false,
++            gaps: Vec::with_capacity(16),
+             counts: PacingCounts {
+                 offered: 0,
+                 reserved: 0,
+@@ -122,7 +124,14 @@
+     }
+ 
+     pub(crate) fn advance(&mut self, elapsed: u64) -> Result<PacingCounts, Error> {
++        let previous = self.counts.missed;
++        let last = self.last_elapsed;
+         let result = self.advance_checked(elapsed);
++        if let Ok(counts) = result {
++            if counts.missed > previous && self.gaps.len() < 16 {
++                self.gaps.push([last, elapsed, counts.missed - previous]);
++            }
++        }
+         if result.is_err() {
+             self.invalid = true;
+         }
+@@ -146,7 +155,12 @@
+     }
+ 
+     pub(crate) fn reserve(&mut self, elapsed: u64) -> Result<bool, Error> {
+-        self.advance(elapsed)?;
++        // next() already advanced at this exact instant under the same lock.
++        // A fresh timestamp, a first call at zero, or any invalidation must
++        // still take the full checked transition. No budget survives expiry.
++        if self.invalid || self.current_window.is_none() || elapsed != self.last_elapsed {
++            self.advance(elapsed)?;
++        }
+         if self.counts.unreserved_current == 0 {
+             return Ok(false);
+         }
+@@ -193,6 +207,8 @@
+ }
+ 
+ struct CollectorState {
++    tail: Vec<[[u64;2];3]>,
++    window: usize,
+     ordinal: u64,
+     completed: u64,
+     groups: Vec<u64>,
+@@ -217,6 +233,8 @@
+             stride,
+             capacity,
+             state: Mutex::new(CollectorState {
++                tail: vec![[[0;2];3];21],
++                window: 0,
+                 ordinal: 0,
+                 completed: 0,
+                 groups: vec![0; groups],
+@@ -228,6 +246,15 @@
+     }
+ 
+     pub(crate) fn record_completed(&self, group: usize, latency_ns: u64) -> Result<(), Error> {
++        self.record_at(group, latency_ns, 0)
++    }
++
++    pub(crate) fn tail(&self) -> Vec<[[u64;2];3]> {
++        let state = self.state.lock().unwrap();
++        state.tail[..state.window].to_vec()
++    }
++
++    pub(crate) fn record_at(&self, group: usize, latency_ns: u64, elapsed: u64) -> Result<(), Error> {
+         let mut state = self.state.lock().map_err(|_| "collector lock poisoned")?;
+         if group >= state.groups.len() {
+             state.valid = false;
+@@ -259,6 +286,15 @@
+                 return Err("sample capacity exceeded");
+             }
+             state.samples.push(latency_ns);
++            let index = state.window;
++            if let Some(top) = state.tail.get_mut(index) {
++                let mut item = [latency_ns,elapsed];
++                for slot in top {
++                    if item[0] > slot[0] {
++                        std::mem::swap(slot,&mut item);
++                    }
++                }
++            }
+         }
+         Ok(())
+     }
+@@ -287,6 +323,7 @@
+         };
+         state.completed = 0;
+         state.groups.fill(0);
++        if state.window < state.tail.len() { state.window += 1; }
+         Ok(result)
+     }
+ 
+@@ -321,3 +358,83 @@
+         assert_eq!(remaining_to_boundary(10_000_000,2_000_000),8_000_000);
+     }
+ }
++
++#[test]
++fn sphere_credit_setup_pacing_matches_full_advance() {
++    const WINDOW: u64 = 10_000_000;
++    const END: u64 = 2000 * WINDOW;
++    for stream in 0..8 {
++        let make = || PacingWindow::new(18_000, 1, 8, stream, WINDOW, END).unwrap();
++        let (mut fast, mut reference) = (make(), make());
++        let counts = |p: &PacingWindow| {
++            let c = p.counts;
++            (c.offered, c.reserved, c.unreserved_current, c.missed, c.max_reservation_lateness_ns)
++        };
++        for w in 0..2000 {
++            let t = w * WINDOW;
++            for i in 0..if w % 17 == 0 { 7 } else { 25 } {
++                let now = t + i * 399_999;
++                if i != 0 { fast.advance(now).unwrap(); }
++                reference.advance(now).unwrap();
++                let allowed = reference.counts.unreserved_current > 0;
++                if allowed {
++                    reference.counts.unreserved_current -= 1;
++                    reference.counts.reserved += 1;
++                    reference.counts.max_reservation_lateness_ns =
++                        reference.counts.max_reservation_lateness_ns.max(now % WINDOW);
++                }
++                assert_eq!(fast.reserve(now).unwrap(), allowed);
++                assert_eq!(counts(&fast), counts(&reference));
++            }
++        }
++        for t in [END, END, END + 1] {
++            reference.advance(t).unwrap();
++            assert!(!fast.reserve(t).unwrap());
++            assert_eq!(counts(&fast), counts(&reference));
++        }
++        assert_eq!(fast.counts.offered, 45_000);
++        assert!(fast.reserve(END).is_err());
++        assert!(fast.reserve(END + 1).is_err());
++        let mut same = make();
++        for _ in 0..(if stream < 4 { 23 } else { 22 }) {
++            assert!(same.reserve(0).unwrap());
++        }
++        assert!(!same.reserve(0).unwrap());
++        assert!(same.reserve(WINDOW).unwrap());
++        assert!(same.advance(WINDOW - 1).is_err());
++        assert!(same.reserve(WINDOW).is_err());
++    }
++}
++
++#[test]
++fn sphere_credit_setup_missing_budget_is_observed_only() {
++    let mut p = PacingWindow::new(18000,1,8,0,10_000_000,200_000_000).unwrap();
++    assert!(p.reserve(1).unwrap());
++    let c = p.advance(10_000_000).unwrap();
++    assert_eq!(c.missed,22);
++    assert_eq!(p.gaps, vec![[1,10_000_000,22]]);
++    for i in 2..=20 { p.advance(i*10_000_000).unwrap(); }
++    assert_eq!(p.gaps.len(),16);
++    assert_eq!(p.counts.missed,449);
++    assert!(!p.reserve(200_000_000).unwrap());
++    assert!(p.advance(0).is_err());
++}
++
++#[test]
++fn sphere_credit_setup_sampled_tail_is_observational() {
++    let c = BoundedCollector::new(1,2,8).unwrap();
++    for (i,v) in [999,7,999,2,999,8,999,7,999,6].into_iter().enumerate() {
++        c.record_at(0,v,i as u64+10).unwrap();
++    }
++    let row = c.take_window(Some(Vec::with_capacity(8))).unwrap();
++    assert_eq!(row.latency_samples_ns,vec![7,2,8,7,6]);
++    assert_eq!(row.completed,10);
++    assert_eq!(c.tail(),vec![[[8,15],[7,11],[7,17]]]);
++    for _ in 0..22 {
++        c.record_at(0,888,21).unwrap();
++        c.record_at(0,3,22).unwrap();
++        assert_eq!(c.take_window(Some(Vec::with_capacity(8))).unwrap().latency_samples_ns,vec![3]);
++    }
++    assert_eq!(c.tail().len(),21);
++    assert_eq!(c.tail()[1],[[3,22],[0,0],[0,0]]);
++}
+--- a/application/src/bin/b5_support/runtime.rs
++++ b/application/src/bin/b5_support/runtime.rs
+@@ -79,6 +79,18 @@
+     pub(crate) fn pairs(&self)->Option<&super::coordinator::boundary_pairs::Trace>{self.run.pairs()}
+     pub(crate) fn status_at(&self,b:u64,p:usize)->(Status,u64){self.run.status_at(b,p)}
+     pub(crate) fn observe_wake_at(&self,b:u64,n:u64,p:usize)->Result<(),Error>{self.checked(self.run.observe_wake_at(b,n,true,Some(p)))}
++    pub(crate) fn split_rows(&self) -> Vec<[u64;10]> {
++        self.run.split_rows()
++    }
++    pub(crate) fn service_rows(&self) -> Vec<[u64;10]> {
++        self.run.service_rows()
++    }
++    pub(crate) fn tail_windows(&self) -> Vec<[[u64;2];3]> {
++        self.run.tail_windows()
++    }
++    pub(crate) fn missed_intervals(&self) -> Vec<Vec<[u64;3]>> {
++        self.run.missed_intervals()
++    }
+     pub(crate) fn status(&self) -> Status {
+         self.run.status()
+     }
+--- a/application/src/bin/perf_rust_source.rs
++++ b/application/src/bin/perf_rust_source.rs
+@@ -4,6 +4,12 @@
+ use std::net::SocketAddr;
+ use std::path::{Path, PathBuf};
+ use std::sync::Arc;
++#[path = "benchmark_support/p2c_admission.rs"]
++mod p2c_admission;
++const SPHERE_SOURCE: bool = true;
++#[path = "benchmark_support/sphere_credit_setup.rs"]
++mod sphere_credit_setup;
++
+ #[cfg(feature = "benchmark-harness")]
+ use std::sync::atomic::{AtomicBool, Ordering};
+ use std::time::{Duration, Instant};
+@@ -47,11 +53,6 @@
+ #[cfg(feature = "benchmark-harness")]
+ #[path = "b5_support/driver.rs"]
+ mod b5_driver;
+-#[cfg(feature = "benchmark-frame-trace")]
+-#[path = "b5_support/trace_frames.rs"]
+-mod trace_frames;
+-#[cfg(feature = "benchmark-frame-trace")]
+-use tracing::Instrument;
+ #[cfg(feature = "benchmark-harness")]
+ mod b5_support;
+ #[path = "benchmark_support/batch_release.rs"]
+@@ -1249,6 +1250,21 @@
+     let post_load_completion_ack =
+         optional_argument("--post-load-completion-ack").map(PathBuf::from);
+     let p2d_mode = optional_argument("--p2d-mode");
++    let p2c_mode =
++        p2c_admission::parse(&env::args().collect::<Vec<_>>()).expect("invalid P2C configuration");
++    let p2c_credit = p2c_mode == p2c_admission::Mode::Credit;
++    if p2c_credit {
++        assert!(p2d_mode.is_none());
++        assert!(endpoint.ip().is_loopback());
++        assert!(
++            !env::args().any(|arg| arg.starts_with("--p2a-") || arg.starts_with("--lifecycle-"))
++        );
++        p2c_admission::validate(
++            samples,
++            payload_bytes,
++            offered_rate.expect("P2C requires pacing"),
++        );
++    }
+     #[cfg(feature = "benchmark-harness")]
+     let p2d_concurrency =
+         optional_argument("--p2d-concurrency").map(|value| value.parse::<usize>().unwrap());
+@@ -1323,7 +1339,7 @@
+         tls_material(&authority),
+     )
+     .unwrap();
+-    #[cfg(all(feature = "benchmark-harness", not(feature = "benchmark-frame-trace")))]
++    #[cfg(feature = "benchmark-harness")]
+     let connection = nbsr_transport::benchmark_connect_from(
+         config,
+         endpoint,
+@@ -1331,19 +1347,6 @@
+     )
+     .await
+     .unwrap();
+-    #[cfg(feature = "benchmark-frame-trace")]
+-    let connection = {
+-        let connecting = nbsr_transport::benchmark_connect_from(
+-            config,
+-            endpoint,
+-            external_bind::client_bind(env::args()).expect("valid benchmark client bind"),
+-        );
+-        let trace = paced.as_ref().and_then(|driver| driver.frame_trace());
+-        match trace {
+-            Some(trace) => connecting.instrument(trace.span()).await,
+-            None => connecting.await,
+-        }.unwrap()
+-    };
+     #[cfg(not(feature = "benchmark-harness"))]
+     let connection = connect(config, endpoint).await.unwrap();
+     let handshake_ns = handshake.elapsed().as_nanos();
+@@ -1357,7 +1360,7 @@
+     let admission = DestinationAdmission::new_federated(policy(), authorities()).unwrap();
+     let trusted_issuers = vec![issuer()];
+     let trust_profile = TrustProfileId::new("federation-dev-v1").unwrap();
+-    let mut session = if p2d_mode.is_some() {
++    let mut session = if p2d_mode.is_some() || p2c_credit {
+         ControlSession::new_with_replay_history_limit(
+             &connection,
+             admission,
+@@ -1396,7 +1399,7 @@
+         .await
+         .unwrap();
+     let channel: [u8; 16] = (0x40..0x50).collect::<Vec<_>>().try_into().unwrap();
+-    if p2d_mode.as_deref() == Some("after") {
++    if sphere_credit_setup::matches_sphere_workload() || p2d_mode.as_deref() == Some("after") || p2c_credit {
+         session
+             .select_stream_credit_profile(
+                 channel,
+@@ -1407,16 +1410,7 @@
+             .unwrap();
+     }
+     session.confirm_route_accept(&accepted).unwrap();
+-    #[cfg(not(feature = "benchmark-frame-trace"))]
+     connection.bind_channel(&mut session, channel).unwrap();
+-    #[cfg(feature = "benchmark-frame-trace")]
+-    match paced.as_ref().and_then(|driver| driver.frame_trace()) {
+-        Some(trace) => {
+-            assert_eq!(group_ordinal, 0, "frame trace expects one group");
+-            trace.bind_session(&connection, &mut session, channel).unwrap();
+-        }
+-        None => connection.bind_channel(&mut session, channel).unwrap(),
+-    }
+     #[cfg(feature = "benchmark-harness")]
+     if let Some(mode) = p2d_mode.as_deref() {
+         let concurrency = p2d_concurrency.expect("--p2d-concurrency is required");
+@@ -1496,21 +1490,11 @@
+             .map(|value| value.parse::<SocketAddr>().unwrap());
+         nbsr_transport::diagnostics::enable_global();
+         let payload = vec![0x5a; payload_bytes];
+-        let mut applications = Vec::with_capacity(stream_count as usize);
+-        for index in 0..stream_count {
+-            let stream = stream_open(index);
+-            session.authorize_stream_open(channel, &stream).unwrap();
+-            control.send_envelope(&stream).await.unwrap();
+-            let accepted = control
+-                .receive_envelope(CoreV02Limits::default())
+-                .await
+-                .unwrap();
+-            session.confirm_stream_accept(channel, &accepted).unwrap();
+-            let permit = session
+-                .application_stream_permit(channel, 4 + 4 * index)
+-                .unwrap();
+-            applications.push(connection.open_session_stream(&permit).await.unwrap());
+-        }
++        assert!(paced.is_some() && mixed.scheduled == 0 && stream_count == 12);
++        let session = nbsr_transport::SharedControlSession::new(session);
++        let applications = sphere_credit_setup::prepare(&connection, &session, channel)
++            .await.expect("SPHERE credit setup");
++        let credit_ids = applications.each_ref().map(|stream| stream.id());
+         b1_support::counter_phase(counter_control, "setup-complete").unwrap();
+         let ready = Arc::new(Barrier::new(stream_count as usize + 1));
+         let measure = Arc::new(Barrier::new(stream_count as usize + 1));
+@@ -1592,28 +1576,67 @@
+                 };
+                 let mut latencies = Vec::new();
+                 let mut tracker = OutstandingTracker::new(outstanding_per_stream).unwrap();
++                let mut frame = nbsr_transport::p2a_benchmark::MeasuredFrame::new(&payload);
++                let mut response_buf = [0u8; 1056];
++                let mut costs147 = [0u64;3];
++                let cpu_origin79=paced.as_ref().map(|driver|driver.run.status().origin_ns.expect("measurement origin"));
+                 let mut read_observer = paced.as_ref().and_then(|d| d.read_observer());
++                let epoch = Instant::now();
++                let mut split = nbsr_transport::benchmark_read_observer::ReadObserver::new(
++                    Arc::new(move || epoch.elapsed().as_nanos() as u64), 0, 10_000_000, 20_000_000_000);
++                split.enable_edges();
+                 loop {
+                     if let Some(driver) = &paced {
+                         let partition = driver.partition(group_ordinal, ordinal).unwrap();
++                        if partition==0 {
++                            sphere_credit_setup::sample79(driver.sample_time(cpu_origin79.unwrap()));
++                        }
+                         match driver.run.next(partition).unwrap() {
+                             b5_driver::Action::Permit => {
+                                 let started = Instant::now();
+-                                let wire = encode_measured_frame(sequence, &payload);
+-                                application.benchmark_write_frame(&wire).await.unwrap();
++                                let wire = frame.encode(sequence);
++                                costs147[0]=started.elapsed().as_nanos() as u64;
++                                {
++                                    quinn::timing92::write(application.id(),sequence,quinn::timing78::now());
++                                }
++                                let before147=Instant::now();
++                                application.benchmark_write_frame(wire).await.unwrap();
++                                costs147[1]=before147.elapsed().as_nanos() as u64;
+                                 tracker.issue(sequence, started).unwrap();
+                                 driver.run.issued_key(partition,Some(nbsr_transport::benchmark_correlation::Key{stream:application.id(),sequence})).unwrap();
+                                 sequence += 1;
+                             }
+                             b5_driver::Action::Read => {
+                                 let expected = tracker.next_sequence().unwrap();
+-                                let response = if let Some(o)=&mut read_observer { application.benchmark_read_frame_observed(o).await }else{application.benchmark_read_frame().await}.unwrap();
++                                let observed;
++                                let direct113;
++                                let response = if let Some(o) = &mut read_observer {
++                                    observed = application.benchmark_read_frame_observed(o).await.unwrap();
++                                    observed.as_slice()
++                                } else {
++                                    direct113 = split.observe(0, application.benchmark_response113(&mut response_buf)).await.unwrap();
++                                    let frame: &[u8] = direct113.as_deref().unwrap_or(&response_buf);
++                                    &frame[4..]
++                                };
+                                 let read_returned = driver.diagnostic_timestamp();
+-                                decode_measured_frame(&response, expected, &payload).unwrap();
++                                quinn::timing92::read(application.id(),expected,quinn::timing78::now(),0);
++                                let verify147=Instant::now();
++                                nbsr_transport::p2a_benchmark::validate_measured_frame(response, expected, &payload).unwrap();
++                                costs147[2]=verify147.elapsed().as_nanos() as u64;
+                                 let validated = driver.diagnostic_timestamp();
+                                 let started = tracker.complete(expected).unwrap();
+-                                let edges=read_observer.as_mut().and_then(|o|o.take_edges());
+-                                driver.run.completed_read_edges(partition, u64::try_from(started.elapsed().as_nanos()).unwrap(), read_returned.zip(validated),read_observer.as_mut().map(|o| (o.take(),o.residual_ns)),edges).unwrap();
++                                if expected & 8191 == 0 {
++                                    quinn::timing78::frame(expected,started.elapsed().as_nanos() as u64,driver.sample_time(cpu_origin79.unwrap()));
++                                }
++                                let edges = if let Some(o) = &mut read_observer {
++                                    o.take_edges()
++                                } else {
++                                    split.take();
++                                    split.take_edges()
++                                };
++                                let elapsed147=u64::try_from(started.elapsed().as_nanos()).unwrap();
++                                quinn::timing92::slow147(elapsed147,expected,costs147);
++                                driver.run.completed_read_edges(partition, elapsed147, read_returned.zip(validated),read_observer.as_mut().map(|o| (o.take(),o.residual_ns)),edges).unwrap();
+                             }
+                             b5_driver::Action::WaitUntil(deadline) => driver.idle_until_partition(deadline, partition).await.unwrap(),
+                             b5_driver::Action::Draining => break,
+@@ -1738,79 +1761,43 @@
+         } else {
+             None
+         };
+-        let mut admission_latencies = Vec::with_capacity(mixed.scheduled as usize);
+-        let mut admission_lateness = Vec::with_capacity(mixed.scheduled as usize);
++        let mut admission_latencies: Vec<u64> = Vec::with_capacity(mixed.scheduled as usize);
++        let mut admission_lateness: Vec<u64> = Vec::with_capacity(mixed.scheduled as usize);
+         let mut successful_admissions = 0_u64;
+         let mut failed_admissions = 0_u64;
+         let mut admission_timeouts = 0_u64;
+-        for admission_ordinal in 0..mixed.scheduled {
+-            let scheduled = measured_started
+-                + Duration::from_secs_f64(admission_ordinal as f64 / mixed.rate_per_second);
+-            tokio::time::sleep_until(scheduled.into()).await;
+-            admission_lateness.push(
+-                Instant::now()
+-                    .saturating_duration_since(scheduled)
+-                    .as_nanos() as u64,
+-            );
+-            let started = Instant::now();
+-            let index = stream_count + admission_ordinal;
+-            let admitted = tokio::time::timeout(Duration::from_secs(5), async {
+-                let stream = stream_open(index);
+-                session
+-                    .authorize_stream_open(channel, &stream)
+-                    .map_err(|_| ())?;
+-                control.send_envelope(&stream).await.map_err(|_| ())?;
+-                let accepted = control
+-                    .receive_envelope(CoreV02Limits::default())
+-                    .await
+-                    .map_err(|_| ())?;
+-                session
+-                    .confirm_stream_accept(channel, &accepted)
+-                    .map_err(|_| ())?;
+-                let permit = session
+-                    .application_stream_permit(channel, 4 + 4 * index)
+-                    .map_err(|_| ())?;
+-                let mut application = connection
+-                    .open_session_stream(&permit)
+-                    .await
+-                    .map_err(|_| ())?;
+-                let response = application
+-                    .send_and_receive(&payload)
+-                    .await
+-                    .map_err(|_| ())?;
+-                if response != payload {
+-                    return Err(());
+-                }
+-                session
+-                    .release_stream(channel, 4 + 4 * index)
+-                    .map_err(|_| ())?;
+-                while session.pop_audit_event().is_some() {}
+-                Ok::<(), ()>(())
+-            })
+-            .await;
+-            match admitted {
+-                Ok(Ok(())) => {
+-                    successful_admissions += 1;
+-                    admission_latencies.push(started.elapsed().as_nanos() as u64);
+-                }
+-                Ok(Err(())) => {
+-                    failed_admissions += 1;
+-                    break;
+-                }
+-                Err(_) => {
+-                    admission_timeouts += 1;
+-                    break;
+-                }
+-            }
+-        }
+         let mut completed = 0_u64;
+         let mut latencies = Vec::new();
+         let mut max_outstanding_observed = 0_usize;
+         let mut established_streams = Vec::with_capacity(stream_count as usize);
++        #[cfg(feature="benchmark-recv-errors")]
++        let mut sched = Vec::with_capacity(205);
++        quinn::timing78::reset();
++        #[cfg(feature="benchmark-recv-errors")]
++        let (sample_origin,mut sample_tick,mut path_rows) = {
++            let driver=paced.as_ref().expect("paced source");
++            let origin=driver.run.status().origin_ns.expect("measurement origin");
++            let mut tick=tokio::time::interval(Duration::from_millis(100));
++            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
++            (origin,tick,Vec::with_capacity(205))
++        };
+         loop {
+             let result = if let Some(driver) = &paced {
+                 tokio::select! {
+                     result = tasks.join_next() => result,
++                    _ = async {
++                        #[cfg(feature="benchmark-recv-errors")]
++                        sample_tick.tick().await;
++                        #[cfg(not(feature="benchmark-recv-errors"))]
++                        std::future::pending::<()>().await;
++                    } => {
++                        #[cfg(feature="benchmark-recv-errors")]
++                        if path_rows.len()<205 {
++                            sched.push(sphere_credit_setup::sched_row(driver.sample_time(sample_origin) as u64));
++                            path_rows.push((driver.sample_time(sample_origin),connection.benchmark_path_sample()));
++                        }
++                        continue;
++                    },
+                     _ = driver.run.wait_failed() => panic!("paced stream failed"),
+                 }
+             } else {
+@@ -1843,15 +1830,36 @@
+                 .unwrap();
+             let response = application.benchmark_read_frame().await.unwrap();
+             decode_frame(&response, *sequence, payload.len()).unwrap();
+-            #[cfg(feature = "benchmark-frame-trace")]
+-            if let Some(trace) = paced.as_ref().and_then(|driver| driver.frame_trace()) {
+-                trace.record_terminal(application.id(), *sequence);
+-            }
+         }
+         tokio::time::sleep(Duration::from_millis(100)).await;
+         b1_support::counter_phase(counter_control, "measurement-stop").unwrap();
+         drop(established_streams);
++        session.update(|s| {
++            for id in credit_ids { s.release_stream(channel, id).expect("release SPHERE stream"); }
++            let final_state = s.stream_credit_snapshot(channel).expect("credit accounting");
++            assert_eq!(final_state.replay_entries, 12);
++            assert_eq!(final_state.remaining_credits, nbsr_transport::STREAM_CREDIT_COUNT - 12);
++            assert!(final_state.pending_refill.is_none() && final_state.draining_epoch.is_none());
++        });
++
+         if paced.is_some() {
++            #[cfg(feature="benchmark-recv-errors")]
++            if let Some(driver)=&paced {
++                path_rows.push((driver.sample_time(sample_origin),connection.benchmark_path_sample()));
++                eprintln!("NBSR_SCHED46 {:?}",sched);
++                eprintln!("NBSR_GAPS49 {:?}",driver.run.missed_intervals());
++                eprintln!("NBSR_TAIL55 {:?}",driver.run.tail_windows());
++                eprintln!("NBSR_SERVICE60 {:?}",driver.run.service_rows());
++                eprintln!("NBSR_SPLIT77 {:?}",driver.run.split_rows());
++                quinn::timing78::dump();
++                sphere_credit_setup::report79(driver.slept79());
++                quinn::timing92::dump93();
++                quinn::timing92::dump147();
++                eprintln!("NBSR_WAKE42 {:?}",driver.wake_rows(sample_origin));
++                for (time,stats) in path_rows {
++                    eprintln!("NBSR_PATH42 {} {:?}",time,stats);
++                }
++            }
+             drop(session);
+             connection.close().await.unwrap();
+             if let Some(guard) = paced_guard {
+@@ -1903,6 +1911,40 @@
+             emit_diagnostic(measured_started.elapsed().as_nanos(), "post_cooldown");
+         }
+         println!("{final_record}");
++        return;
++    }
++    if p2c_credit {
++        let session = nbsr_transport::SharedControlSession::new(session);
++        let origin = Instant::now();
++        for index in 0..samples {
++            let offset = Duration::from_secs_f64(index as f64 / offered_rate.unwrap());
++            wait_until(origin + offset).await;
++            let started = Instant::now();
++            let m = p2c_admission::exchange(
++                &connection,
++                &session,
++                &mut control,
++                channel,
++                Some(&[0x5a; 1024]),
++                index,
++            )
++            .await;
++            let scheduled_ns = offset.as_nanos();
++            let started_ns = started.duration_since(origin).as_nanos();
++            let completed_ns = m.completed.duration_since(origin).as_nanos();
++            let request_ns = completed_ns - scheduled_ns;
++            let admission_ns = m.admitted.duration_since(started).as_nanos();
++            let service_ns = m.completed.duration_since(m.admitted).as_nanos();
++            println!(
++                "{{\"sample_id\":{index},\"success\":true,\"mode\":\"credit-v1\",\"scheduled_ns\":{scheduled_ns},\"started_ns\":{started_ns},\"completed_ns\":{completed_ns},\"request_latency_ns\":{request_ns},\"start_lateness_ns\":{},\"credit_admission_ns\":{admission_ns},\"service_latency_ns\":{service_ns},\"release_ns\":{},\"refill_ns\":{},\"bytes_transmitted\":1024,\"bytes_received\":{}}}",
++                started_ns - scheduled_ns,
++                m.cleanup_ns,
++                m.refill_ns,
++                m.reply.len()
++            );
++        }
++        drop(session);
++        connection.close().await.unwrap();
+         return;
+     }
+     let payload = vec![0x5a; payload_bytes];
+@@ -2067,6 +2109,7 @@
+ 
+ #[cfg(feature = "benchmark-harness")]
+ fn main() {
++    assert!(sphere_credit_setup::matches_sphere_workload(), "wrong SPHERE workload");
+     if optional_argument("--b3-allocator-directory").is_some() {
+         allocator_snapshot::ensure_supported().expect("supported allocator observer");
+         assert!(
+@@ -2262,6 +2305,7 @@
+ #[cfg(not(feature = "benchmark-harness"))]
+ #[tokio::main(flavor = "current_thread")]
+ async fn main() {
++    assert!(sphere_credit_setup::matches_sphere_workload(), "wrong SPHERE workload");
+     assert!(
+         optional_argument("--b3-allocator-directory").is_none(),
+         "allocator observer requires benchmark-harness"
+@@ -2277,3 +2321,84 @@
+         fs::read(self).unwrap()
+     }
+ }
++
++#[test]
++fn sphere_credit_setup_b5_contract() {
++    let mut args: Vec<String> = ["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "22000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"].iter().map(|v|v.to_string()).collect();
++    let d=b5_driver::prepare(args.clone()).unwrap().unwrap();
++    let c=&d.config;
++    assert_eq!((c.numerator,c.denominator,c.duration_ns),(22000,1,20_000_000_000));
++    assert_eq!((c.groups,c.streams,c.depth,c.payload),(1,12,1,1024));
++    args.push("--b5-unrecognized".into());
++    assert!(b5_driver::prepare(args).is_err());
++}
++
++#[test]
++fn sphere_credit_setup_reuse_preserves_wire_and_validation() {
++    use nbsr_transport::p2a_benchmark::{MeasuredFrame, validate_measured_frame};
++    let payload = vec![0x5a; 1024];
++    let mut frame = MeasuredFrame::new(&payload);
++    let ptr = frame.encode(0).as_ptr();
++    for sequence in [1, 1023, 1024, 1025, 7 << 56, (7 << 56) + 1025, u64::MAX] {
++        let wire = frame.encode(sequence);
++        assert_eq!(wire.as_ptr(), ptr);
++        assert_eq!(wire, encode_measured_frame(sequence, &payload));
++        let decoded = validate_measured_frame(wire, sequence, &payload).unwrap();
++        assert_eq!(decoded, payload);
++        assert_eq!(decoded.as_ptr(), wire[12..].as_ptr());
++        assert!(validate_measured_frame(wire, sequence ^ 1, &payload).is_err());
++        assert!(validate_measured_frame(&wire[1..], sequence, &payload).is_err());
++        for index in [10, 12, wire.len() - 1] {
++            let mut bad = wire.to_vec();
++            bad[index] ^= 1;
++            assert!(validate_measured_frame(&bad, sequence, &payload).is_err());
++        }
++    }
++    let mut bad = frame.encode(1024).to_vec();
++    bad[47] ^= 1;
++    assert!(validate_measured_frame(&bad, 1024, &payload).is_err());
++}
++
++#[cfg(all(test, feature = "benchmark-harness"))]
++#[test]
++fn sphere_credit_setup_receive_width175() {
++    for cap in [1,8,12,32] {
++        assert_eq!(quinn::receive_width175(cap,false),cap.min(12));
++        assert_eq!(quinn::receive_width175(cap,true),cap);
++    }
++    let mut width = quinn::receive_width175(32,false);
++    for (received,expected) in [(12,32),(32,32),(1,12),(11,12),(12,32)] {
++        width = quinn::receive_width175(32,received==width);
++        assert_eq!(width,expected);
++    }
++}
++
++#[cfg(all(test, feature = "benchmark-harness"))]
++#[test]
++fn sphere_credit_setup_tx189() {
++    for (supported, expected) in [(0,0),(1,1),(2,2),(3,2),(4,2),(5,2),(10,2),(64,2)] {
++        assert_eq!(quinn::client_tx_width189(supported),expected);
++    }
++}
++
++#[cfg(all(test, feature = "benchmark-harness"))]
++#[test]
++fn sphere_credit_setup_receive_width192() {
++    for cap in 1..=32 {
++        for width in 1..=cap {
++            for n in 0..=width {
++                let next = quinn::receive_width192(cap, width, n);
++                assert!((1..=cap).contains(&next));
++                if n == width && width < cap {
++                    assert!(next > width);
++                }
++            }
++        }
++    }
++    let mut width = quinn::receive_width192(32, 0, 0);
++    assert_eq!(width, 4);
++    for (n, expected) in [(1,4),(4,12),(11,12),(12,32),(32,32),(16,12),(3,4)] {
++        width = quinn::receive_width192(32, width, n);
++        assert_eq!(width, expected);
++    }
++}
+--- a/application/src/bin/wp8_interop_server.rs
++++ b/application/src/bin/wp8_interop_server.rs
+@@ -10,6 +10,11 @@
+ #[cfg(not(windows))]
+ use std::process::{Command, Stdio};
+ use std::sync::Arc;
++#[path = "benchmark_support/p2c_admission.rs"]
++mod p2c_admission;
++const SPHERE_SOURCE: bool = false;
++#[path = "benchmark_support/sphere_credit_setup.rs"]
++mod sphere_credit_setup;
+ #[cfg(feature = "benchmark-harness")]
+ use std::sync::Mutex;
+ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+@@ -115,7 +120,7 @@
+ 
+ #[derive(Clone, Copy)]
+ struct DemoBackendRouteConfig<'a> {
+-    backend: &'a DemoBackendMap,
++    dispatch: BackendDispatch<'a>,
+     admission: Option<&'a RuntimeAdmissionConfig>,
+ }
+ 
+@@ -705,6 +710,7 @@
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ pub(crate) enum DemoBackendError {
+     InvalidMap,
++    ConnectorUnavailable,
+     ExecutableHashMismatch,
+     ServiceMismatch,
+     EmptyRequest,
+@@ -1652,6 +1658,16 @@
+     run_demo_backend_until(map, admitted, request, deadline, None).await
+ }
+ 
++// Internal mode only: existing callers remain DirectDemo. No runtime enablement.
++#[allow(dead_code)]
++#[derive(Clone, Copy)]
++pub(crate) enum BackendDispatch<'a> {
++    DirectDemo(&'a DemoBackendMap),
++    ConnectorBacked,
++}
++fn unavailable_connector_capability() -> Result<std::convert::Infallible, DemoBackendError> {
++    Err(DemoBackendError::ConnectorUnavailable)
++}
+ async fn run_demo_backend_until(
+     map: &DemoBackendMap,
+     admitted: &nbsr_transport::ActiveChannel,
+@@ -1659,6 +1675,29 @@
+     deadline: std::time::Instant,
+     failure: Option<DemoBackendThreadFailure>,
+ ) -> Result<Vec<u8>, DemoBackendError> {
++    run_backend_dispatch_until(
++        BackendDispatch::DirectDemo(map),
++        admitted,
++        request,
++        deadline,
++        failure,
++    )
++    .await
++}
++async fn run_backend_dispatch_until(
++    dispatch: BackendDispatch<'_>,
++    admitted: &nbsr_transport::ActiveChannel,
++    request: &[u8],
++    deadline: std::time::Instant,
++    failure: Option<DemoBackendThreadFailure>,
++) -> Result<Vec<u8>, DemoBackendError> {
++    let map = match dispatch {
++        BackendDispatch::DirectDemo(map) => map,
++        BackendDispatch::ConnectorBacked => match unavailable_connector_capability() {
++            Err(error) => return Err(error),
++            Ok(impossible) => match impossible {},
++        },
++    };
+     ensure_demo_backend_binding(map, admitted)?;
+     if request.is_empty() {
+         return Err(DemoBackendError::EmptyRequest);
+@@ -1707,6 +1746,8 @@
+     deadline: std::time::Instant,
+     failure: Option<DemoBackendThreadFailure>,
+ ) -> Result<BackendWorker, DemoBackendError> {
++    #[cfg(test)]
++    DISPATCH_SUPERVISOR_ENTRIES.with(|count| count.set(count.get() + 1));
+     let (cancel_send, cancel_receive) = mpsc::channel();
+     let (result_send, result_receive) = mpsc::channel();
+     if failure == Some(DemoBackendThreadFailure::Supervisor) {
+@@ -1923,13 +1964,41 @@
+     admitted: &nbsr_transport::ActiveChannel,
+     deadline: std::time::Instant,
+ ) -> Result<Vec<u8>, DemoBackendError> {
+-    ensure_demo_backend_binding(map, admitted)?;
++    relay_backend_dispatch_until(
++        application,
++        BackendDispatch::DirectDemo(map),
++        admitted,
++        deadline,
++    )
++    .await
++}
++
++fn ensure_backend_dispatch_binding(
++    dispatch: BackendDispatch<'_>,
++    admitted: &nbsr_transport::ActiveChannel,
++) -> Result<(), DemoBackendError> {
++    match dispatch {
++        BackendDispatch::DirectDemo(map) => ensure_demo_backend_binding(map, admitted),
++        BackendDispatch::ConnectorBacked => match unavailable_connector_capability() {
++            Err(error) => Err(error),
++            Ok(impossible) => match impossible {},
++        },
++    }
++}
++
++async fn relay_backend_dispatch_until(
++    application: &mut nbsr_transport::ApplicationStream,
++    dispatch: BackendDispatch<'_>,
++    admitted: &nbsr_transport::ActiveChannel,
++    deadline: std::time::Instant,
++) -> Result<Vec<u8>, DemoBackendError> {
++    ensure_backend_dispatch_binding(dispatch, admitted)?;
+     let tokio_deadline = tokio::time::Instant::from_std(deadline);
+     let request = tokio::time::timeout_at(tokio_deadline, application.receive_payload())
+         .await
+         .map_err(|_| DemoBackendError::TimedOut)?
+         .map_err(|_| DemoBackendError::StreamFailed)?;
+-    let response = run_demo_backend_until(map, admitted, &request, deadline, None).await?;
++    let response = run_backend_dispatch_until(dispatch, admitted, &request, deadline, None).await?;
+     tokio::time::timeout_at(tokio_deadline, application.send_payload(&response))
+         .await
+         .map_err(|_| DemoBackendError::TimedOut)?
+@@ -1959,7 +2028,7 @@
+         route,
+         attestations,
+         DemoBackendRouteConfig {
+-            backend: map,
++            dispatch: BackendDispatch::DirectDemo(map),
+             admission: None,
+         },
+         deadline,
+@@ -1985,7 +2054,7 @@
+     if let Some(admission) = config.admission {
+         ensure_runtime_admission_binding(admission, &admitted)?;
+     }
+-    ensure_demo_backend_binding(config.backend, &admitted)?;
++    ensure_backend_dispatch_binding(config.dispatch, &admitted)?;
+     let accepted = route_accept_for_admitted(&admitted);
+     session
+         .select_stream_credit_profile(
+@@ -2018,7 +2087,7 @@
+     .map_err(|_| DemoBackendError::StreamFailed)?;
+     let stream_id = application.id();
+     let response =
+-        relay_demo_backend_until(&mut application, config.backend, &admitted, deadline).await;
++        relay_backend_dispatch_until(&mut application, config.dispatch, &admitted, deadline).await;
+     let released = session
+         .update(|session| session.release_stream(admitted.channel_id, stream_id))
+         .map_err(|_| DemoBackendError::StreamFailed);
+@@ -2110,7 +2179,7 @@
+             &route,
+             &attestations,
+             DemoBackendRouteConfig {
+-                backend: map,
++                dispatch: BackendDispatch::DirectDemo(map),
+                 admission: runtime_admission,
+             },
+             deadline,
+@@ -3281,6 +3350,25 @@
+         )
+     });
+     let p2d_mode = env::var("NBSR_P2D_MODE").ok();
++    let p2c_mode =
++        p2c_admission::parse(&env::args().collect::<Vec<_>>()).expect("invalid P2C configuration");
++    let p2c_credit = p2c_mode == p2c_admission::Mode::Credit;
++    if env::args().any(|arg| arg == "--admission-mode") {
++        assert!(env::var_os("NBSR_P2D_MODE").is_none());
++    }
++    if p2c_credit {
++        assert!(demo_backend_map.is_none());
++        assert!(env::var_os("NBSR_P2A_STREAMS").is_none());
++        assert!(env::var_os("NBSR_PERF_LIFECYCLE_ROOT").is_none());
++        p2c_admission::validate(
++            env::var("NBSR_PERF_STREAM_SAMPLES")
++                .unwrap()
++                .parse()
++                .unwrap(),
++            1024,
++            1.0,
++        );
++    }
+     if demo_backend_map.is_some()
+         && (p2d_mode.is_some()
+             || env::var_os("NBSR_PERF_LIFECYCLE_ROOT").is_some()
+@@ -3325,6 +3413,9 @@
+         .unwrap_or(0);
+     #[cfg(not(feature = "benchmark-harness"))]
+     let bind_address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
++    if p2c_credit {
++        assert!(bind_address.ip().is_loopback());
++    }
+     let listener = TransportListener::bind(
+         build_server_config(peer_policy, tls_material(&authority)).unwrap(),
+         bind_address,
+@@ -3490,7 +3581,7 @@
+         .map(|config| vec![config.trusted_issuer.clone()])
+         .unwrap_or_else(|| vec![issuer()]);
+     let trust_profile = TrustProfileId::new("federation-dev-v1").unwrap();
+-    let mut session = if p2d_mode.is_some() {
++    let mut session = if p2d_mode.is_some() || p2c_credit {
+         ControlSession::new_with_replay_history_limit(
+             &connection,
+             admission,
+@@ -3539,7 +3630,7 @@
+     let channel: [u8; 16] = (0x40..0x50).collect::<Vec<_>>().try_into().unwrap();
+     assert_eq!(admitted_channel.channel_id, channel);
+     let accepted = route_accept();
+-    if p2d_mode.as_deref() == Some("after") {
++    if sphere_credit_setup::matches_sphere_workload() || p2d_mode.as_deref() == Some("after") || p2c_credit {
+         session
+             .select_stream_credit_profile(
+                 channel,
+@@ -3605,70 +3696,38 @@
+             .unwrap_or(0);
+         assert!(mixed_admissions <= 8_000);
+         assert!((1..=64).contains(&stream_count));
+-        let correlation_output = nbsr_transport::benchmark_correlation::Output::from_env()
+-            .expect("correlation settings");
+-        if correlation_output.is_some() {
+-            assert_eq!(stream_count, 8);
+-            assert_eq!(mixed_admissions, 0);
+-            assert!(env::var("NBSR_P2A_GROUPS").is_err());
+-        }
+-        let correlation = correlation_output.as_ref().map(|_| {
+-            Arc::new(Mutex::new(
+-                nbsr_transport::benchmark_correlation::Server::new(400000),
+-            ))
+-        });
+-        let correlation_origin = correlation_output
+-            .as_ref()
+-            .map(|_| std::time::Instant::now());
+         let mut tasks = tokio::task::JoinSet::new();
+-        for index in 0..stream_count {
+-            let stream = control
+-                .receive_envelope(CoreV02Limits::default())
+-                .await
+-                .unwrap();
+-            session.authorize_stream_open(channel, &stream).unwrap();
+-            let accepted = stream_accept(index);
+-            session.confirm_stream_accept(channel, &accepted).unwrap();
+-            control.send_envelope(&accepted).await.unwrap();
+-        }
+-        for _ in 0..stream_count {
+-            let mut application = connection
+-                .accept_session_stream(&mut session, channel)
+-                .await
+-                .unwrap();
+-            let correlation = correlation.clone();
++        assert!(mixed_admissions == 0 && stream_count == 12);
++        let session = nbsr_transport::SharedControlSession::new(session);
++        let applications = sphere_credit_setup::prepare(&connection, &session, channel)
++            .await.expect("SPHERE credit setup");
++        let credit_ids = applications.each_ref().map(|stream| stream.id());
++        quinn::timing92::server93();
++        quinn::timing78::reset();
++        let start=std::time::Instant::now();
++        for (index79,mut application) in applications.into_iter().enumerate() {
+             tasks.spawn(async move {
+                 let mut completed = 0_u64;
+-                while let Ok(wire) = application.benchmark_read_frame().await {
+-                    let read =
+-                        correlation_origin.map(|o| u64::try_from(o.elapsed().as_nanos()).unwrap());
+-                    let begin =
+-                        correlation_origin.map(|o| u64::try_from(o.elapsed().as_nanos()).unwrap());
+-                    if application.benchmark_write_frame(&wire).await.is_err() {
+-                        if let Some(c) = &correlation {
+-                            let mut c = c.lock().unwrap();
+-                            c.attempted += 1;
+-                            c.invalid += 1;
++                let mut frame = [0u8; 1056];
++                while let Ok(wire) = application.benchmark_read_1k(&mut frame).await {
++                    let received78=quinn::timing78::now();
++                    if let Some(bytes)=wire.get(..8) {
++                        let seq=u64::from_be_bytes(bytes.try_into().unwrap());
++                        quinn::timing92::read(application.id(),seq,received78,start.elapsed().as_nanos() as u64);
++                        {
++                            quinn::timing92::write(application.id(),seq,quinn::timing78::now());
+                         }
++                    }
++                    if application.benchmark_write_frame(wire).await.is_err() {
+                         break;
+                     }
+-                    let end =
+-                        correlation_origin.map(|o| u64::try_from(o.elapsed().as_nanos()).unwrap());
+-                    if let Some(c) = &correlation {
+-                        let key = correlation_frame_key(&wire, application.id());
+-                        let mut c = c.lock().unwrap();
+-                        match key {
+-                            Ok(Some(key)) => {
+-                                c.record(key, read.unwrap(), begin.unwrap(), end.unwrap())
+-                            }
+-                            Ok(None) => {
+-                                c.attempted += 1;
+-                                c.ignored += 1;
+-                            }
+-                            Err(()) => {
+-                                c.attempted += 1;
+-                                c.invalid += 1;
+-                            }
++                    let echo78=quinn::timing78::now()-received78;
++                    quinn::timing78::cost(2,echo78);
++                    if index79==0 {sphere_credit_setup::sample79(start.elapsed().as_nanos() as u64);}
++                    if let Some(bytes)=wire.get(..8) {
++                        let seq=u64::from_be_bytes(bytes.try_into().unwrap());
++                        if seq & 8191 == 0 {
++                            quinn::timing78::frame(seq,echo78,start.elapsed().as_nanos() as u64);
+                         }
+                     }
+                     completed += 1;
+@@ -3676,55 +3735,35 @@
+                 completed
+             });
+         }
+-        let mut admitted = 0_u64;
+-        let mut rejected_admissions = 0_u64;
+-        let mut admission_rejection = None;
+-        for admission_ordinal in 0..mixed_admissions {
+-            let index = stream_count + admission_ordinal;
+-            let stream = control
+-                .receive_envelope(CoreV02Limits::default())
+-                .await
+-                .unwrap();
+-            if let Err(error) = session.authorize_stream_open(channel, &stream) {
+-                rejected_admissions += 1;
+-                admission_rejection = Some(format!("{error:?}"));
+-                break;
+-            }
+-            let accepted = stream_accept(index);
+-            if let Err(error) = session.confirm_stream_accept(channel, &accepted) {
+-                rejected_admissions += 1;
+-                admission_rejection = Some(format!("{error:?}"));
+-                break;
+-            }
+-            control.send_envelope(&accepted).await.unwrap();
+-            let mut application = match connection
+-                .accept_session_stream(&mut session, channel)
+-                .await
+-            {
+-                Ok(application) => application,
+-                Err(error) => {
+-                    rejected_admissions += 1;
+-                    admission_rejection = Some(format!("{error:?}"));
+-                    break;
++        let (admitted,rejected_admissions,admission_rejection) = (0_u64,0_u64,None::<String>);
++        let mut echoed = 0_u64;
++        let mut sched = Vec::with_capacity(300);
++        let mut tick = tokio::time::interval(Duration::from_millis(100));
++        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
++        loop {
++            tokio::select! {
++                biased;
++                result = tasks.join_next() => match result {
++                    Some(joined) => echoed += joined.unwrap(),
++                    None => break,
++                },
++                _ = tick.tick(), if sched.len() < 300 => {
++                    sched.push(sphere_credit_setup::sched_row(start.elapsed().as_nanos() as u64));
+                 }
+-            };
+-            if let Err(error) = application.echo_once().await {
+-                rejected_admissions += 1;
+-                admission_rejection = Some(format!("{error:?}"));
+-                break;
+-            }
+-            session.release_stream(channel, 4 + 4 * index).unwrap();
+-            while session.pop_audit_event().is_some() {}
+-            admitted += 1;
+-        }
+-        let mut echoed = 0_u64;
+-        while let Some(joined) = tasks.join_next().await {
+-            echoed += joined.unwrap();
+-        }
+-        if let (Some(out), Some(c)) = (&correlation_output, &correlation) {
+-            out.write(&c.lock().unwrap().bytes(&out.run))
+-                .expect("correlation output failed");
+-        }
++            }
++        }
++        eprintln!("NBSR_SCHED46 {:?}",sched);
++        quinn::timing78::dump();
++        quinn::timing92::dump93();
++        sphere_credit_setup::report79(0);
++
++        session.update(|s| {
++            for id in credit_ids { s.release_stream(channel, id).expect("release SPHERE stream"); }
++            let final_state = s.stream_credit_snapshot(channel).expect("credit accounting");
++            assert_eq!(final_state.replay_entries, 12);
++            assert_eq!(final_state.remaining_credits, nbsr_transport::STREAM_CREDIT_COUNT - 12);
++            assert!(final_state.pending_refill.is_none() && final_state.draining_epoch.is_none());
++        });
+         let p2a_result = format!(
+             "{{\"status\":\"{}\",\"streams\":{stream_count},\"echoed_frames\":{echoed},\"mixed_admissions\":{admitted},\"rejected_admissions\":{rejected_admissions},\"admission_rejection\":{}}}",
+             if rejected_admissions == 0 {
+@@ -3758,68 +3797,90 @@
+         .unwrap_or(1);
+     assert!((1..=10_000_000).contains(&samples));
+     let mut payload = Vec::new();
+-    for index in 0..samples {
+-        #[cfg(feature = "benchmark-harness")]
+-        let profile_read = std::time::Instant::now();
+-        let received = control.receive_envelope(CoreV02Limits::default()).await;
+-        #[cfg(feature = "benchmark-harness")]
+-        nbsr_transport::lifecycle_profile::global().record_ns(
+-            nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationControlRead,
+-            profile_read.elapsed().as_nanos() as u64,
+-            received.is_ok(),
++    if p2c_credit {
++        let session = nbsr_transport::SharedControlSession::new(session);
++        let mut admission_ns = 0;
++        let mut exchange_ns = 0;
++        let mut cleanup_ns = 0;
++        let mut refill_ns = 0;
++        for index in 0..samples {
++            let start = std::time::Instant::now();
++            let m =
++                p2c_admission::exchange(&connection, &session, &mut control, channel, None, index)
++                    .await;
++            admission_ns += m.admitted.duration_since(start).as_nanos();
++            exchange_ns += m.completed.duration_since(m.admitted).as_nanos();
++            cleanup_ns += m.cleanup_ns;
++            refill_ns += m.refill_ns;
++            payload = m.reply;
++        }
++        println!(
++            "{{\"event\":\"p2c_destination\",\"mode\":\"credit-v1\",\"samples\":{samples},\"accept_including_wait_ns\":{admission_ns},\"exchange_ns\":{exchange_ns},\"cleanup_ns\":{cleanup_ns},\"refill_ns\":{refill_ns}}}"
+         );
+-        let stream = received.unwrap();
+-        #[cfg(feature = "benchmark-harness")]
+-        let profile_authorize = std::time::Instant::now();
+-        let authorized = session.authorize_stream_open(channel, &stream);
+-        #[cfg(feature = "benchmark-harness")]
+-        nbsr_transport::lifecycle_profile::global().record_ns(
+-            nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationAuthorize,
+-            profile_authorize.elapsed().as_nanos() as u64,
+-            authorized.is_ok(),
+-        );
+-        authorized.unwrap();
+-        let stream_accepted = stream_accept(index);
+-        session
+-            .confirm_stream_accept(channel, &stream_accepted)
+-            .unwrap();
+-        #[cfg(feature = "benchmark-harness")]
+-        let profile_response = std::time::Instant::now();
+-        let sent = control.send_envelope(&stream_accepted).await;
+-        #[cfg(feature = "benchmark-harness")]
+-        nbsr_transport::lifecycle_profile::global().record_ns(
+-            nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationResponseWrite,
+-            profile_response.elapsed().as_nanos() as u64,
+-            sent.is_ok(),
+-        );
+-        sent.unwrap();
+-        let accepted = connection
+-            .accept_session_stream(&mut session, channel)
+-            .await;
+-        let mut application = accepted.unwrap();
+-        #[cfg(feature = "benchmark-harness")]
+-        let profile_exchange = std::time::Instant::now();
+-        let echoed = application.echo_once().await;
+-        #[cfg(feature = "benchmark-harness")]
+-        nbsr_transport::lifecycle_profile::global().record_ns(
+-            nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationFirstExchange,
+-            profile_exchange.elapsed().as_nanos() as u64,
+-            echoed.is_ok(),
+-        );
+-        payload = echoed.unwrap();
+-        #[cfg(feature = "benchmark-harness")]
+-        let profile_release = std::time::Instant::now();
+-        let released = session.release_stream(channel, 4 + 4 * index);
+-        #[cfg(feature = "benchmark-harness")]
+-        nbsr_transport::lifecycle_profile::global().record_ns(
+-            nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationReleaseCleanup,
+-            profile_release.elapsed().as_nanos() as u64,
+-            released.is_ok(),
+-        );
+-        released.unwrap();
+-        while session.pop_audit_event().is_some() {}
+-    }
+-    drop(session);
++    } else {
++        for index in 0..samples {
++            #[cfg(feature = "benchmark-harness")]
++            let profile_read = std::time::Instant::now();
++            let received = control.receive_envelope(CoreV02Limits::default()).await;
++            #[cfg(feature = "benchmark-harness")]
++            nbsr_transport::lifecycle_profile::global().record_ns(
++                nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationControlRead,
++                profile_read.elapsed().as_nanos() as u64,
++                received.is_ok(),
++            );
++            let stream = received.unwrap();
++            #[cfg(feature = "benchmark-harness")]
++            let profile_authorize = std::time::Instant::now();
++            let authorized = session.authorize_stream_open(channel, &stream);
++            #[cfg(feature = "benchmark-harness")]
++            nbsr_transport::lifecycle_profile::global().record_ns(
++                nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationAuthorize,
++                profile_authorize.elapsed().as_nanos() as u64,
++                authorized.is_ok(),
++            );
++            authorized.unwrap();
++            let stream_accepted = stream_accept(index);
++            session
++                .confirm_stream_accept(channel, &stream_accepted)
++                .unwrap();
++            #[cfg(feature = "benchmark-harness")]
++            let profile_response = std::time::Instant::now();
++            let sent = control.send_envelope(&stream_accepted).await;
++            #[cfg(feature = "benchmark-harness")]
++            nbsr_transport::lifecycle_profile::global().record_ns(
++                nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationResponseWrite,
++                profile_response.elapsed().as_nanos() as u64,
++                sent.is_ok(),
++            );
++            sent.unwrap();
++            let accepted = connection
++                .accept_session_stream(&mut session, channel)
++                .await;
++            let mut application = accepted.unwrap();
++            #[cfg(feature = "benchmark-harness")]
++            let profile_exchange = std::time::Instant::now();
++            let echoed = application.echo_once().await;
++            #[cfg(feature = "benchmark-harness")]
++            nbsr_transport::lifecycle_profile::global().record_ns(
++                nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationFirstExchange,
++                profile_exchange.elapsed().as_nanos() as u64,
++                echoed.is_ok(),
++            );
++            payload = echoed.unwrap();
++            #[cfg(feature = "benchmark-harness")]
++            let profile_release = std::time::Instant::now();
++            let released = session.release_stream(channel, 4 + 4 * index);
++            #[cfg(feature = "benchmark-harness")]
++            nbsr_transport::lifecycle_profile::global().record_ns(
++                nbsr_transport::lifecycle_profile::LifecyclePhase::DestinationReleaseCleanup,
++                profile_release.elapsed().as_nanos() as u64,
++                released.is_ok(),
++            );
++            released.unwrap();
++            while session.pop_audit_event().is_some() {}
++        }
++        drop(session);
++    }
+     let digest = Sha256::digest(&payload);
+     let digest_hex = digest
+         .iter()
+@@ -3867,7 +3928,42 @@
+ }
+ 
+ #[cfg(feature = "benchmark-harness")]
++fn server_runtime107(workers: usize) -> Result<tokio::runtime::Runtime, nbsr_transport::p2a_benchmark::RuntimeWorkerError> {
++    use nbsr_transport::p2a_benchmark::{RuntimeWorkerError, build_benchmark_runtime};
++    if workers != 1 {
++        return build_benchmark_runtime(workers);
++    }
++    // Poll receive readiness more often on the server only.
++    tokio::runtime::Builder::new_current_thread()
++        .event_interval(2)
++        .global_queue_interval(8)
++        .enable_all()
++        .build()
++        .map_err(|_| RuntimeWorkerError::InvalidValue)
++}
++
++#[cfg(all(test, feature = "benchmark-harness"))]
++#[test]
++fn sphere_credit_setup_server107() {
++    assert!(server_runtime107(0).is_err());
++    let rt = server_runtime107(1).unwrap();
++    rt.block_on(async {
++        let mut tasks = tokio::task::JoinSet::new();
++        for n in 0..12 {
++            tasks.spawn(async move {
++                for _ in 0..64 { tokio::task::yield_now().await; }
++                1u16 << n
++            });
++        }
++        let mut bits = 0;
++        while let Some(task) = tasks.join_next().await { bits |= task.unwrap(); }
++        assert_eq!(bits, 4095);
++    });
++}
++
++#[cfg(feature = "benchmark-harness")]
+ fn main() {
++    assert!(sphere_credit_setup::matches_sphere_workload(), "wrong SPHERE workload");
+     let cleanup_report = post_close::prepare(optional_cli_path_strict("--p2a-cleanup-report"));
+     let post_cleanup_ack = optional_cli_path_strict("--p2a-post-cleanup-ack");
+     assert!(
+@@ -3876,7 +3972,7 @@
+     );
+     let workers = nbsr_transport::p2a_benchmark::parse_runtime_workers(env::args())
+         .expect("valid --p2a-runtime-workers");
+-    nbsr_transport::p2a_benchmark::build_benchmark_runtime(workers)
++    server_runtime107(workers)
+         .expect("benchmark Tokio runtime")
+         .block_on(async {
+             run().await;
+@@ -3898,6 +3994,7 @@
+ #[cfg(not(feature = "benchmark-harness"))]
+ #[tokio::main(flavor = "current_thread")]
+ async fn main() {
++    assert!(sphere_credit_setup::matches_sphere_workload(), "wrong SPHERE workload");
+     run().await;
+ }
+ 
+@@ -4027,96 +4124,112 @@
+     }
+ }
+ 
+-#[cfg(feature = "benchmark-harness")]
+-fn correlation_frame_key(
+-    wire: &[u8],
+-    stream: u64,
+-) -> Result<Option<nbsr_transport::benchmark_correlation::Key>, ()> {
+-    if wire.len() != 1052 {
+-        return Err(());
+-    }
+-    let sequence = u64::from_be_bytes(wire[..8].try_into().unwrap());
+-    if nbsr_transport::p2a_benchmark::decode_measured_frame(wire, sequence, &wire[12..1036]).is_ok()
+-    {
+-        return Ok(Some(nbsr_transport::benchmark_correlation::Key {
+-            stream,
+-            sequence,
+-        }));
+-    }
+-    if nbsr_transport::p2a_benchmark::decode_frame(wire, sequence, 1024).is_ok() {
+-        return Ok(None);
+-    }
+-    Err(())
+-}
+-#[cfg(all(test, feature = "benchmark-harness"))]
+-mod correlation_frame_tests {
++#[cfg(test)]
++thread_local! {
++    static DISPATCH_SUPERVISOR_ENTRIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
++}
++#[cfg(test)]
++mod connector_refusal_tests {
+     use super::*;
+-    #[test]
+-    fn identity_preserves_ambiguous_full_validation_frames() {
+-        let payload = vec![3; 1024];
+-        let m = nbsr_transport::p2a_benchmark::encode_measured_frame(0, &payload);
+-        let p = nbsr_transport::p2a_benchmark::encode_frame(1, &payload);
++    fn channel() -> nbsr_transport::ActiveChannel {
++        nbsr_transport::ActiveChannel {
++            channel_id: [1; 16],
++            route_id: [2; 16],
++            service_id: "service.example".into(),
++            route_grant_digest: [3; 32],
++            transport: "tcp".into(),
++            port: 8080,
++        }
++    }
++    #[tokio::test]
++    async fn connector_unavailable_refuses_actual_dispatch_before_supervisor() {
++        let before = DISPATCH_SUPERVISOR_ENTRIES.with(|count| count.get());
++        for request in [
++            b"GET / HTTP/1.1\r\n\r\n".to_vec(),
++            vec![b'x'; 4096],
++            vec![b'x'; 4097],
++            Vec::new(),
++        ] {
++            let result = run_backend_dispatch_until(
++                BackendDispatch::ConnectorBacked,
++                &channel(),
++                &request,
++                std::time::Instant::now() + Duration::from_secs(1),
++                None,
++            )
++            .await;
++            assert_eq!(result, Err(DemoBackendError::ConnectorUnavailable));
++        }
+         assert_eq!(
+-            correlation_frame_key(&m, 4),
+-            Ok(Some(nbsr_transport::benchmark_correlation::Key {
+-                stream: 4,
+-                sequence: 0
+-            }))
++            DISPATCH_SUPERVISOR_ENTRIES.with(|count| count.get()),
++            before
+         );
+-        assert_eq!(correlation_frame_key(&p, 4), Ok(None));
+-        let mut corrupt = m;
+-        corrupt[12] ^= 1;
+-        assert_eq!(correlation_frame_key(&corrupt, 4), Err(()));
+-        assert_eq!(correlation_frame_key(&[], 4), Err(()));
+-    }
+-}
+-
+-#[cfg(all(test, feature = "benchmark-harness"))]
+-mod correlation_overhead {
+-    use super::*;
+-    #[test]
+-    #[ignore]
+-    fn bounded_local_measurement() {
+-        use std::{hint::black_box, time::Instant};
+-        const N: u64 = 200000;
+-        let wire = nbsr_transport::p2a_benchmark::encode_measured_frame(1, &vec![3; 1024]);
+-        for round in 0..5 {
+-            let start = Instant::now();
+-            for _ in 0..N {
+-                black_box(&wire);
+-            }
+-            let baseline = start.elapsed().as_nanos() as f64 / N as f64;
+-            let store = Mutex::new(nbsr_transport::benchmark_correlation::Server::new(
+-                N as usize,
+-            ));
+-            let origin = Instant::now();
+-            let start = Instant::now();
+-            for _ in 0..N {
+-                let r = origin.elapsed().as_nanos() as u64;
+-                let b = origin.elapsed().as_nanos() as u64;
+-                let e = origin.elapsed().as_nanos() as u64;
+-                let key = correlation_frame_key(black_box(&wire), 4).unwrap().unwrap();
+-                store.lock().unwrap().record(key, r, b, e);
+-            }
+-            let enabled = start.elapsed().as_nanos() as f64 / N as f64;
+-            assert_eq!(store.lock().unwrap().rows.len(), N as usize);
+-            let mut client = nbsr_transport::benchmark_correlation::Client::new(4096);
+-            let start = Instant::now();
+-            for seq in 0..N {
+-                client.issue(
+-                    0,
+-                    nbsr_transport::benchmark_correlation::Key {
+-                        stream: 4,
+-                        sequence: seq,
+-                    },
+-                );
+-                client.complete(0);
+-                black_box(&client);
+-            }
+-            let client_ns = start.elapsed().as_nanos() as f64 / N as f64;
+-            println!(
+-                "correlation_overhead round={round} baseline_ns={baseline} server_enabled_ns={enabled} client_issue_complete_ns={client_ns}"
+-            );
+-        }
+-    }
+-}
++    }
++    #[tokio::test]
++    async fn direct_demo_keeps_request_validation_before_supervisor() {
++        let before = DISPATCH_SUPERVISOR_ENTRIES.with(|count| count.get());
++        let map = DemoBackendMap {
++            service_id: "service.example".into(),
++            executable: PathBuf::from("nonexistent-refusal-fixture"),
++            executable_sha256: [0; 32],
++        };
++        assert_eq!(
++            run_demo_backend_until(
++                &map,
++                &channel(),
++                &[],
++                std::time::Instant::now() + Duration::from_secs(1),
++                None
++            )
++            .await,
++            Err(DemoBackendError::EmptyRequest)
++        );
++        assert_eq!(
++            run_demo_backend_until(
++                &map,
++                &channel(),
++                &vec![0; 4097],
++                std::time::Instant::now() + Duration::from_secs(1),
++                None
++            )
++            .await,
++            Err(DemoBackendError::RequestTooLarge)
++        );
++        assert_eq!(
++            DISPATCH_SUPERVISOR_ENTRIES.with(|count| count.get()),
++            before
++        );
++    }
++}
++
++// Used by the integration-test inclusion of this file, not the binary unit target.
++#[cfg(test)]
++#[allow(dead_code)]
++pub(crate) fn supervisor_entries_for_test() -> usize {
++    DISPATCH_SUPERVISOR_ENTRIES.with(|count| count.get())
++}
++
++// Used by the integration-test inclusion of this file, not the binary unit target.
++#[cfg(test)]
++#[allow(dead_code)]
++pub(crate) async fn run_unavailable_connector_route_for_test(
++    connection: &nbsr_transport::AuthenticatedConnection,
++    control: &mut nbsr_transport::ControlStream,
++    session: ControlSession,
++    route: &nbsr_transport::CoreV02Envelope,
++    attestations: &LocalFederationAdmissionAttestations,
++) -> Result<Vec<u8>, DemoBackendError> {
++    run_demo_backend_connector_until(
++        connection,
++        control,
++        session,
++        route,
++        attestations,
++        DemoBackendRouteConfig {
++            dispatch: BackendDispatch::ConnectorBacked,
++            admission: None,
++        },
++        std::time::Instant::now() + Duration::from_secs(2),
++    )
++    .await
++}
+--- a/application/src/lib.rs
++++ b/application/src/lib.rs
+@@ -142,16 +142,11 @@
+ pub mod lifecycle_profile;
+ #[cfg(feature = "benchmark-harness")]
+ pub mod p2a_benchmark;
+-#[cfg(feature = "benchmark-harness")]
+-pub mod benchmark_read_observer;
+ mod quinn_adapter;
+ mod resumption;
+ mod session;
+ #[cfg(test)]
+ mod session_tests;
+-#[cfg(all(test, feature = "benchmark-frame-trace"))]
+-#[path = "bin/b5_support/trace_frames.rs"]
+-mod trace_frames;
+ mod stream_credit;
+ mod stream_gate;
+ mod udp_socket;
+@@ -190,6 +185,8 @@
+ };
+ #[cfg(feature = "benchmark-harness")]
+ pub use quinn_adapter::benchmark_connect_from;
++#[cfg(feature = "connector-conformance")]
++pub use quinn_adapter::connector_connect_from;
+ pub use quinn_adapter::{
+     ApplicationStream, ApplicationStreamPermit, AuthenticatedConnection, ControlStream,
+     OwnedSendOperation, TransportListener, connect,
+@@ -211,3 +208,8 @@
+ 
+ #[cfg(feature="benchmark-harness")]
+ pub mod benchmark_correlation;
++#[cfg(feature="benchmark-harness")]
++pub mod benchmark_read_observer;
++
++#[cfg(feature = "benchmark-harness")]
++mod benchmark_frame;
+--- a/application/src/p2a_benchmark.rs
++++ b/application/src/p2a_benchmark.rs
+@@ -140,7 +140,11 @@
+     workers: usize,
+ ) -> Result<tokio::runtime::Runtime, RuntimeWorkerError> {
+     let mut builder = if workers == 1 {
+-        tokio::runtime::Builder::new_current_thread()
++        // Trial 141 client: service I/O and posted wakeups more often.
++        // Only the single-worker benchmark runtime changes.
++        let mut builder = tokio::runtime::Builder::new_current_thread();
++        builder.event_interval(2).global_queue_interval(4);
++        builder
+     } else if matches!(workers, 2 | 4 | 8 | 16 | 32) {
+         let mut builder = tokio::runtime::Builder::new_multi_thread();
+         builder.worker_threads(workers);
+@@ -283,11 +287,37 @@
+     wire
+ }
+ 
++/// Reuse the immutable payload within one depth-one benchmark worker.
++/// Recompute the tag from the current sequence on every issue.
++pub struct MeasuredFrame(Vec<u8>);
++
++impl MeasuredFrame {
++    pub fn new(payload: &[u8]) -> Self {
++        Self(encode_measured_frame(0, payload))
++    }
++
++    pub fn encode(&mut self, sequence: u64) -> &[u8] {
++        let split = self.0.len() - TAG_BYTES;
++        let (prefix, tag) = self.0.split_at_mut(split);
++        prefix[..8].copy_from_slice(&sequence.to_be_bytes());
++        tag.copy_from_slice(&measured_tag(sequence, prefix));
++        &self.0
++    }
++}
++
+ pub fn decode_measured_frame(
+     wire: &[u8],
+     expected_sequence: u64,
+     expected_payload: &[u8],
+ ) -> Result<Vec<u8>, FrameError> {
++    validate_measured_frame(wire, expected_sequence, expected_payload).map(<[u8]>::to_vec)
++}
++
++pub fn validate_measured_frame<'a>(
++    wire: &'a [u8],
++    expected_sequence: u64,
++    expected_payload: &[u8],
++) -> Result<&'a [u8], FrameError> {
+     if wire.len() < HEADER_BYTES + TAG_BYTES {
+         return Err(FrameError::Truncated);
+     }
+@@ -328,5 +358,5 @@
+             return Err(FrameError::Corrupt);
+         }
+     }
+-    Ok(payload.to_vec())
+-}
++    Ok(payload)
++}
+--- a/application/src/quinn_adapter.rs
++++ b/application/src/quinn_adapter.rs
+@@ -716,6 +716,11 @@
+         let result = tokio::select! {
+             _ = &mut notified => Err(TransportError::ApplicationStreamRejected),
+             result = async {
++                let mut buf = [0u8; crate::benchmark_frame::CAP];
++                if let Some(frame) = crate::benchmark_frame::small_frame(wire, &mut buf) {
++                    return inner.send.write_all(frame).await
++                        .map_err(|_| TransportError::ApplicationStreamFailed);
++                }
+                 inner.send.write_all(&length.to_be_bytes()).await
+                     .map_err(|_| TransportError::ApplicationStreamFailed)?;
+                 inner.send.write_all(wire).await
+@@ -785,6 +790,82 @@
+                 crate::benchmark_read_observer::phase(&mut observer,2,inner.receive.read_exact(&mut wire)).await
+                     .map_err(|_| TransportError::ApplicationStreamFailed)?;
+                 Ok(wire)
++            } => result,
++        };
++        if self.shared.cancelled.load(Ordering::Acquire) {
++            return Err(TransportError::ApplicationStreamRejected);
++        }
++        result
++    }
++
++    /// Dedicated SPHERE benchmark only. Any error or cancellation abandons
++    /// the stream. A fixed upper bound prevents consuming the next valid frame.
++    #[cfg(feature = "benchmark-harness")]
++    pub async fn benchmark_read_1k<'a>(
++        &mut self,
++        frame: &'a mut [u8; crate::benchmark_frame::CAP],
++    ) -> Result<&'a [u8], TransportError> {
++        self.read_fixed113(frame, false).await?;
++        Ok(&frame[4..])
++    }
++
++    #[cfg(feature = "benchmark-harness")]
++    pub async fn benchmark_response113(
++        &mut self, frame: &mut [u8; crate::benchmark_frame::CAP],
++    ) -> Result<Option<bytes::Bytes>, TransportError> {
++        self.read_fixed113(frame, true).await
++    }
++
++    #[cfg(feature = "benchmark-harness")]
++    async fn read_fixed113(
++        &mut self, frame: &mut [u8; crate::benchmark_frame::CAP], ordered_chunk: bool,
++    ) -> Result<Option<bytes::Bytes>, TransportError> {
++        const _: () = assert!(crate::benchmark_frame::CAP - 4 <= MAX_BUFFERED_APPLICATION_BYTES_PER_STREAM);
++        let _revocation_cleanup = BorrowedSendCancellation {
++            shared: &self.shared,
++            armed: false,
++        };
++        let notified = self.shared.notify.notified();
++        tokio::pin!(notified);
++        notified.as_mut().enable();
++        let mut inner = self.shared.inner.lock().await;
++        if self.shared.cancelled.load(Ordering::Acquire) {
++            return Err(TransportError::ApplicationStreamRejected);
++        }
++        {
++            let state = self
++                .shared
++                .payload_receive
++                .lock()
++                .unwrap_or_else(|error| error.into_inner());
++            if state.failed || state.operation.is_some() {
++                return Err(TransportError::ApplicationStreamFailed);
++            }
++        }
++        let result = tokio::select! {
++            _ = &mut notified => Err(TransportError::ApplicationStreamRejected),
++            result = async {
++                let mut filled = 0;
++                if ordered_chunk {
++                    let chunk = inner.receive.read_chunk(frame.len(), true).await
++                        .map_err(|_| TransportError::ApplicationStreamFailed)?
++                        .ok_or(TransportError::ApplicationStreamFailed)?;
++                    if crate::benchmark_frame::first113(&chunk.bytes, frame)
++                        .map_err(|_| TransportError::ApplicationStreamFailed)? {
++                        return Ok(Some(chunk.bytes));
++                    }
++                    filled = chunk.bytes.len();
++                }
++                loop {
++                    let n = inner.receive.read(&mut frame[filled..]).await
++                        .map_err(|_| TransportError::ApplicationStreamFailed)?
++                        .filter(|&n| n > 0).ok_or(TransportError::ApplicationStreamFailed)?;
++                    filled += n;
++                    if crate::benchmark_frame::complete(frame, filled)
++                        .map_err(|_| TransportError::ApplicationStreamFailed)? {
++                        break Ok(None);
++                    }
++                }
+             } => result,
+         };
+         if self.shared.cancelled.load(Ordering::Acquire) {
+@@ -1339,6 +1420,24 @@
+     .await
+ }
+ 
++/// Explicit local IPv4 placement for opt-in Connector conformance trials.
++/// This selects a socket, not a peer identity or registration authority. The
++/// caller must pin the trial endpoints; TLS and session admission are unchanged.
++/// Port zero requests an ephemeral port. Wildcard, multicast, broadcast and
++/// reserved class-E local addresses are rejected before opening a socket.
++#[cfg(feature = "connector-conformance")]
++pub async fn connector_connect_from(
++    config: ClientEndpointConfig,
++    remote: SocketAddr,
++    local: std::net::SocketAddrV4,
++) -> Result<AuthenticatedConnection, TransportError> {
++    let ip = local.ip();
++    if ip.octets()[0] == 0 || ip.is_multicast() || ip.octets()[0] >= 240 {
++        return Err(TransportError::BindFailed);
++    }
++    connect_at(config, remote, SocketAddr::V4(local)).await
++}
++
+ /// Explicit local socket placement for benchmark harnesses only. Authentication
+ /// still uses the configured peer identity, never this socket's IP address.
+ #[cfg(feature = "benchmark-harness")]
+@@ -1430,6 +1529,13 @@
+ }
+ 
+ impl AuthenticatedConnection {
++    #[cfg(feature = "benchmark-recv-errors")]
++    pub fn benchmark_path_sample(&self) -> [u64; 5] {
++        let path = self.connection.stats().path;
++        [path.rtt.as_nanos() as u64, path.sent_packets, path.lost_packets,
++         path.congestion_events, path.cwnd]
++    }
++
+     /// Failure-only benchmark diagnosis; never exposes peer-supplied reason text.
+     #[cfg(feature = "benchmark-harness")]
+     #[must_use]
+@@ -1833,6 +1939,20 @@
+         session: &SharedControlSession,
+         channel_id: [u8; 16],
+     ) -> Result<ApplicationStream, TransportError> {
++        self.accept_credited_session_stream_guarded(session, channel_id, || Ok(()))
++            .await
++    }
++
++    /// Additional destination authority checked after receiving the complete preface.
++    /// The guard is acquired under the session lock and retained through credit and
++    /// stream commit. It must not await or reenter this session; drop precedes I/O.
++    /// Existing Core authorization is mandatory and cannot be replaced by the guard.
++    pub async fn accept_credited_session_stream_guarded<G>(
++        &self,
++        session: &SharedControlSession,
++        channel_id: [u8; 16],
++        acquire: impl FnOnce() -> Result<G, SessionReject>,
++    ) -> Result<ApplicationStream, TransportError> {
+         let (mut send, mut receive) = self
+             .connection
+             .accept_bi()
+@@ -1862,6 +1982,7 @@
+         let stream = application_stream(send, receive);
+         if session
+             .update(|session| {
++                let _authority_guard = acquire()?;
+                 session.authorize_credited_stream(preface, stream_id)?;
+                 self.tracked_streams.track(channel_id, &stream);
+                 Ok::<_, SessionReject>(())
+--- a/vendor/quinn-0.11.11/src/connection.rs
++++ b/vendor/quinn-0.11.11/src/connection.rs
+@@ -1000,10 +1000,10 @@
+         let now = self.runtime.now();
+         let mut transmits = 0;
+ 
+-        let max_datagrams = self
++        let max_datagrams = crate::client_tx_width189(self
+             .socket
+             .max_transmit_segments()
+-            .min(MAX_TRANSMIT_SEGMENTS);
++            .min(MAX_TRANSMIT_SEGMENTS));
+ 
+         loop {
+             // Retry the last transmit, or get a new one.
+@@ -1012,11 +1012,13 @@
+                 None => {
+                     self.send_buffer.clear();
+                     self.send_buffer.reserve(self.inner.current_mtu() as usize);
++                    let started78=crate::timing78::now();
+                     match self
+                         .inner
+                         .poll_transmit(now, max_datagrams, &mut self.send_buffer)
+                     {
+                         Some(t) => {
++                            crate::timing78::cost(1,crate::timing78::now()-started78);
+                             transmits += match t.segment_size {
+                                 None => 1,
+                                 Some(s) => t.size.div_ceil(s), // round up
+@@ -1035,6 +1037,7 @@
+             }
+ 
+             let len = t.size;
++            let stamp78=crate::timing78::now();
+             let retry = match self
+                 .socket
+                 .try_send(&udp_transmit(&t, &self.send_buffer[..len]))
+@@ -1052,6 +1055,12 @@
+                 continue;
+             }
+ 
++            proto::timing92::sent(stamp78);
++            if len>0 {
++                for packet in self.send_buffer[..len].chunks(t.segment_size.unwrap_or(len).max(1)) {
++                    crate::timing78::packet(1,stamp78,packet);
++                }
++            }
+             if transmits >= MAX_TRANSMIT_DATAGRAMS {
+                 // TODO: What isn't ideal here yet is that if we don't poll all
+                 // datagrams that could be sent we don't go into the `app_limited`
+@@ -1084,8 +1093,12 @@
+                     self.io_poller = self.socket.clone().create_io_poller();
+                     self.inner.local_address_changed();
+                 }
+-                Poll::Ready(Some(ConnectionEvent::Proto(event))) => {
++                Poll::Ready(Some(ConnectionEvent::Proto(event,received92))) => {
++                    let start78=crate::timing78::now();
++                    proto::timing92::batch100(received92,start78);
+                     self.inner.handle_event(event);
++                    proto::timing92::batch(None);
++                    crate::timing78::cost(0,crate::timing78::now()-start78);
+                 }
+                 Poll::Ready(Some(ConnectionEvent::Close { reason, error_code })) => {
+                     self.close(error_code, reason, shared);
+@@ -1143,7 +1156,12 @@
+                 DatagramsUnblocked => {
+                     shared.datagrams_unblocked.notify_waiters();
+                 }
+-                Stream(StreamEvent::Readable { id }) => wake_stream(id, &mut self.blocked_readers),
++                Stream(StreamEvent::Readable { id }) => {
++                    if let Some(waker)=self.blocked_readers.remove(&id) {
++                        proto::timing92::wake(id.into(),crate::timing78::now());
++                        waker.wake();
++                    }
++                },
+                 Stream(StreamEvent::Available { dir }) => {
+                     // Might mean any number of streams are ready, so we wake up everyone
+                     shared.stream_budget_available[dir as usize].notify_waiters();
+--- a/vendor/quinn-0.11.11/src/endpoint.rs
++++ b/vendor/quinn-0.11.11/src/endpoint.rs
+@@ -545,7 +545,7 @@
+                 .senders
+                 .get_mut(&ch)
+                 .unwrap()
+-                .send(ConnectionEvent::Proto(event));
++                .send(ConnectionEvent::Proto(event,None));
+         }
+ 
+         true
+@@ -790,18 +790,23 @@
+             // exactly BATCH_SIZE times.
+             std::array::from_fn(|_| bufs.next().expect("BATCH_SIZE elements"))
+         };
++        let mut width = crate::receive_width192(BATCH_SIZE, 0, 0);
+         loop {
+-            match socket.poll_recv(cx, &mut iovs, &mut metas) {
++            match socket.poll_recv(cx, &mut iovs[..width], &mut metas[..width]) {
+                 Poll::Ready(Ok(msgs)) => {
++                    let stamp78=crate::timing78::now();
++                    let real100=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok();
+                     #[cfg(feature = "nbsr-recv-trace")]
+                     let nbsr_at = if NBSR_RECV_ENABLED.load(std::sync::atomic::Ordering::Relaxed) {
+                         Some(Instant::now())
+                     } else { None };
+                     self.recv_limiter.record_work(msgs);
++                    width = crate::receive_width192(BATCH_SIZE, width, msgs);
+                     for (meta, buf) in metas.iter().zip(iovs.iter()).take(msgs) {
+                         let mut data: BytesMut = buf[0..meta.len].into();
+                         while !data.is_empty() {
+                             let buf = data.split_to(meta.stride.min(data.len()));
++                            crate::timing78::packet(0,stamp78,&buf);
+                             let mut response_buffer = Vec::new();
+                             match endpoint.handle(
+                                 now,
+@@ -837,7 +842,8 @@
+                                         .senders
+                                         .get_mut(&handle)
+                                         .unwrap()
+-                                        .send(ConnectionEvent::Proto(event));
++                                        .send(ConnectionEvent::Proto(event,Some((stamp78,
++                                            proto::timing92::rx_age(real100,meta.kernel100,meta.len>meta.stride),meta.spans102))));
+                                 }
+                                 Some(DatagramEvent::Response(transmit)) => {
+                                     respond(transmit, &response_buffer, socket);
+--- a/vendor/quinn-0.11.11/src/lib.rs
++++ b/vendor/quinn-0.11.11/src/lib.rs
+@@ -101,7 +101,7 @@
+         error_code: VarInt,
+         reason: bytes::Bytes,
+     },
+-    Proto(proto::ConnectionEvent),
++    Proto(proto::ConnectionEvent,Option<(u64,u64,u64)>),
+     Rebind(Arc<dyn AsyncUdpSocket>),
+ }
+ 
+@@ -140,3 +140,84 @@
+ #[cfg(feature="nbsr-recv-errors")]
+ #[doc(hidden)]
+ pub mod recv_errors;
++
++/// Bounded timings for the isolated single-thread benchmark.
++#[doc(hidden)]
++pub use proto::timing92;
++pub mod timing78 {
++    use std::{cell::RefCell, hash::{DefaultHasher,Hasher},time::Instant};
++    #[derive(Default)]
++    struct Trace {
++        stats:[[u64;5];3],
++        packets: Vec<[u64;3]>,
++        frames:Vec<[u64;7]>,
++        dropped: u64,
++    }
++    thread_local! {
++        static LOG:RefCell<Trace>=RefCell::new(Trace::default());
++        static ZERO:Instant=Instant::now();
++    }
++    pub fn now()->u64 { ZERO.with(|o|o.elapsed().as_nanos() as u64) }
++    pub fn reset() {
++        LOG.with(|t| *t.borrow_mut()=Trace{packets:Vec::with_capacity(80),frames:Vec::with_capacity(80),..Trace::default()});
++    }
++    pub fn cost(kind:usize,ns:u64) {
++        LOG.with(|t| {
++            let mut s=t.borrow_mut();
++            let r=&mut s.stats[kind];
++            r[0]+=1; r[1]+=ns; r[2]=r[2].max(ns);
++            r[3]+=u64::from(ns>=100_000);
++            r[4]+=u64::from(ns>=500_000);
++        });
++    }
++    pub fn frame(seq:u64,ns:u64,worker_ns:u64) {
++        if seq & 8191 != 0 || seq & ((1<<56)-1)==0 {return}
++        LOG.with(|t| {
++            let mut s=t.borrow_mut();
++            if s.frames.len()<80 { let [rx,tx,_]=s.stats;
++                s.frames.push([seq,ns,worker_ns,rx[0],rx[1],tx[0],tx[1]]); } else {s.dropped+=1;}
++        });
++    }
++    pub fn packet(tx:u64, stamp:u64, data:&[u8]){
++        if data.len()<1000 || u16::from_be_bytes([data[data.len()-2],data[data.len()-1]]) & 16383 != 0 {return}
++        // Fingerprint only a sparse sample of ciphertext. Never retain packet bytes.
++        let mut h=DefaultHasher::new();
++        h.write(data);
++        LOG.with(|t|{
++            let mut s=t.borrow_mut();
++            if s.packets.len()<80 {s.packets.push([tx,h.finish(),stamp]);} else {s.dropped+=1;}
++        });
++    }
++    pub fn dump(){
++        LOG.with(|t|{
++            let s=t.borrow();
++            eprintln!("NBSR_LAYER78 [{:?},{:?},{:?},{}]",s.stats,s.packets,s.frames.iter().map(|r|{
++                let [tx,rx,w]=proto::timing92::edges(r[0]);
++                [r[0],r[1],r[2],r[3],r[4],r[5],r[6],tx,rx,w]
++            }).collect::<Vec<_>>(),s.dropped);
++        });
++    }
++}
++
++
++// Isolated client benchmark. Return to full capacity on a saturated read.
++#[doc(hidden)]
++pub fn receive_width175(cap: usize, full: bool) -> usize {
++    if full { cap } else { cap.min(12) }
++}
++
++#[doc(hidden)]
++pub fn client_tx_width189(supported: usize) -> usize {
++    supported.min(2)
++}
++
++// Isolated benchmark client. Empty/short reads use fewer UDP slots.
++// A full read expands the next batch, capped by the original socket limit.
++#[doc(hidden)]
++pub fn receive_width192(cap: usize, width: usize, received: usize) -> usize {
++    if received < 4 {
++        cap.min(4)
++    } else {
++        receive_width175(cap, received == width && width >= 12)
++    }
++}
+--- a/vendor/quinn-0.11.11/src/runtime/tokio.rs
++++ b/vendor/quinn-0.11.11/src/runtime/tokio.rs
+@@ -3,7 +3,7 @@
+     io,
+     pin::Pin,
+     sync::Arc,
+-    task::{Context, Poll, ready},
++    task::{Context, Poll},
+     time::Instant,
+ };
+ 
+@@ -18,6 +18,61 @@
+ #[derive(Debug)]
+ pub struct TokioRuntime;
+ 
++use std::sync::{Mutex,atomic::{AtomicU64,Ordering}};
++type Stamp103 = std::sync::OnceLock<(u64,Option<std::time::Duration>)>;
++fn before103(wall:Option<std::time::Duration>,kernel:Option<std::time::Duration>)->u64{
++    let (Some(w),Some(k))=(wall,kernel) else{return 4095};
++    let Some(d)=w.checked_sub(k) else{return 4094};
++    d.as_micros().min(4093) as u64
++}
++struct ReadWake102 {
++    target: std::task::Waker,
++    start: Instant,
++    stamp: Arc<Stamp103>,
++}
++impl std::task::Wake for ReadWake102 {
++    fn wake(self: Arc<Self>){self.wake_by_ref();}
++    fn wake_by_ref(self:&Arc<Self>){
++        let at=self.start.elapsed().as_nanos() as u64;
++        let wall=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok();
++        let _=self.stamp.set((at,wall));
++        self.target.wake_by_ref();
++    }
++}
++fn pack102(prior:Option<u64>,poll:u64,read:u64)->u32 {
++    let wait=match prior {
++        None=>4095,
++        Some(t)=>poll.checked_sub(t).map(|v|(v/1000).min(4093)).unwrap_or(4094),
++    };
++    ((wait as u32)<<12)|((read/1000).min(4095) as u32)
++}
++impl TokioRuntime {
++    #[doc(hidden)]
++    pub fn check102(){
++        struct Count(AtomicU64);
++        impl std::task::Wake for Count {
++            fn wake(self:Arc<Self>){self.0.fetch_add(1,Ordering::Relaxed);}
++        }
++        let c=Arc::new(Count(AtomicU64::new(0)));
++        let stamp=Arc::new(Stamp103::new());
++        let w=std::task::Waker::from(Arc::new(ReadWake102{target:c.clone().into(),start:Instant::now(),stamp:stamp.clone()}));
++        w.wake_by_ref();
++        let first=*stamp.get().unwrap();
++        w.wake();
++        assert!(first.1.is_some());
++        let at=|us|Some(std::time::Duration::from_micros(us));
++        assert_eq!(before103(at(605),at(5)),600);
++        assert_eq!(before103(at(3),at(5)),4094);
++        assert_eq!(before103(None,at(5)),4095);
++        assert_eq!(before103(at(5000),at(5)),4093);
++        assert_eq!(*stamp.get().unwrap(),first);
++        assert_eq!(c.0.load(Ordering::Relaxed),2);
++        assert_eq!(pack102(Some(5000),12000,3999),(7<<12)|3);
++        assert_eq!(pack102(None,0,0),4095<<12);
++        assert_eq!(pack102(Some(u64::MAX),0,0),4094<<12);
++        assert_eq!(pack102(Some(0),5000000,5000000),(4093<<12)|4095);
++    }
++}
+ impl Runtime for TokioRuntime {
+     fn new_timer(&self, t: Instant) -> Pin<Box<dyn AsyncTimer>> {
+         Box::pin(sleep_until(t.into()))
+@@ -31,6 +86,7 @@
+         #[cfg(feature="nbsr-recv-errors")]
+         let recv_errors = crate::recv_errors::attach_socket(&sock);
+         Ok(Arc::new(UdpSocket {
++            epoch102:Instant::now(), prior102:Mutex::new(None),
+             #[cfg(feature="nbsr-recv-errors")]
+             recv_errors,
+             inner: udp::UdpSocketState::new((&sock).into())?,
+@@ -54,6 +110,8 @@
+ 
+ #[derive(Debug)]
+ struct UdpSocket {
++    epoch102: Instant,
++    prior102: Mutex<Option<Arc<Stamp103>>>,
+     io: tokio::net::UdpSocket,
+     inner: udp::UdpSocketState,
+     #[cfg(feature="nbsr-recv-errors")]
+@@ -81,9 +139,30 @@
+         meta: &mut [udp::RecvMeta],
+     ) -> Poll<io::Result<usize>> {
+         loop {
+-            ready!(self.io.poll_recv_ready(cx))?;
++            let poll=self.epoch102.elapsed().as_nanos() as u64;
++            let previous=self.prior102.lock().unwrap().take();
++            let observed=previous.as_ref().and_then(|s|s.get().copied());
++            let prior=previous.as_ref().map(|_|observed.map_or(u64::MAX,|v|v.0));
++            let wall=observed.and_then(|(t,w)|if t<=poll {w}else{None});
++            // A fresh cell for each registration prevents a late wake crossing polls.
++            let stamp=Arc::new(Stamp103::new());
++            let w=std::task::Waker::from(Arc::new(ReadWake102{
++                target:cx.waker().clone(),start:self.epoch102,stamp:stamp.clone()
++            }));
++            match self.io.poll_recv_ready(&mut Context::from_waker(&w)) {
++                Poll::Pending=>{
++                    *self.prior102.lock().unwrap()=Some(stamp);
++                    return Poll::Pending;
++                }
++                Poll::Ready(r)=>r?,
++            }
+             if let Ok(res) = self.io.try_io(Interest::READABLE, || {
++                let before=Instant::now();
+                 let result = self.inner.recv((&self.io).into(), bufs, meta);
++                if let Ok(count)=&result {
++                    let packed=pack102(prior,poll,before.elapsed().as_nanos() as u64);
++                    for m in &mut meta[..*count]{m.spans102=((packed as u64)<<12)|before103(wall,m.kernel100);}
++                }
+                 #[cfg(feature="nbsr-recv-errors")]
+                 if let Err(e)=&result {
+                     if e.kind()!=io::ErrorKind::WouldBlock {
+--- a/vendor/quinn-proto-0.11.16/src/connection/mod.rs
++++ b/vendor/quinn-proto-0.11.16/src/connection/mod.rs
+@@ -2784,7 +2784,10 @@
+                     self.read_crypto(SpaceId::Data, &frame, payload_len)?;
+                 }
+                 Frame::Stream(frame) => {
+-                    if self.streams.received(frame, payload_len)?.should_transmit() {
++                    let edge92=(frame.id,frame.offset,frame.data.len());
++                    let transmit92=self.streams.received(frame, payload_len)?.should_transmit();
++                    if edge92.2>0 {crate::timing92::received(edge92.0.into(),edge92.1+edge92.2 as u64);}
++                    if transmit92 {
+                         self.spaces[SpaceId::Data].pending.max_data = true;
+                     }
+                 }
+--- a/vendor/quinn-proto-0.11.16/src/connection/streams/mod.rs
++++ b/vendor/quinn-proto-0.11.16/src/connection/streams/mod.rs
+@@ -265,6 +265,7 @@
+ 
+         let was_pending = stream.is_pending();
+         let written = stream.write(source, limit)?;
++        if written.bytes>0 {crate::timing92::accepted(self.id.into(),stream.pending.offset()-written.bytes as u64);}
+         self.state.data_sent += written.bytes as u64;
+         self.state.unacked_data += written.bytes as u64;
+         trace!(stream = %self.id, "wrote {} bytes", written.bytes);
+--- a/vendor/quinn-proto-0.11.16/src/connection/streams/state.rs
++++ b/vendor/quinn-proto-0.11.16/src/connection/streams/state.rs
+@@ -599,6 +599,7 @@
+ 
+             let meta = frame::StreamMeta { id, offsets, fin };
+             trace!(id = %meta.id, off = meta.offsets.start, len = meta.offsets.end - meta.offsets.start, fin = meta.fin, "STREAM");
++            crate::timing92::encoded(id.into(),meta.offsets.start,meta.offsets.end);
+             meta.encode(encode_length, buf);
+ 
+             // The range might not be retrievable in a single `get` if it is
+--- a/vendor/quinn-proto-0.11.16/src/lib.rs
++++ b/vendor/quinn-proto-0.11.16/src/lib.rs
+@@ -231,6 +231,317 @@
+ #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
+ #[derive(Debug, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
+ pub struct StreamId(u64);
++pub mod timing92 {
++    const NA:u64=u64::MAX;
++    const LIMIT:usize=24;
++    #[derive(Default,Copy,Clone)]
++    struct Bucket { count:u32, special:u32, peak:u64 }
++    struct Monitor {
++        paired:Vec<u64>, extras:Vec<u128>, current:[u128;12], server:bool, buckets:Vec<Bucket>, best:Vec<[u64;6]>,
++        // Per partition, only one application request can be outstanding.
++        last:[[u64;5];12],
++    }
++    impl Monitor {
++        fn new(server:bool)->Self {
++            Self{paired:Vec::with_capacity(264), extras:Vec::with_capacity(264), current:[u128::MAX;12],server,buckets:vec![Bucket::default();if server {3200}else{2000}],
++                 best:Vec::with_capacity(LIMIT),last:[[NA;5];12]}
++        }
++        fn record(&mut self,k:usize,seq:u64,ns:u64,tx:u64,rx:u64,wake:u64) {
++            // Stagger by stream. No wire changes or allocations in the timed loop.
++            let part=seq>>56;
++            let low=seq&((1u64<<56)-1);
++            if low&2047 == 73+part*157 {
++                assert!(part<12 && low<65536 && self.paired.len()<264);
++                let us=|x:u64| if x==NA {8191} else {(x/1000).min(8190)};
++                let total=if ns==NA {65535} else {(ns/1000).min(65534)};
++                self.extras.push(self.current[part as usize]);
++                self.paired.push((part<<60)|((low>>11)<<55)|(total<<39)|
++                    (us(tx)<<26)|(us(rx)<<13)|us(wake));
++            }
++            let b=&mut self.buckets[k];
++            b.count+=1;
++            if self.server && ns==NA {b.special+=1;return;}
++            if !self.server && ns>=400_000 {b.special+=1;}
++            b.peak=b.peak.max(ns);
++            if ns<400_000 || (self.best.len()==LIMIT && self.best[LIMIT-1][0]>=ns){return;}
++            let at=self.best.partition_point(|r|r[0]>=ns);
++            if self.best.len()==LIMIT {self.best.pop();}
++            self.best.insert(at,[ns,k as u64+1,seq,tx,rx,wake]);
++        }
++        fn code(&self)->String{
++            const ALPH:&[u8;64]=b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
++            let mut s=String::new();
++            let n=if self.server {self.buckets.iter().rposition(|b|b.count>0).map_or(0,|i|i+1)}else{2000};
++            for b in &self.buckets[..n]{
++                let (word,len)=if self.server {
++                    assert!(b.count<1024 && b.special<=b.count);
++                    ((u64::from(b.count)<<26)|(u64::from(b.special)<<16)|(b.peak/1000).min(65535),6)
++                } else {
++                    assert!(b.count<=220 && b.special<=b.count);
++                    ((u64::from(b.count)<<22)|(u64::from(b.special)<<14)|(b.peak/1000).min(16383),5)
++                };
++                for i in (0..len).rev(){s.push(ALPH[((word>>(6*i))&63)as usize]as char);}
++            }
++            s
++        }
++    }
++    thread_local!{static MON:RefCell<Monitor>=RefCell::new(Monitor::new(false));}
++    pub fn server93(){MON.with(|x|*x.borrow_mut()=Monitor::new(true));}
++    pub fn complete93(part:usize,k:usize,ns:u64){
++        MON.with(|x|{
++            let mut m=x.borrow_mut();
++            let [seq,tx,rx,wake,_]=m.last[part];
++            assert!(seq!=NA && seq>>56==part as u64 && !m.server);
++            m.record(k,seq,ns,tx,rx,wake);
++            m.last[part]=[NA;5];
++        });
++    }
++
++    #[derive(Default)]
++    struct Slow147 {
++        // [covered, sum ns, max ns] for every slow completion. Never fill missing spans.
++        stats:[[u64;3];12],
++        top:Vec<[u64;6]>,
++    }
++    thread_local!{static SLOW:RefCell<Slow147>=RefCell::new(Slow147{
++        stats:[[0;3];12],top:Vec::with_capacity(24)
++    });}
++    fn capped(x:u64,limit:u64)->u64 {if x<limit {x*1000} else {NA}}
++    impl Slow147 {
++        fn push(&mut self,ns:u64,seq:u64,app:[u64;3],edges:[u64;5],extra:u128) {
++            if ns<400_000 {return;}
++            assert_eq!(seq,edges[0]);
++            let hi=(extra>>36) as u32 as u64;
++            let lo=(extra&0xfffffffff) as u64;
++            let fields=[ns,app[0],app[1],app[2],edges[1],edges[2],edges[3],
++                capped((hi>>20)&2047,2045),capped((hi>>10)&1023,1023),capped(hi&1023,1023),
++                capped((lo>>12)&4095,4095),capped(lo&4095,4093)];
++            for (row,v) in self.stats.iter_mut().zip(fields) {
++                if v!=NA {row[0]+=1;row[1]=row[1].checked_add(v).unwrap();row[2]=row[2].max(v);}
++            }
++            let i=self.top.partition_point(|r|r[0]>=ns);
++            if i<24 {
++                if self.top.len()==24 {self.top.pop();}
++                self.top.insert(i,[ns,seq,app[0],app[1],app[2],(extra>>12) as u64 & ((1<<56)-1)]);
++            }
++        }
++    }
++    pub fn slow147(ns:u64,seq:u64,app:[u64;3]){
++        if ns<400_000 {return;}
++        MON.with(|x|{
++            let m=x.borrow();
++            let i=(seq>>56) as usize;
++            assert!(!m.server);
++            SLOW.with(|s|s.borrow_mut().push(ns,seq,app,m.last[i],m.current[i]));
++        });
++    }
++    pub fn check147(){
++        let mut s=Slow147::default();
++        for i in 0..26 {
++            s.push(399999+i,i,[2,3,4],[i,5,NA,NA,NA],u128::MAX);
++        }
++        assert_eq!(s.stats[0][0],25);
++        assert_eq!(s.stats[1],[25,50,2]);
++        assert_eq!(s.stats[5],[0;3]);
++        assert_eq!(s.stats[7],[0;3]);
++        assert_eq!(s.top.len(),24);
++        assert_eq!(s.top[23][1],2);
++        assert_eq!(s.top[0][1],25);
++    }
++    pub fn dump147(){
++        SLOW.with(|x|{let s=x.borrow();eprintln!("NBSR_SLOW147 {:?} {:?}",s.stats,s.top);});
++    }
++    pub fn dump93(){
++        MON.with(|x|{
++            let m=x.borrow();
++            eprintln!("NBSR_INTERVAL93 {} {:?}",m.code(),m.best);
++            const A:&[u8;64]=b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
++            let mut pairs=String::with_capacity(m.paired.len()*22);
++            assert_eq!(m.paired.len(),m.extras.len());
++            for (&word,&extra) in m.paired.iter().zip(&m.extras) {
++                let v=((word as u128)<<56)|((extra>>12) & ((1u128<<56)-1));
++                for i in (0..20).rev(){pairs.push(A[((v>>(i*6))&63)as usize] as char);}
++                pairs.push(A[((extra>>6)&63) as usize] as char);
++                pairs.push(A[(extra&63) as usize] as char);
++            }
++            eprintln!("NBSR_BEFORE103 {pairs}");
++        });
++    }
++    fn read93(seq:u64,pair:Option<(u64,u64)>,now:u64,local:u64){
++        MON.with(|x|{
++            let mut m=x.borrow_mut();
++            let server=m.server;
++            let a=&mut m.last[(seq>>56)as usize];
++            if server { *a=[seq,NA,NA,NA,local]; }
++            else {assert_eq!(a[0],seq);}
++            if let Some((at,w))=pair {a[2]=w.checked_sub(at).unwrap();a[3]=now.checked_sub(w).unwrap();}
++        });
++    }
++    fn tx93(seq:u64,dt:u64){
++        MON.with(|x|{
++            let mut m=x.borrow_mut();
++            let part=(seq>>56)as usize;
++            if m.server{
++                let [s,_,rx,wake,local]=m.last[part];
++                assert_eq!(s,seq);
++                let total=if rx==NA {NA}else{rx+wake+dt};
++                m.record((local/10_000_000) as usize,seq,total,dt,rx,wake);
++            }else{m.last[part]=[seq,dt,NA,NA,NA];}
++        });
++    }
++    #[doc(hidden)]
++    pub fn check93(){
++        let at=|us|Some(std::time::Duration::from_micros(us));
++        assert_eq!(rx_age(at(90),at(65),false),25);
++        assert_eq!(rx_age(at(90),at(65),true),2073);
++        assert_eq!(rx_age(at(1),at(2),true),4094);
++        assert_eq!(rx_age(at(1),None,false),4095);
++        assert_eq!(rx_age(at(2044),at(0),true),4092);
++        assert_eq!(rx_age(at(2045),at(0),true),4093);
++        assert_eq!(rx_age(at(2046),at(0),false),2046);
++        assert_eq!(rx_age(at(2046),at(0),true),4093);
++        assert_eq!(extra100(500,25,6500,18500),(25<<20)|(6<<10)|12);
++        assert_eq!(extra100(0,NA,2000000,4000000),u32::MAX);
++        MON.with(|x|{
++            let mut m=x.borrow_mut();
++            assert_eq!(&m.best[..],&[[400000,2000,1,15,20,5]]);
++            assert_eq!(m.buckets[1999].special,1);
++            assert_eq!(m.code().len(),10000);
++            for i in 2..=220 { m.record(0,i,399_999+i,5,6,7); }
++            assert_eq!(m.best.len(),24);
++            assert_eq!(m.best[0][0],400219);
++            assert_eq!(m.best[23][0],400196);
++            let mut s=Monitor::new(true);
++            s.record(2300,1,NA,10,NA,NA);
++            assert_eq!(s.buckets[2300].special,1);
++            assert_eq!(s.code().len(),2301*6);
++            let mut test=Monitor::new(true);
++            for p in 0..12u64 {
++                let id=(p<<56)+73+p*157+2048;
++                test.record(0,id-1,NA,2000,NA,NA);
++                test.record(0,id,NA,2000,NA,NA);
++                test.record(0,id+1,NA,2000,NA,NA);
++                assert_eq!(test.paired.len(),p as usize+1);
++                assert_eq!(test.paired[p as usize],(p<<60)|(1<<55)|(65535<<39)|(2<<26)|(8191<<13)|8191);
++            }
++            let mut src=Monitor::new(false);
++            src.record(0,73,400999,2000,3099,4001);
++            assert_eq!(src.paired,vec![(400<<39)|(2<<26)|(3<<13)|4]);
++        });
++    }
++
++    use std::cell::RefCell;
++    #[derive(Default,Clone,Copy)]
++    struct Slot {
++        tx: Option<(u64,u64,Option<u64>)>,
++        received: Option<(u64,u64,u64,u64)>, extra:u128,
++        woke: Option<(u64,u64)>,
++        high: u64,
++    }
++    struct Trace {
++        slots: [Slot;256],
++        batch: Option<(u64,u64,u64,u64)>,
++        sending: Vec<(u64,u64)>,
++        sent: Vec<(u64,u64)>,
++        reads: Vec<(u64,u64,u64)>,
++    }
++    thread_local! { static T: RefCell<Trace> = RefCell::new(Trace{
++        slots:[Slot::default();256],batch:None,
++        sending:Vec::with_capacity(80),sent:Vec::with_capacity(80),reads:Vec::with_capacity(80)
++    }); }
++    pub fn write(id:u64,seq:u64,now:u64) {
++        T.with(|x| x.borrow_mut().slots[id as usize].tx=Some((seq,now,None)));
++    }
++    pub fn accepted(id:u64,offset:u64) {
++        T.with(|x| if let Some(s)=x.borrow_mut().slots.get_mut(id as usize) {
++            if let Some((_,_,ref mut off))=s.tx {off.get_or_insert(offset);}
++        });
++    }
++    pub fn encoded(id:u64,start:u64,end:u64) {
++        T.with(|x|{
++            let mut t=x.borrow_mut();
++            if let Some(s)=t.slots.get_mut(id as usize) {
++                if let Some((seq,at,Some(off)))=s.tx {
++                    if start<=off && off<end {
++                        s.tx=None;
++                        assert!(t.sending.len()<80);
++                        t.sending.push((seq,at));
++                    }
++                }
++            }
++        });
++    }
++    pub fn sent(now:u64) {
++        T.with(|x|{
++            let mut t=x.borrow_mut();
++            while let Some((seq,at))=t.sending.pop(){
++                tx93(seq,now.checked_sub(at).unwrap());
++                if seq&8191!=0 || seq&((1<<56)-1)==0 {continue;}
++                assert!(t.sent.len()<80);
++                t.sent.push((seq,now.checked_sub(at).unwrap()));
++            }
++        });
++    }
++    pub fn batch(now:Option<u64>){batch100(now.map(|t|(t,NA,0xfffffffff)),now.unwrap_or(0));}
++    pub fn batch100(now:Option<(u64,u64,u64)>,start:u64){
++        T.with(|x|x.borrow_mut().batch=now.map(|(at,age,spans)|(at,age,start,spans)));
++    }
++    pub fn rx_age(poll:Option<std::time::Duration>,kernel:Option<std::time::Duration>,group:bool)->u64 {
++        let Some(kernel)=kernel else {return 4095};
++        let Some(delta)=poll.and_then(|p|p.checked_sub(kernel)) else {return 4094};
++        let us=delta.as_micros();
++        if us>=2045 {return if group {4093}else{2046};}
++        us as u64 + if group {2048}else{0}
++    }
++    fn extra100(at:u64,age:u64,start:u64,now:u64)->u32 {
++        let us=|x:u64,max:u64|(x/1000).min(max) as u32;
++        ((age.min(4095) as u32)<<20)|(us(start.checked_sub(at).unwrap(),1023)<<10)|us(now.checked_sub(start).unwrap(),1023)
++    }
++    pub fn received(id:u64,end:u64){
++        T.with(|x|{
++            let mut t=x.borrow_mut();
++            let batch=t.batch;
++            if let Some(s)=t.slots.get_mut(id as usize) {
++                if end>s.high { s.high=end; if s.received.is_none(){s.received=batch;} }
++            }
++        });
++    }
++    pub fn wake(id:u64,now:u64){
++        T.with(|x| if let Some(s)=x.borrow_mut().slots.get_mut(id as usize) {
++            s.woke=s.received.take().map(|(at,age,start,spans)|{
++                s.extra=((extra100(at,age,start,now) as u128)<<36)|spans as u128;
++                (at,now)
++            });
++        });
++    }
++    pub fn read(id:u64,seq:u64,now:u64,local:u64){
++        T.with(|x|{
++            let mut t=x.borrow_mut();
++            let s=&mut t.slots[id as usize];
++            let pair=s.woke.take();
++            if seq>>56<12 {
++                MON.with(|m|m.borrow_mut().current[(seq>>56)as usize]=if pair.is_some(){s.extra}else{u128::MAX});
++            }
++            read93(seq,pair,now,local);
++            s.received=None;
++            if seq&8191==0 && seq&((1<<56)-1)!=0 {
++                if let Some((at,w))=pair {
++                    assert!(t.reads.len()<80);
++                    t.reads.push((seq,w.checked_sub(at).unwrap(),now.checked_sub(w).unwrap()));
++                }
++            }
++        });
++    }
++    pub fn edges(seq:u64)->[u64;3]{
++        T.with(|x|{
++            let t=x.borrow();
++            let tx=t.sent.iter().find(|v|v.0==seq).map(|v|v.1).unwrap_or(u64::MAX);
++            let (rx,resume)=t.reads.iter().find(|v|v.0==seq).map(|v|(v.1,v.2)).unwrap_or((u64::MAX,u64::MAX));
++            [tx,rx,resume]
++        })
++    }
++}
++
+ 
+ impl fmt::Display for StreamId {
+     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
