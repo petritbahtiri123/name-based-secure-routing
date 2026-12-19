@@ -1,0 +1,100 @@
+--- a/application/src/bin/wp8_interop_server.rs
++++ b/application/src/bin/wp8_interop_server.rs
+@@ -4277,3 +4277,9 @@
+         assert_eq!(width, expected);
+     }
+ }
++
++#[cfg(all(test, feature = "benchmark-harness"))]
++#[test]
++fn sphere_credit_setup_peak_parts199() {
++    quinn::timing92::check_peak_parts199();
++}
+--- a/vendor/quinn-proto-0.11.16/src/lib.rs
++++ b/vendor/quinn-proto-0.11.16/src/lib.rs
+@@ -235,7 +235,7 @@
+     const NA:u64=u64::MAX;
+     const LIMIT:usize=24;
+     #[derive(Default,Copy,Clone)]
+-    struct Bucket { count:u32, special:u32, peak:u64 }
++    struct Bucket { count:u32, special:u32, peak:u64, tx199:u64, rx199:u64 }
+     struct Monitor {
+         paired:Vec<u64>, extras:Vec<u128>, current:[u128;12], server:bool, buckets:Vec<Bucket>, best:Vec<[u64;6]>,
+         // Per partition, only one application request can be outstanding.
+@@ -262,11 +262,36 @@
+             b.count+=1;
+             if self.server && ns==NA {b.special+=1;return;}
+             if !self.server && ns>=400_000 {b.special+=1;}
+-            b.peak=b.peak.max(ns);
++            if ns > b.peak {
++                b.peak = ns;
++                if self.server {
++                    b.tx199 = tx;
++                    b.rx199 = rx;
++                }
++            }
+             if ns<400_000 || (self.best.len()==LIMIT && self.best[LIMIT-1][0]>=ns){return;}
+             let at=self.best.partition_point(|r|r[0]>=ns);
+             if self.best.len()==LIMIT {self.best.pop();}
+             self.best.insert(at,[ns,k as u64+1,seq,tx,rx,wake]);
++        }
++        // Only encode the peak composition after traffic, at 1/63 resolution.
++        // Both components come from the same request. The remainder includes
++        // wake-to-read plus less than two units of rounding error.
++        fn peak_parts199(&self) -> String {
++            assert!(self.server);
++            const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
++            let len = self.buckets.iter().rposition(|b| b.count != 0).map_or(0, |i| i + 1);
++            let mut result = String::with_capacity(2 * len);
++            for b in &self.buckets[..len] {
++                if b.peak == 0 {
++                    result.push_str("__");
++                    continue;
++                }
++                for n in [b.tx199, b.rx199] {
++                    result.push(ABC[((u128::from(n) * 63) / u128::from(b.peak)) as usize] as char);
++                }
++            }
++            result
+         }
+         fn code(&self)->String{
+             const ALPH:&[u8;64]=b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+@@ -296,6 +321,28 @@
+             m.last[part]=[NA;5];
+         });
+     }
++    #[doc(hidden)]
++    pub fn check_peak_parts199() {
++        let mut test = Monitor::new(true);
++        test.record(0, 1, NA, 10, NA, NA);
++        test.record(2, 2, 126_000, 20_000, 80_000, 26_000);
++        test.record(2, 3, 126_000, 60_000, 50_000, 16_000);
++        test.record(2, 4, 80_000, 10_000, 10_000, 60_000);
++        assert_eq!(test.peak_parts199(), "____Ko");
++        test.record(2, 5, 252_000, 120_000, 128_000, 4_000);
++        test.record(3, 6, 100_000, 0, 0, 100_000);
++        test.record(4, 7, 400_000, 400_000, 0, 0);
++        test.record(5, 8, 400_000, 0, 400_000, 0);
++        test.record(6, 9, 380_000, 40_000, 300_000, 40_000);
++        test.record(6, 10, NA, 10, NA, NA);
++        let before = test.code();
++        assert_eq!(test.peak_parts199(), "____egAA_AA_Gx");
++        assert_eq!(before, test.code());
++        assert_eq!(test.buckets[6].special, 1);
++        assert_eq!(test.best.len(), 2);
++        test.record(3199, 11, 1, 0, 0, 1);
++        assert_eq!(test.peak_parts199().len(), 6400);
++    }
+     pub fn group131(id:u64, ordinal:u64, count:u64)->u64 {
+         if id == 0 || id >= (1<<20) || ordinal == 0 || ordinal > count || count > 16 {return 0;}
+         (id<<8) | ((ordinal-1)<<4) | (count-1)
+@@ -320,6 +367,9 @@
+                 for i in (0..5).rev(){tags.push(A[((v>>(6*i))&63) as usize] as char);}
+             }
+             eprintln!("NBSR_GROUP131 {tags}");
++            if m.server {
++                eprintln!("NBSR_PEAK199 {}", m.peak_parts199());
++            }
+         });
+     }
+     fn read93(seq:u64,pair:Option<(u64,u64)>,now:u64,local:u64){

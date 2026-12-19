@@ -1,7 +1,57 @@
 # SPHERE 22K repeatability check
 
-The three repeats did not meet the three-of-three latency gate. Keep this
-candidate separate from `codex/nbsr-v3-wp0-wp1`.
+Trials 199–201 met the whole-run latency and delivery target three times
+in succession on the same two SPHERE VMs. All three used identical binaries,
+a fresh single-use authorization, 128 paired clock checks and verified cleanup
+of both VMs. Temporary IRQ affinity was restored and checked after each trial.
+
+## Server peak instrumentation, trials 199–201
+
+| Trial | Completed | Missed | Sampled P50 (µs) | Sampled P95 (µs) | Sampled P99 (µs) | ≥400 µs, all requests | Whole-run P99 <400 µs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 199 | 440,000 | 0 | 261.358 | 335.419 | 382.777 | 3,035 | Yes |
+| 200 | 440,000 | 0 | 273.478 | 344.427 | 390.807 | 4,088 | Yes |
+| 201 | 440,000 | 0 | 268.827 | 343.367 | 394.515 | 4,306 | Yes |
+
+The client, workload and security controls were unchanged. The only native
+change from 198 was server instrumentation and its regression. The server
+[build record](evidence/peak-build199.json) and per-trial CSV and JSON files
+retain the classifications separately from delivery PASS. The trial JSON
+groups are [10 ms bins, requests, slow requests]. The suffix is the offset
+in bins used to check sensitivity to alignment. These observations do not
+show that the instrumentation caused a speedup. Run the offline checks from
+this directory with `python -B -m unittest test_connected22k test_peak199`.
+
+Across the three trials, 11,429 of 1,320,000 requests reached 400 µs.
+Trial 201 had the narrowest margin, 94 requests below the 4,400 limit.
+All 60 measured seconds contributed to these counts. Each trial passed
+individually. No QUIC path loss or congestion events were reported.
+
+### Where slow requests clustered
+
+Outside either monitor's possible overlap, with less than 100 µs of observed
+CPU wait for each worker, the table groups client requests by the dominant
+component of the aligned server peak. The 120 µs split predates this series.
+
+| Server peak | 10 ms bins | Slow / completed | Slow rate |
+| --- | ---: | ---: | ---: |
+| Below 120 µs | 3,547 | 3,873 / 780,340 | 0.496% |
+| ≥120 µs, write to send | 944 | 2,193 / 207,680 | 1.056% |
+| ≥120 µs, receive to wake | 509 | 1,355 / 111,980 | 1.210% |
+| ≥120 µs, wake to read | 60 | 154 / 13,200 | 1.167% |
+| ≥120 µs, ambiguous | 165 | 331 / 36,300 | 0.912% |
+
+Write-to-send dominated the most high-peak bins. Receive-to-wake had
+the highest slow rate. Moving the server observations one bin earlier or
+later reduces those rates to 0.655–0.735% and 0.777–0.784%, respectively.
+The association is time-local. Different requests can account for a server
+peak and a slow client result in the same interval. No bins were excluded
+from the whole-run latency gate.
+
+## Original series and first repeats
+
+The first three repeats, 196–198, missed the latency gate. All original
+measurements are retained below.
 
 | Trial | Completed | Missed | Sampled P99 (µs) | ≥400 µs, all requests | Whole-run P99 <400 µs | 10 ms bins with slow requests |
 | --- | ---: | ---: | ---: | ---: | --- | ---: |
@@ -65,3 +115,44 @@ commands, filter, runner digests and build results. The input manifest digest
 uses the original Windows JSON line endings. The CSV and JSON summaries are
 derived evidence. The signed live package, controller, site data and raw
 archives stay local. No command here launches a trial or grants authority.
+
+## Server timing analysis for trials 193–198
+
+[Aggregated observations](evidence/server-peaks193-198.json) use the original
+120 µs server threshold and the existing clock brackets for both VMs. Exclude
+bins that can overlap either periodic monitor. For the low-wait subset also
+require both worker scheduler deltas to be observed and below 100 µs.
+The comparison unit is a 10 ms bin. Slow counts refer to the client threshold
+of 400 µs. Server peak is the maximum local sum of receive-to-wake,
+wake-to-read and write-to-send spans. No one-way latency is inferred.
+
+| Series | All slow | Outside checks | Outside with low waits | Slow rate with server peak ≥120 µs | Slow rate below 120 µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 193–195 | 12,634 | 8,966 | 8,412 | 3,001 / 230,340 (1.303%) | 5,411 / 928,180 (0.583%) |
+| 196–198 | 14,768 | 10,913 | 10,401 | 5,236 / 379,720 (1.379%) | 5,165 / 780,340 (0.662%) |
+
+Of the 2,134 additional slow requests, 1,947 were outside the checks.
+At low waits in 196–198 the ratio was 2.08 in aligned bins. Moving the
+server series one bin earlier or later gave 1.05 and 1.04. This association
+does not identify the cause. Only eight slow requests appeared in the
+1,290 paired markers across six trials. The old traces cannot assign the
+dominant phase of every server peak.
+
+### Optional diagnostic build
+
+From the repository root, use a new directory outside the checkout.
+
+```powershell
+python -B benchmarks/connected22k/materialize.py destination ../fresh-peak-server --trace-peaks
+```
+
+The server stores two extra durations when a peak increases and keeps the
+first observation on a tie. After traffic, it writes NBSR_PEAK199 with two
+base64url characters per bin, up to 3,200 bins. Each character encodes the
+floor of 63 times the share of the peak spent in write-to-send and
+receive-to-wake, respectively. The third share follows from the remainder.
+The decoder in peak199.py checks the corresponding server intervals and
+reports a dominant phase only when its lower bound exceeds both other upper
+bounds. A double underscore marks no positive peak. Partially observed bins
+are flagged. These counters describe one local peak per bin and cannot match
+individual client requests. See the measured series above.

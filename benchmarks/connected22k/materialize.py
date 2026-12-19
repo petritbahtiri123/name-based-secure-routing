@@ -39,7 +39,25 @@ def bind_measured(data, profile):
             .replace(b"192.0.2.1:4433", server + b":" + test_port))
 
 
-def materialize(role, output, profile=None):
+PEAK_PATCH = "5a4e6c8040e812531e400f9d28d932fe2b3c5c499c0080b19647729fca2588a5"
+PEAK_OUTPUTS = {
+    "application/src/bin/wp8_interop_server.rs":
+        "740bbb378c04fa726234ae5bbdd4008b45234e5934113dd72f7a11e75635edd5",
+    "vendor/quinn-proto-0.11.16/src/lib.rs":
+        "249a899fe67b3686303e0f78669db24f7773881547f6e3aeafdb3f2e2631eb21",
+}
+
+
+def apply_patch(tree, patch, digest):
+    src = HERE / f"{patch}.patch"
+    data = checked(src.read_bytes(), digest, src)
+    subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--no-index", "--whitespace=error", "-"],
+                   cwd=tree, input=data, check=True, timeout=15)
+
+
+def materialize(role, output, profile=None, *, trace_peaks=False):
+    if trace_peaks and role != "destination":
+        raise ValueError("Peak traces are server only")
     index = ("source", "destination").index(role)
     manifest = json.loads((HERE / "inventory.json").read_bytes())
     rows = manifest["files"]
@@ -62,10 +80,7 @@ def materialize(role, output, profile=None):
         dest.write_bytes(data.replace(b"\r\n", b"\n") if runs else data)
 
     for patch in ("client", "server")[:index + 1]:
-        src = HERE / f"{patch}.patch"
-        data = checked(src.read_bytes(), manifest[f"{patch}_patch"], src)
-        subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--no-index", "--whitespace=error", "-"],
-                       cwd=tree, input=data, check=True, timeout=15)
+        apply_patch(tree, patch, manifest[f"{patch}_patch"])
 
     if {p.relative_to(tree).as_posix() for p in tree.rglob("*") if p.is_file()} != {r[0] for r in rows}:
         raise ValueError("Unexpected output inventory")
@@ -84,6 +99,14 @@ def materialize(role, output, profile=None):
         if runs or profile is not None:
             dest.write_bytes(data)
         inputs.append([name, digest])
+    if trace_peaks:
+        apply_patch(tree, "peak199", PEAK_PATCH)
+        if {p.relative_to(tree).as_posix() for p in tree.rglob("*") if p.is_file()} != {r[0] for r in rows}:
+            raise ValueError("Unexpected diagnostic inventory")
+        for entry in inputs:
+            name = entry[0]
+            entry[1] = PEAK_OUTPUTS.get(name, entry[1])
+            checked((tree / name).read_bytes(), entry[1], name)
     (output / "input-b.json").write_text(json.dumps(inputs, indent=2), encoding="utf8")
 
 
@@ -92,5 +115,7 @@ if __name__ == "__main__":
     parser.add_argument("role", choices=("source", "destination"))
     parser.add_argument("output", type=Path)
     parser.add_argument("--profile", type=Path, help="Private measured bindings JSON")
+    parser.add_argument("--trace-peaks", action="store_true", help="Enable server peak breakdown")
     args = parser.parse_args()
-    materialize(args.role, args.output, json.loads(args.profile.read_bytes()) if args.profile else None)
+    profile = json.loads(args.profile.read_bytes()) if args.profile else None
+    materialize(args.role, args.output, profile, trace_peaks=args.trace_peaks)

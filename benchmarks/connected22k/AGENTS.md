@@ -9,3 +9,9 @@ to the production transport or change a pinned input to make a check pass.
 Keep site bindings, credentials, binaries and raw VM archives out of Git. Record
 new results separately. A passing evidence test means the recorded classifications
 are consistent. Evaluate delivery, whole-run latency and both VM cleanups separately.
+
+The optional server-only peak trace has separate output pins. Preserve the
+original trial inventory. Test both modes from this directory with
+`python -B -m unittest test_connected22k test_peak199`. Interpret shares only
+for the selected local maximum in a bin. Keep ambiguous, missing and partial
+observations separate. Never use these diagnostics as admission criteria.

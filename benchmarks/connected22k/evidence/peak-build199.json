@@ -1,0 +1,62 @@
+{
+  "patch": "5a4e6c8040e812531e400f9d28d932fe2b3c5c499c0080b19647729fca2588a5",
+  "inventory": "0effc6a03ad06513456d99533bb37cd9a41429ac14f3f40778bfae326f5cd811",
+  "runner": "026c782b3adc86ce645b2f036cf008d7e9336206ec62a3a12fecdce4dc487c44",
+  "supervisor": "eb1a855a5b19a70f9920777c6c048ad8cea5c328317478b3e610cbfba8481c7f",
+  "image": "sha256:7d59795425e21fc5ff09eabea1aad314806e8f20d3a505c5e47cc2df0e20e53d",
+  "test": {
+    "complete": true,
+    "command": [
+      "cargo",
+      "test",
+      "--release",
+      "--locked",
+      "--offline",
+      "--jobs",
+      "2",
+      "--manifest-path",
+      "/input/crates/nbsr-transport/Cargo.toml",
+      "--features",
+      "benchmark-harness",
+      "--bin",
+      "wp8_interop_server",
+      "--message-format=json",
+      "--no-run"
+    ],
+    "error": null,
+    "executable": "/target/release/deps/wp8_interop_server-eb022c0c3ac48628",
+    "sha256": "1c8cd46d074c3cea2565d68b1516cb030c04778c871c648c67610e36490116b3",
+    "bytes": 2584504,
+    "elapsed": 25.308300581,
+    "summary": "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 0.01s",
+    "filter": "--test-threads=1 sphere_credit_setup",
+    "stopped": true,
+    "elapsed_supervised": 41.21508029999677
+  },
+  "build": {
+    "complete": true,
+    "command": [
+      "cargo",
+      "build",
+      "--release",
+      "--locked",
+      "--offline",
+      "--jobs",
+      "2",
+      "--manifest-path",
+      "/input/crates/nbsr-transport/Cargo.toml",
+      "--features",
+      "benchmark-harness",
+      "--bin",
+      "wp8_interop_server",
+      "--message-format=json"
+    ],
+    "error": null,
+    "executable": "/target/release/wp8_interop_server",
+    "sha256": "c9081be756add8e92e1cc1fcc2540f3ad700349c7dd60b9694a2b706a98cfe52",
+    "bytes": 6105656,
+    "elapsed": 12.778759913999998,
+    "stopped": true,
+    "elapsed_supervised": 13.388780199980829
+  }
+}

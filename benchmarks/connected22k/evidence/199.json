@@ -1,0 +1,236 @@
+{
+  "attempt": 199,
+  "attempt_hash": "e1f11e262a344e88dfb573a374a889edfe02e30af0032341cebc3b1ad02a5ecf",
+  "capacity": "NOT_ESTABLISHED",
+  "cleanup": "BOTH_VERIFIED",
+  "clock_pairs": 128,
+  "completed": 440000,
+  "congestion_events": 0,
+  "controller": "0bd32cb433327c4fac725439f055c2d1e9725a9b5f8391f93cf8753ab5cba38f",
+  "counts": {
+    "completed": 440000,
+    "errors": 0,
+    "issued": 440000,
+    "missed": 0,
+    "offered": 440000,
+    "reserved": 440000,
+    "timeouts": 0
+  },
+  "cpu_intervals": 2000,
+  "cpu_peak_us": 904,
+  "csv_sha256": "92d5f288731a02eb5a3e71871c6feb7d3e7e96df3100fd7f4a6fc20b77e98601",
+  "destination_sha": "c9081be756add8e92e1cc1fcc2540f3ad700349c7dd60b9694a2b706a98cfe52",
+  "drift": [],
+  "goal": true,
+  "index": "5195fef0c333b6858b25473ca50911418b33ecc419f51e383215ebb57c142c3c",
+  "latency_ns": [
+    261358,
+    335419,
+    382777
+  ],
+  "launcher_ms": 166432,
+  "manifest_sha256": "0d27b13fa48e395b461fac8e7c6b527e5600a12d03e4f351e8e6d5d5162ef4a3",
+  "measured_ns": 20000200571,
+  "paired_validation": true,
+  "path_lost": 0,
+  "percent": 0.6897727272727273,
+  "phase": "complete",
+  "rate": 22000,
+  "sample_stride": 64,
+  "sampled_p99_by_second_ns": [
+    369937,
+    392457,
+    379887,
+    372077,
+    369867,
+    393927,
+    394897,
+    450148,
+    382777,
+    385868,
+    364218,
+    409677,
+    374599,
+    412468,
+    365948,
+    385687,
+    351948,
+    399687,
+    380888,
+    390367
+  ],
+  "sampled_p99_ns": 382777,
+  "sampled_seconds_below": 17,
+  "server_peak_groups": {
+    "all0": {
+      "ambiguous": [
+        81,
+        17820,
+        103
+      ],
+      "lt120": [
+        1422,
+        312840,
+        1605
+      ],
+      "receive_to_wake": [
+        237,
+        52140,
+        693
+      ],
+      "wake_to_read": [
+        25,
+        5500,
+        88
+      ],
+      "write_to_send": [
+        235,
+        51700,
+        546
+      ]
+    },
+    "low_wait-1": {
+      "ambiguous": [
+        62,
+        13640,
+        67
+      ],
+      "lt120": [
+        1266,
+        278520,
+        1489
+      ],
+      "receive_to_wake": [
+        184,
+        40480,
+        272
+      ],
+      "wake_to_read": [
+        20,
+        4400,
+        32
+      ],
+      "write_to_send": [
+        207,
+        45540,
+        216
+      ]
+    },
+    "low_wait0": {
+      "ambiguous": [
+        67,
+        14740,
+        69
+      ],
+      "lt120": [
+        1261,
+        277420,
+        1095
+      ],
+      "receive_to_wake": [
+        184,
+        40480,
+        402
+      ],
+      "wake_to_read": [
+        19,
+        4180,
+        52
+      ],
+      "write_to_send": [
+        208,
+        45760,
+        458
+      ]
+    },
+    "low_wait1": {
+      "ambiguous": [
+        66,
+        14520,
+        61
+      ],
+      "lt120": [
+        1265,
+        278300,
+        1521
+      ],
+      "receive_to_wake": [
+        185,
+        40700,
+        259
+      ],
+      "wake_to_read": [
+        18,
+        3960,
+        3
+      ],
+      "write_to_send": [
+        205,
+        45100,
+        232
+      ]
+    },
+    "outside0": {
+      "ambiguous": [
+        67,
+        14740,
+        69
+      ],
+      "lt120": [
+        1274,
+        280280,
+        1227
+      ],
+      "receive_to_wake": [
+        189,
+        41580,
+        432
+      ],
+      "wake_to_read": [
+        19,
+        4180,
+        52
+      ],
+      "write_to_send": [
+        211,
+        46420,
+        467
+      ]
+    }
+  },
+  "server_trace_sha256": "dcc02d40560964b989ef1a8d0ac170e0ad0b21cbd3c91831acbba596f9ece2a2",
+  "slow": 3035,
+  "slow_counters": [
+    3035,
+    3035,
+    3035,
+    3035,
+    3035
+  ],
+  "source_sha": "dbe8cac18c80b5fd2f82da0849587b2afa01b51d33650338904b5f8d4c92d5eb",
+  "status": "PASS",
+  "steady_seconds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "streams": 12,
+  "whole_p99_below_400us": true,
+  "worst_second_ns": 450148
+}
