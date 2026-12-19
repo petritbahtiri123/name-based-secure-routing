@@ -62,6 +62,13 @@ CONNECTED16K_SNAPSHOT_DEPENDENCY_HASHES = {
     "benchmarks/connected16k/files/native/b/vendor/quinn-proto-0.11.16/Cargo.toml":
         "e83fa383d3a86b46e25a054ec4017d0249bf46f0475dfa4d00fbd4a64a5d24b8",
 }
+# Connected 22k at 5222e9a2. Both roles use the same byte-exact inventory.json inputs.
+CONNECTED22K_SNAPSHOT_DEPENDENCY_HASHES = {
+    "benchmarks/connected22k/additions/vendor/quinn-udp-0.5.15/Cargo.lock":
+        "e71c08198f1908ed90deefcf776bbba3942fcd42bb14e901b3d53533ec7dba73",
+    "benchmarks/connected22k/additions/vendor/quinn-udp-0.5.15/Cargo.toml":
+        "eec4b520d44d810c97b906f1a2dcb6118c0ca46b620803dcce78bd13f39ac2b6",
+}
 PERFORMANCE_LAB_MANIFESTS = {"tools/performance-lab/package.json", "tools/performance-lab/package-lock.json"}
 DEPENDENCY_NAMES = {"Cargo.lock", "Cargo.toml", "go.mod", "go.sum", "package.json", "package-lock.json", "pyproject.toml"}
 PRIVATE_SUFFIXES = {".env", ".key", ".p12", ".pfx", ".pkcs8"}
@@ -98,15 +105,20 @@ def dependency_inspection(root: Path) -> str:
         | TRANCHE2B_DEPENDENCY_FILES | DEMO_DEPENDENCY_FILES | {ISP_ADAPTER_MANIFEST, DEMO_LAB_MANIFEST}
         | PERFORMANCE_LAB_MANIFESTS | set(STAGE3_DEPENDENCY_HASHES)
         | set(CONNECTED16K_SNAPSHOT_DEPENDENCY_HASHES)
+        | set(CONNECTED22K_SNAPSHOT_DEPENDENCY_HASHES)
     )
     if found != expected:
         raise ValueError(f"dependency manifest inventory differs: {sorted(found ^ expected)}")
-    for relative, expected_digest in CONNECTED16K_SNAPSHOT_DEPENDENCY_HASHES.items():
-        path = root / relative
-        if path.is_symlink() or _relative(root, path) != relative:
-            raise ValueError(f"Connected 16k snapshot dependency path differs: {relative}")
-        if hashlib.sha256(path.read_bytes()).hexdigest() != expected_digest:
-            raise ValueError(f"Connected 16k snapshot dependency digest differs: {relative}")
+    for profile, hashes in (
+        ("16k", CONNECTED16K_SNAPSHOT_DEPENDENCY_HASHES),
+        ("22k", CONNECTED22K_SNAPSHOT_DEPENDENCY_HASHES),
+    ):
+        for relative, expected_digest in hashes.items():
+            path = root / relative
+            if path.is_symlink() or _relative(root, path) != relative:
+                raise ValueError(f"Connected {profile} snapshot dependency path differs: {relative}")
+            if hashlib.sha256(path.read_bytes()).hexdigest() != expected_digest:
+                raise ValueError(f"Connected {profile} snapshot dependency digest differs: {relative}")
     for relative, expected_digest in STAGE3_CURRENT_DEPENDENCY_HASHES.items():
         if hashlib.sha256((root / relative).read_text(encoding="utf-8").encode()).hexdigest() != expected_digest:
             raise ValueError(f"Stage 3 dependency digest differs: {relative}")

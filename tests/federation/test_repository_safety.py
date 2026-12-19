@@ -62,7 +62,8 @@ def demo_dependency_tree(tmp_path, monkeypatch):
         target = tmp_path / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / relative).read_bytes())
-    for relative in module.CONNECTED16K_SNAPSHOT_DEPENDENCY_HASHES:
+    for relative in (module.CONNECTED16K_SNAPSHOT_DEPENDENCY_HASHES
+                     | module.CONNECTED22K_SNAPSHOT_DEPENDENCY_HASHES):
         target = tmp_path / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / relative).read_bytes())
@@ -103,6 +104,31 @@ def test_demo_manifest_rejects_extra_dependencies_and_changed_pins(demo_dependen
     module, root, manifest = demo_dependency_tree
     manifest.write_text(contents)
     with pytest.raises(ValueError, match="Demo Lab.*stdlib-only"):
+        module.dependency_inspection(root)
+
+
+@pytest.mark.parametrize("name", ["Cargo.toml", "Cargo.lock"])
+def test_connected22k_snapshot_rejects_byte_drift(demo_dependency_tree, name):
+    module, root, _ = demo_dependency_tree
+    path = root / "benchmarks/connected22k/additions/vendor/quinn-udp-0.5.15" / name
+    wire = path.read_bytes()
+    assert b"\n" in wire
+    path.write_bytes(wire.replace(b"\n", b"\r\n", 1))
+    with pytest.raises(ValueError, match="Connected 22k snapshot dependency digest differs"):
+        module.dependency_inspection(root)
+
+
+def test_connected22k_snapshot_rejects_missing_and_extra_manifests(demo_dependency_tree):
+    module, root, _ = demo_dependency_tree
+    vendor = root / "benchmarks/connected22k/additions/vendor"
+    original = vendor / "quinn-udp-0.5.15/Cargo.toml"
+    extra = vendor / "Cargo.toml"
+    extra.write_bytes(original.read_bytes())
+    with pytest.raises(ValueError, match="manifest inventory differs"):
+        module.dependency_inspection(root)
+    extra.unlink()
+    original.unlink()
+    with pytest.raises(ValueError, match="manifest inventory differs"):
         module.dependency_inspection(root)
 
 
