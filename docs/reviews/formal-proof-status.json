@@ -47,7 +47,7 @@
     },
     {
       "item": 3,
-      "status": "unverified_model_draft",
+      "status": "prior_model_proof",
       "closed": false,
       "obligation": "`T/src/channel_streams.rs`: used IDs are monotone for the object's lifetime, size never exceeds configured replay limit, and released/revoked IDs cannot be reused.",
       "assumptions": "Same fresh serialized prepare/commit contract as item 1; positive validated `ReplayHistoryLimit`.",
@@ -58,17 +58,17 @@
         "crates/nbsr-transport/src/channel_streams.rs"
       ],
       "test_anchor_description": "Same file: `exact_replay_history_boundary_is_fail_closed_without_mutation`, `duplicate_stream_ids_fail_across_channels_and_after_release`.",
-      "observation": "Independent replay-history patch: finite sets, fresh insertion, rejection identity, release/revoke retention; 4 harness tests passed.",
-      "remaining": "Run positive/negative Verus, then establish fresh serialized callers and one-object HashSet correspondence.",
+      "observation": "History model: 6 verified, 0 errors; false contract 5 verified, 1 errors with postcondition not satisfied. Run 50635716995 job 156244373520, observed logs at c925260.",
+      "remaining": "Establish fresh serialized callers and one-object HashSet correspondence; no full row closure.",
       "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/channel_streams.rs": "f7880a27e6ddfc58d2d1e5be464bba19a0a34362654ecf1089ace166872c5311"
       }
     },
     {
       "item": 4,
-      "status": "unverified_source_linked_draft",
+      "status": "prior_source_linked_proof",
       "closed": false,
       "obligation": "`T/src/stream_credit.rs`: each epoch has 64 slots; a slot commits once; assigned counts cannot underflow; at most current plus draining epoch; epoch identifiers never wrap into reuse.",
       "assumptions": "Exact session/channel/generation binding; serialized commit; initial valid window.",
@@ -79,10 +79,10 @@
         "crates/nbsr-transport/src/stream_credit.rs"
       ],
       "test_anchor_description": "Same file: `exact_sixty_four_slots_exhaust_without_wrapping_or_allocation`, `same_slot_race_commits_once_and_epoch_never_wraps`, `draining_and_current_accept_old_new_reordering_but_never_a_third_epoch`.",
-      "observation": "CreditWindowState has one current and optional draining epoch. Slot use ORs a u64 bit; release_assignment decrements assigned without clearing used. Refill uses checked_add. Follow-up patch extracts request_refill epoch checked_add and release_assignment checked_sub; generation tests only, Verus not run.",
-      "remaining": "Run separate epoch/assignment positive and false-postcondition controls; then prove assigned/popcount, slot, two-epoch and caller/transaction invariants. Scalar arithmetic does not close item 4.",
+      "observation": "Epoch and assignment scalar jobs completed during review: each 1 verified, 0 errors; negative 0 verified, 1 errors at postcondition. Run 50635717011 jobs 156244373311 and 156244373408.",
+      "remaining": "Prove assigned/popcount, slot, two-epoch and caller/transaction invariants; scalar results do not close item 4.",
       "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/stream_credit.rs": "de0be39b995919dd4f3a7ebe9a5f1741c4d704835d375e66e0765d3dbc8f43a8"
       }
@@ -113,7 +113,7 @@
     },
     {
       "item": 6,
-      "status": "tests_present_not_run",
+      "status": "unverified_source_linked_draft",
       "closed": false,
       "obligation": "`T/src/channel_registry.rs`: pending+active never exceed session or per-service configured limits; commit/removal preserve counts, replay keys and generation monotonicity.",
       "assumptions": "Reservation freshness and checked/saturating generation policy.",
@@ -124,8 +124,8 @@
         "crates/nbsr-transport/src/channel_registry.rs"
       ],
       "test_anchor_description": "Same file: `enforces_lab_session_and_per_service_bounds`, `retains_channel_and_nonce_replay_history_after_removal`, `revocation_is_terminal_and_retains_saturating_tombstone_and_replay_keys`.",
-      "observation": "Channel registry separates pending/active and ReplayStore; immutable prepare plus later commit needs freshness.",
-      "remaining": "Prove pending/active disjointness, per-service counts, generation/tombstone preservation for each mutator.",
+      "observation": "New formal_channel_capacity.py extracts both real capacity guards with explicit 64-bit sum-representability premises; generator tests only, verifier not run.",
+      "remaining": "Run positive/strict-bound negative; then prove map counts, representability, freshness, pending-to-active transitions and all caller correspondence.",
       "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
       "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
       "files_lf_sha256": {
@@ -182,7 +182,7 @@
     },
     {
       "item": 9,
-      "status": "unverified_source_linked_draft",
+      "status": "prior_source_linked_proof",
       "closed": false,
       "obligation": "`T/src/channel_lifecycle.rs`, `T/src/session.rs`: terminal revocation cannot return to active; drain rejects new work, never extends an earlier deadline, and cleanup affects only its scope.",
       "assumptions": "Monotonic time; scheduler fairness only for eventual enforcement; explicit audit failure semantics.",
@@ -195,10 +195,10 @@
         "crates/nbsr-transport/tests/drain.rs"
       ],
       "test_anchor_description": "`T/tests/channel_lifecycle.rs`, `T/tests/drain.rs`.",
-      "observation": "Independent scalar patch extracts no_later_than and is_due; CLI/source controls passed.",
-      "remaining": "Run Verus then prove terminal states, session/channel drain composition and scheduling; scalar min is insufficient.",
+      "observation": "Deadline/due each 1 verified, 0 errors; negatives 0 verified, 1 errors at postcondition. Run 50635717011 jobs 156244373535 and 156244373576.",
+      "remaining": "Prove terminal states, session/channel drain composition and scheduling; verified scalar min/due are insufficient.",
       "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/channel_lifecycle.rs": "84dc334d22e24f22f7cc4a34ac80dc7b98554df1952ad4eb1c9637304ba43bdd",
         "crates/nbsr-transport/src/session.rs": "fb1d44e226cd208ef9a37879f4da7174e4be8c21d0d999071f2b7e2cd56d7248",
@@ -236,7 +236,7 @@
     },
     {
       "item": 11,
-      "status": "unverified_source_linked_draft",
+      "status": "prior_source_linked_proof",
       "closed": false,
       "obligation": "`T/src/datagram_gate.rs`, `T/src/udp_socket.rs`: accepted sequence advances monotonically without reuse, queue <=64, payload respects encoded/peer limits, token accounting stays bounded and failed admission preserves scoped state.",
       "assumptions": "Monotonic rate clock; correct peer limit; no implicit authority from receipt.",
@@ -249,10 +249,10 @@
         "crates/nbsr-transport/src/datagram_gate.rs"
       ],
       "test_anchor_description": "`T/tests/datagram.rs`; unit tests in `T/src/datagram_gate.rs`.",
-      "observation": "Independent scalar patch extracts next_outbound = sequence.checked_add(1). DatagramGate send has earlier frame/bucket/audit checks.",
-      "remaining": "Run scalar Verus; separately prove queue/rate/frame bounds and transaction failure ordering.",
+      "observation": "Sequence scalar 1 verified, 0 errors; negative 0 verified, 1 errors at postcondition. Run 50635717011 job 156244373529.",
+      "remaining": "Prove queue/rate/frame bounds and transaction failure ordering; sequence increment alone does not close item 11.",
       "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/datagram_gate.rs": "5fc7cbba53755b79ce2ffadb945f8d1424a224ebdb06aa719f3c6a7a31567b4e",
         "crates/nbsr-transport/src/udp_socket.rs": "c34aa4f12baf3d3241657e437e933ad97f3c859f54e9a69e5250e6b0a78e5761",
@@ -591,5 +591,6 @@
         "crates/nbsr-transport/tests/stream_credit_integration.rs": "1329f62da0a869b9f6797c87eb3474a5fe7854fb30094d09b1b48b0c9d09e0a3"
       }
     }
-  ]
+  ],
+  "reviewed_head": "c92526078e9b242f7a2a3e99f4fb96d82f1fc566"
 }
