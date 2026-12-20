@@ -2,8 +2,9 @@
 
 Inventory at `8b21f819e3efb08d73fb4fa155ec4c06bb9e2659`, 2026-12-20.
 This is a scoped obligation inventory for the implemented components, not a claim
-that a finite checklist proves all of NBSR. Only item 1 is implemented in this
-patch. Every later row is a proposed proof target requiring a focused source and
+that a finite checklist proves all of NBSR. Item 1 has a verified count model
+and a separate concrete-contract follow-up; its runtime refinement remains open.
+Every later row is a proposed proof target requiring a focused source and
 contract review before formalization. Existing test paths below are regression
 anchors, not claims that every stated property is already tested or proved.
 
@@ -15,7 +16,7 @@ identity composition, then persistence and end-to-end refinement.
 
 | Order | Actual code and exact obligation | Assumptions | Method | Existing test anchor | Missing evidence |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `T/src/channel_streams.rs`: for each channel, live map cardinality is at most 64; rejected/uncommitted prepare leaves it unchanged; removing a present ID decrements once; a distinct sibling and replay history survive release. | Serialized fresh prepare/commit; standard collections; consistent byte sums for successful release. | Induction on source operations plus source-pinned Verus count model. | Same file: `sixty_four_streams_are_allowed_but_the_sixty_fifth_is_scoped`, `credited_capacity_and_sibling_isolation_match_legacy_streams`. | New Verus positive/negative runs, runtime tests in this environment, and formal runtime refinement. See `formal-stream-bound.md`. |
+| 1 | `T/src/channel_streams.rs`: for each channel, live map cardinality is at most 64; rejected/uncommitted prepare leaves it unchanged; removing a present ID decrements once; a distinct sibling and replay history survive release. | Serialized fresh prepare/commit; standard collections; consistent byte sums for successful release. | Induction on source operations plus source-pinned Verus count model. | Same file: `sixty_four_streams_are_allowed_but_the_sixty_fifth_is_scoped`, `credited_capacity_and_sibling_isolation_match_legacy_streams`. | Count-model 3/3 and negative control passed at `0baaec3558df1cb13952e9b13cf3053454a961bf` (run 50627196954). Concrete legacy open/zero-byte release contract and real Rust tests are prepared in `formal-stream-entry-contract.md`; Rust execution and formal runtime refinement remain open. |
 | 2 | `T/src/channel_streams.rs`: channel buffered count equals sum of its stream counts; each stream <= 1,048,576 and channel <= 8,388,608; failed reserve/release-bytes changes neither count; successful stream removal subtracts exactly its bytes. | Initial zero sums; valid map membership; checked integer operations; serialized mutation. | Simultaneous induction on maps and sums; machine-integer overflow obligations. | Same file: `byte_limits_are_exact_and_failed_reservations_do_not_mutate_counts`, `releasing_a_stream_frees_all_bytes_without_mutating_a_sibling`. | Universal arithmetic/map proof; prove byte-sum invariant before claiming all failed stream removals preserve state. |
 | 3 | `T/src/channel_streams.rs`: used IDs are monotone for the object's lifetime, size never exceeds configured replay limit, and released/revoked IDs cannot be reused. | Same fresh serialized prepare/commit contract as item 1; positive validated `ReplayHistoryLimit`. | Set monotonicity and cardinality induction. | Same file: `exact_replay_history_boundary_is_fail_closed_without_mutation`, `duplicate_stream_ids_fail_across_channels_and_after_release`. | Verified set correspondence and all caller contracts; bounded test attempts are not unbounded proof. |
 | 4 | `T/src/stream_credit.rs`: each epoch has 64 slots; a slot commits once; assigned counts cannot underflow; at most current plus draining epoch; epoch identifiers never wrap into reuse. | Exact session/channel/generation binding; serialized commit; initial valid window. | Finite bitset invariant plus arithmetic contracts and epoch-state induction. | Same file: `exact_sixty_four_slots_exhaust_without_wrapping_or_allocation`, `same_slot_race_commits_once_and_epoch_never_wraps`, `draining_and_current_accept_old_new_reordering_but_never_a_third_epoch`. | Linked proof of bitsets, assignments and refill/retirement; do not confuse 64 credits with 64 active stream entries. |
@@ -48,3 +49,15 @@ attack research are outside this backlog. Integration uses established library
 contracts. VM/benchmark execution, deployment/protocol changes and branch rules
 are outside this patch. Performance capacity and availability under arbitrary
 network failure cannot be inferred from a safety invariant.
+
+
+## Item 1a follow-up status
+
+See [concrete entry contract](formal-stream-entry-contract.md), reviewed against
+`0baaec3558df1cb13952e9b13cf3053454a961bf`. This adds the source observation
+`N(c) = channels[c].streams.len()` and a manual trace through real insertion and
+removal, plus normal Rust tests. Zero-byte release needs no global byte-sum
+invariant. The tests have not executed in the current cloud, which has no Rust
+toolchain/cache. No direct machine-checked source proof or full item-1 closure
+is claimed. Credited/refill, revocation, cancellation and interference are
+explicitly still open. No second count model was introduced.

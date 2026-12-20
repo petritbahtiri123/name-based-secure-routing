@@ -872,6 +872,170 @@ mod tests {
             .expect("sibling remains independently usable");
     }
 
+    // Tests of the actual registry implementation, not a replacement count model.
+    // The observation is the domain of the real private HashMap after each call.
+    mod count_contract {
+        use std::collections::{HashMap, HashSet};
+
+        use super::{ChannelStreams, StreamReject, authorize_open, bounded, channel, open};
+
+        #[derive(Debug, PartialEq, Eq)]
+        struct Snapshot {
+            domains: HashMap<[u8; 16], HashSet<u64>>,
+            replay: HashSet<u64>,
+        }
+
+        fn snapshot(streams: &ChannelStreams) -> Snapshot {
+            Snapshot {
+                domains: streams
+                    .channels
+                    .iter()
+                    .map(|(id, state)| (*id, state.streams.keys().copied().collect()))
+                    .collect(),
+                replay: streams.used_stream_ids.clone(),
+            }
+        }
+
+        fn live_count(streams: &ChannelStreams, id: &[u8; 16]) -> usize {
+            streams
+                .channels
+                .get(id)
+                .map_or(0, |state| state.streams.len())
+        }
+
+        #[test]
+        fn legacy_prepare_commit_adds_exactly_one_fresh_entry_at_each_count() {
+            let active = channel(1);
+            let sibling = channel(2);
+            let fresh = 260;
+            for count in 0..=64_u64 {
+                let mut streams = bounded(1_000);
+                authorize_open(&mut streams, &sibling, 4_096).unwrap();
+                for ordinal in 1..=count {
+                    authorize_open(&mut streams, &active, ordinal * 4).unwrap();
+                }
+                let before = snapshot(&streams);
+                assert_eq!(live_count(&streams, &active.channel_id), count as usize);
+                assert!(!before.replay.contains(&fresh));
+
+                let prepared = streams.prepare_open(&active, &open(&active, fresh));
+                assert_eq!(
+                    snapshot(&streams),
+                    before,
+                    "prepare must not change domains or replay"
+                );
+                if count == 64 {
+                    assert_eq!(prepared.err(), Some(StreamReject::OverCapacity));
+                    assert_eq!(snapshot(&streams), before);
+                    continue;
+                }
+                // Dropping one prepared value also leaves the registry unchanged.
+                {
+                    let _abandoned = prepared.expect("below the live-entry limit");
+                }
+                assert_eq!(snapshot(&streams), before);
+                let prepared = streams
+                    .prepare_open(&active, &open(&active, fresh))
+                    .unwrap();
+                streams.commit_open(prepared);
+
+                let mut expected = before;
+                assert!(
+                    expected
+                        .domains
+                        .entry(active.channel_id)
+                        .or_default()
+                        .insert(fresh)
+                );
+                assert!(expected.replay.insert(fresh));
+                assert_eq!(
+                    snapshot(&streams),
+                    expected,
+                    "exact domain extension and sibling frame"
+                );
+                assert_eq!(live_count(&streams, &active.channel_id), count as usize + 1);
+                let entry = &streams.channels[&active.channel_id].streams[&fresh];
+                assert_eq!(entry.buffered, 0);
+                assert_eq!(entry.credit_epoch, None);
+                assert_eq!(
+                    streams.prepare_open(&active, &open(&active, fresh)).err(),
+                    Some(StreamReject::DuplicateStream)
+                );
+                assert_eq!(snapshot(&streams), expected);
+            }
+        }
+
+        #[test]
+        fn zero_byte_release_removes_exactly_one_entry_and_retains_replay() {
+            let active = channel(1);
+            let sibling = channel(2);
+            for count in 1..=64_u64 {
+                let mut streams = bounded(1_000);
+                authorize_open(&mut streams, &sibling, 4_096).unwrap();
+                for ordinal in 1..=count {
+                    authorize_open(&mut streams, &active, ordinal * 4).unwrap();
+                }
+                let before = snapshot(&streams);
+                assert_eq!(streams.channels[&active.channel_id].streams[&4].buffered, 0);
+                let buffered = streams.channels[&active.channel_id].buffered;
+                assert_eq!(streams.release_stream(&active.channel_id, 4), Ok(None));
+                let mut expected = before;
+                assert!(
+                    expected
+                        .domains
+                        .get_mut(&active.channel_id)
+                        .unwrap()
+                        .remove(&4)
+                );
+                assert_eq!(
+                    snapshot(&streams),
+                    expected,
+                    "removal must retain replay and siblings"
+                );
+                assert_eq!(live_count(&streams, &active.channel_id), count as usize - 1);
+                assert_eq!(streams.channels[&active.channel_id].buffered, buffered);
+                assert_eq!(
+                    streams.release_stream(&active.channel_id, 4),
+                    Err(StreamReject::ControlRejected)
+                );
+                assert_eq!(
+                    snapshot(&streams),
+                    expected,
+                    "second release changes nothing"
+                );
+                assert_eq!(
+                    streams.release_stream(&[99; 16], 4),
+                    Err(StreamReject::ControlRejected)
+                );
+                assert_eq!(
+                    snapshot(&streams),
+                    expected,
+                    "absent channel changes nothing"
+                );
+            }
+        }
+
+        #[test]
+        #[should_panic(expected = "negative control: fresh commit leaves count unchanged")]
+        fn wrong_no_increment_contract_is_rejected_by_real_commit() {
+            let active = channel(1);
+            let mut streams = bounded(1_000);
+            for ordinal in 1..=63_u64 {
+                authorize_open(&mut streams, &active, ordinal * 4).unwrap();
+            }
+            let before = live_count(&streams, &active.channel_id);
+            assert_eq!(before, 63);
+            let prepared = streams.prepare_open(&active, &open(&active, 256)).unwrap();
+            streams.commit_open(prepared);
+            // Deliberately false postcondition. Only this panic message is accepted.
+            assert_eq!(
+                live_count(&streams, &active.channel_id),
+                before,
+                "negative control: fresh commit leaves count unchanged"
+            );
+        }
+    }
+
     fn envelope(
         message_type: u64,
         request_id: [u8; 16],

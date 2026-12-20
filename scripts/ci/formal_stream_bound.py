@@ -7,7 +7,7 @@ import re
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path("crates/nbsr-transport/src/channel_streams.rs")
 # Hash of UTF-8 source after CRLF normalization, including the existing tests.
-SOURCE_SHA256 = "fb90286068e4ddde905aeb6494d239d51f91857a6916b8a6663470585d00584b"
+SOURCE_SHA256 = "f7880a27e6ddfc58d2d1e5be464bba19a0a34362654ecf1089ace166872c5311"
 BASE_SHA = "8b21f819e3efb08d73fb4fa155ec4c06bb9e2659"
 
 

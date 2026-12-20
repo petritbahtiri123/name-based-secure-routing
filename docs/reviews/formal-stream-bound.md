@@ -185,3 +185,15 @@ production edit, benchmark, VM operation or crypto change was performed.
 
 The ordered [functional proof backlog](formal-proof-backlog.md) keeps subsequent
 work separate. No milestone or production-readiness status changes here.
+
+
+## Successor evidence at 0baaec3
+
+The historical unrun status above describes the original local draft. At
+`0baaec3558df1cb13952e9b13cf3053454a961bf`, [run 50627196954](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50627196954)
+passed the three stream-model functions and rejected the wrong contract after
+explicit integer casts corrected the arithmetic postconditions. This remains
+model evidence, not runtime refinement. The [concrete entry contract](formal-stream-entry-contract.md)
+adds real-code tests and a reviewed source trace without altering those proven
+model bodies. Its full-source pin changes solely to include the new test code;
+the earlier hash and evidence above remain historical.

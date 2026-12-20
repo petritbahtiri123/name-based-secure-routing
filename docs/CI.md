@@ -697,3 +697,11 @@ wrong admission postcondition. See [scope, assumptions and pending verifier
 evidence](reviews/formal-stream-bound.md). This model is not a proof of the
 compiled transport or its concurrent callers; generator tests are not verifier
 results. The job remains reporting-only with unchanged permissions/tool pins.
+
+
+The concrete legacy stream-entry follow-up is under
+`channel_streams::tests::count_contract` in the actual Rust library. The existing
+`rust-library` selection includes both positive tests and the expected-panic
+wrong-contract control. See [the contract and focused commands](reviews/formal-stream-entry-contract.md).
+Source selection is not compiled collection; Rust execution of this follow-up
+is still pending in a provisioned environment.
