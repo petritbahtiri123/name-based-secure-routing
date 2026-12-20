@@ -44,6 +44,12 @@ class FormalStreamBoundTests(unittest.TestCase):
             self.assertEqual(bad.replace("\n        next.0 == active,", "", 1), good)
             self.assertEqual(bad.count("next.0 == active,"), 1)
 
+    def test_arithmetic_postconditions_keep_both_branches_in_verus_int(self):
+        source = (ROOT / FORMAL.SOURCE).read_text(encoding="utf-8")
+        result = FORMAL.render(source)
+        self.assertIn("next.0 as int == (if eligible && active < 64 { (active as int) + 1 } else { active as int })", result)
+        self.assertIn("next.0 as int == (if found { (active as int) - 1 } else { active as int })", result)
+
     def test_workflow_selects_source_generator_test_and_both_obligations(self):
         workflow = json.loads((ROOT / ".github/workflows/formal-grant-time.yml").read_text())
         paths = workflow["on"]["pull_request"]["paths"]

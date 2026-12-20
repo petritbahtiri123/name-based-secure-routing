@@ -46,7 +46,7 @@ fn admit(active: u64, sibling: u64, eligible: bool) -> (next: (u64, u64))
     ensures
         next.0 <= 64,
         next.1 == sibling,
-        next.0 == (if eligible && active < 64 {{ active + 1 }} else {{ active }}),{wrong}
+        next.0 as int == (if eligible && active < 64 {{ (active as int) + 1 }} else {{ active as int }}),{wrong}
 {{
     if !eligible || {guard} {{
         (active, sibling)
@@ -62,7 +62,7 @@ fn release(active: u64, sibling: u64, found: bool) -> (next: (u64, u64))
     ensures
         next.0 <= 64,
         next.1 == sibling,
-        next.0 == (if found {{ active - 1 }} else {{ active }}),
+        next.0 as int == (if found {{ (active as int) - 1 }} else {{ active as int }}),
 {{
     if found {{ (active - 1, sibling) }} else {{ (active, sibling) }}
 }}
