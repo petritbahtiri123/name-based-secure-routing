@@ -705,3 +705,14 @@ The concrete legacy stream-entry follow-up is under
 wrong-contract control. See [the contract and focused commands](reviews/formal-stream-entry-contract.md).
 Source selection is not compiled collection; Rust execution of this follow-up
 is still pending in a provisioned environment.
+
+
+### Reporting-only byte-reservation arithmetic
+
+The same pinned Verus job generates `scripts/ci/formal_byte_reservation.py`
+inputs for the 64-bit reservation arithmetic slice. Run the focused generator
+checks with `python -B tests/ci/test_formal_byte_reservation.py`. A positive
+obligation and an expected postcondition failure are both required. See the
+[scope and pending evidence](reviews/formal-byte-reservation.md); source-linked
+scalar verification does not prove map refinement, release or global byte sums.
+The existing real Rust boundary test is reused, without a duplicate regression.
