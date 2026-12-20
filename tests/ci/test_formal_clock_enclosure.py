@@ -46,7 +46,7 @@ class ClockEnclosureTests(unittest.TestCase):
         for path in (FORMAL.MODEL.as_posix(), SCRIPT.relative_to(ROOT).as_posix(), FORMAL.SOURCE.as_posix(), "tests/ci/test_formal_clock_enclosure.py"):
             self.assertIn(path, w["on"]["pull_request"]["paths"])
         run = "\n".join(s.get("run", "") for s in w["jobs"]["clock"]["steps"])
-        self.assertIn("6 verified, 0 errors", run)
+        self.assertIn("9 verified, 0 errors", run)
         self.assertIn("postcondition not satisfied", run)
         self.assertIn("Wrong clock contract unexpectedly passed", run)
         self.assertLess(run.index('tee "$stage/positive.log"'),run.index('>"$stage/negative.log"'))
