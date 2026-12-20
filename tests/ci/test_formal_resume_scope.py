@@ -38,4 +38,5 @@ class OpaqueValueContractTests(unittest.TestCase):
         self.assertIn("Wrong opaque-value contract unexpectedly passed", run)
         self.assertLess(run.index('tee "$stage/positive.log"'),run.index('>"$stage/negative.log"'))
 
-if __name__ == "__main__": unittest.main()
+if __name__ == "__main__":
+    unittest.main()

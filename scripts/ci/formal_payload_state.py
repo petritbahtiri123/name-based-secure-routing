@@ -9,7 +9,8 @@ BASE_SHA="ce6fdff6f5b6a317ead6c6682bbe9e78f8b16e79"
 SOURCE_SHA256="f7880a27e6ddfc58d2d1e5be464bba19a0a34362654ecf1089ace166872c5311"
 def one(pattern,source):
     found=re.findall(pattern,source,re.MULTILINE)
-    if len(found)!=1: raise ValueError("expected one supported source shape")
+    if len(found)!=1:
+        raise ValueError("expected one supported source shape")
     return found[0]
 def checked(source):
     source=source.replace("\r\n","\n")
@@ -45,4 +46,5 @@ def render(source: str, *, negative: bool=False) -> str:
         + (f"        {WRONG}\n" if negative else "        // Positive scalar contract.\n")
         + f"{{ ({rename(permit)}, !({rename(reserve)}), {rename(credited)}) }}\n}}\n")
 
-if __name__=="__main__": main()
+if __name__=="__main__":
+    main()

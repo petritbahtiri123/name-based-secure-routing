@@ -9,7 +9,8 @@ BASE_SHA="d2b98df1b58cd59cc9405eb6bf26ede5f2dd7d40"
 SOURCE_SHA256="0010dae2aa4502ab2fb820c3522212e3dcfda5d3048cd0291d827129dc379a06"
 def one(pattern,source):
     found=re.findall(pattern,source,re.MULTILINE)
-    if len(found)!=1: raise ValueError("expected one supported source shape")
+    if len(found)!=1:
+        raise ValueError("expected one supported source shape")
     return found[0]
 def checked(source):
     source=source.replace("\r\n","\n")
@@ -18,7 +19,8 @@ def checked(source):
     return source
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("output",type=Path);p.add_argument("--negative-control",action="store_true")
+    p.add_argument("output",type=Path)
+    p.add_argument("--negative-control",action="store_true")
     args=p.parse_args()
     args.output.write_text(render((ROOT/SOURCE).read_text(encoding="utf-8"),negative=args.negative_control),encoding="utf-8")
 
@@ -33,7 +35,8 @@ def render(source: str, *, negative: bool=False) -> str:
         "record.old.channel.client_session_key_thumbprint != new.channel.client_session_key_thumbprint":"!thumbprint_equal",
     }
     for old,new in replacements.items():
-        if expression.count(old)!=1: raise ValueError("scope comparison shape changed")
+        if expression.count(old)!=1:
+            raise ValueError("scope comparison shape changed")
         expression=expression.replace(old,new)
     if expression != "!service_equal || !policy_equal || !thumbprint_equal":
         raise ValueError("unexpected scope predicate")
@@ -49,4 +52,5 @@ def render(source: str, *, negative: bool=False) -> str:
         + (f"        {WRONG}\n" if negative else "        // Positive scope contract.\n")
         + f"{{ {expression} }}\n}}\n")
 
-if __name__=="__main__": main()
+if __name__=="__main__":
+    main()

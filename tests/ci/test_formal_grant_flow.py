@@ -1,4 +1,5 @@
 """Harness checks only; formal CI owns theorem execution."""
+import importlib
 import json
 from pathlib import Path
 import subprocess
@@ -8,8 +9,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/ci'))
-import formal_grant_flow as flow
-import formal_grant_time as grant
+flow = importlib.import_module("formal_grant_flow")
+grant = importlib.import_module("formal_grant_time")
 
 class GrantFlowTests(unittest.TestCase):
     def test_cli_keeps_positive_contracts_and_reuses_extraction(self):
@@ -25,16 +26,22 @@ class GrantFlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             for name in flow.PINS:
-                p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text((ROOT/name).read_text())
+                p=root/name
+                p.parent.mkdir(parents=True,exist_ok=True)
+                p.write_text((ROOT/name).read_text())
             self.assertEqual(flow.render(root),flow.render())
             for name in flow.PINS:
-                p=root/name;original=p.read_text();p.write_text(original+'\n')
-                with self.assertRaisesRegex(ValueError,'source drift'):flow.render(root)
+                p=root/name
+                original=p.read_text()
+                p.write_text(original+'\n')
+                with self.assertRaisesRegex(ValueError,'source drift'):
+                    flow.render(root)
                 p.write_text(original)
 
     def test_ci_checks_model_separately_from_existing_registry_tests(self):
         w=json.loads((ROOT/'.github/workflows/formal-grant-flow.yml').read_text())
-        for p in flow.PINS:self.assertIn(p,w['on']['pull_request']['paths'])
+        for p in flow.PINS:
+            self.assertIn(p,w['on']['pull_request']['paths'])
         runs='\n'.join(x.get('run','') for x in w['jobs']['model']['steps'])
         self.assertIn('4 verified, 0 errors',runs)
         self.assertIn('postcondition not satisfied',runs)
@@ -47,4 +54,5 @@ class GrantFlowTests(unittest.TestCase):
         self.assertIn('1 passed; 0 failed',native)
         self.assertIn('--locked --offline --jobs 2',native)
 
-if __name__=='__main__':unittest.main()
+if __name__=='__main__':
+    unittest.main()

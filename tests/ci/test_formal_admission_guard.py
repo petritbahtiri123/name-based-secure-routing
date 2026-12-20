@@ -20,7 +20,8 @@ class ModelHarnessTests(unittest.TestCase):
             self.assertEqual(b.read_text().replace(FORMAL.WRONG,"// Positive guard contract."),a.read_text())
             self.assertNotRegex(a.read_text(),r"\b(?:assume|admit)\s*\(|external_body|requires\s+false")
     def test_source_pin_and_marker_fail_closed(self):
-        s=(ROOT/FORMAL.SOURCE).read_text(); m=(ROOT/FORMAL.MODEL).read_text()
+        s=(ROOT/FORMAL.SOURCE).read_text()
+        m=(ROOT/FORMAL.MODEL).read_text()
         self.assertEqual(FORMAL.render(s,m),FORMAL.render(s.replace("\n","\r\n"),m))
         with self.assertRaisesRegex(ValueError,"source drift"):
             FORMAL.render(s+"\n",m)

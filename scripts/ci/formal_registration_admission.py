@@ -36,4 +36,5 @@ def main():
     parser.add_argument("--negative-control",action="store_true")
     args=parser.parse_args()
     args.output.write_text(render((ROOT/SOURCE).read_text(encoding="utf-8"),negative=args.negative_control),encoding="utf-8")
-if __name__=="__main__": main()
+if __name__=="__main__":
+    main()

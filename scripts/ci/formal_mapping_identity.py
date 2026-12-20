@@ -9,11 +9,15 @@ BASE_SHA="41ff260f287d17ff02eadc2f4ef62b61c0766856"
 SOURCE_SHA256="e8e09c07bd077d025ccdb22243c444a138f7a8ff141670b7428c88357b5ce77d"
 def checked(source):
     source=source.replace("\r\n","\n")
-    if hashlib.sha256(source.encode()).hexdigest()!=SOURCE_SHA256: raise ValueError("source drift: review correspondence")
+    if hashlib.sha256(source.encode()).hexdigest()!=SOURCE_SHA256:
+        raise ValueError("source drift: review correspondence")
     return source
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path);p.add_argument("--negative-control",action="store_true")
-    a=p.parse_args();a.output.write_text(render((ROOT/SOURCE).read_text(encoding="utf-8"),negative=a.negative_control),encoding="utf-8")
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("output",type=Path)
+    p.add_argument("--negative-control",action="store_true")
+    a=p.parse_args()
+    a.output.write_text(render((ROOT/SOURCE).read_text(encoding="utf-8"),negative=a.negative_control),encoding="utf-8")
 
 WRONG="composed(mapping, template).7 != mapping.7,"
 FIELDS=("ServiceIdentity","ServiceDigest","Digest","SourceOperator","SourceEdge","TargetOperator","Transport","Port","PolicyHash")
@@ -28,12 +32,16 @@ def render(source: str, *, negative: bool=False) -> str:
     mapping={}
     for field,value in assignments:
         value=value.strip()
-        if field in FIELDS and value in ROUTE_SOURCES: mapping[field]=value
-    if tuple(mapping.get(f) for f in FIELDS)!=ROUTE_SOURCES: raise ValueError("route projection shape changed")
-    if "request := template" not in build or "request.Intent = route.Intent" not in build: raise ValueError("request projection changed")
+        if field in FIELDS and value in ROUTE_SOURCES:
+            mapping[field]=value
+    if tuple(mapping.get(f) for f in FIELDS)!=ROUTE_SOURCES:
+        raise ValueError("route projection shape changed")
+    if "request := template" not in build or "request.Intent = route.Intent" not in build:
+        raise ValueError("request projection changed")
     keys=("ServiceDigest","IntentDigest","SourceOperator","SourceEdge","TargetOperator","Transport","Port","PolicyHash")
     for field,value in zip(keys,KEY_SOURCES):
-        if re.findall(r"request\.Key\."+field+r" = ([^\n]+)",build)!=[value]: raise ValueError("key projection changed: "+field)
+        if re.findall(r"request\.Key\."+field+r" = ([^\n]+)",build)!=[value]:
+            raise ValueError("key projection changed: "+field)
     shape="("+", ".join("u16" if f=="Port" else "Seq<u8>" for f in FIELDS)+")"
     # Field indices correspond to the checked source mappings above, not crypto operations.
     values="("+", ".join(f"mapping.{i}" for i in range(len(FIELDS)))+")"
@@ -47,4 +55,5 @@ def render(source: str, *, negative: bool=False) -> str:
         +"\n".join(f"        composed(mapping,template).{i} == mapping.{i}," for i in range(len(FIELDS)))+"\n"
         +(f"        {WRONG}\n" if negative else "        // Positive mapping contract.\n")+"{}\n}\n")
 
-if __name__=="__main__": main()
+if __name__=="__main__":
+    main()

@@ -9,7 +9,8 @@ BASE_SHA="d2b98df1b58cd59cc9405eb6bf26ede5f2dd7d40"
 SOURCE_SHA256="cefd89c10ab3030671e463abca4cd04230a8ba1f29a26bc9ee8c1830fd218b54"
 def one(pattern,source):
     found=re.findall(pattern,source,re.MULTILINE)
-    if len(found)!=1: raise ValueError("expected one supported source shape")
+    if len(found)!=1:
+        raise ValueError("expected one supported source shape")
     return found[0]
 def checked(source):
     source=source.replace("\r\n","\n")
@@ -18,7 +19,8 @@ def checked(source):
     return source
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("output",type=Path);p.add_argument("--negative-control",action="store_true")
+    p.add_argument("output",type=Path)
+    p.add_argument("--negative-control",action="store_true")
     args=p.parse_args()
     args.output.write_text(render((ROOT/SOURCE).read_text(encoding="utf-8"),negative=args.negative_control),encoding="utf-8")
 
@@ -41,4 +43,5 @@ def render(source: str, *, negative: bool=False) -> str:
         + (f"        {WRONG}\n" if negative else "        // Positive context contract.\n")
         + "{}\n}\n")
 
-if __name__=="__main__": main()
+if __name__=="__main__":
+    main()

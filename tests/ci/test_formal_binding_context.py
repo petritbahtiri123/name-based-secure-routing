@@ -44,4 +44,5 @@ class OpaqueValueContractTests(unittest.TestCase):
         for i in range(12):
             self.assertIn(f"project(request).{i} == request.{i},",output)
 
-if __name__ == "__main__": unittest.main()
+if __name__ == "__main__":
+    unittest.main()
