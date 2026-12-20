@@ -1,0 +1,68 @@
+{
+  "name": "Formal Cbor Header",
+  "on": {
+    "pull_request": {
+      "branches": [
+        "codex/nbsr-v3-wp0-wp1"
+      ],
+      "paths": [
+        ".github/workflows/formal-cbor-header.yml",
+        "scripts/ci/formal_cbor_header.py",
+        "scripts/ci/cbor_header_model.rs",
+        "tests/ci/test_formal_cbor_header.py",
+        "docs/reviews/formal-cbor-header.md",
+        "nbsr/protocol/cbor.py",
+        "tests/protocol/test_cbor.py",
+        "constraints/dev.txt",
+        "constraints/runtime.txt",
+        "pyproject.toml"
+      ]
+    },
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+    "cancel-in-progress": true
+  },
+  "jobs": {
+    "model": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Validate extraction and workflow contracts",
+          "run": "python3 -B scripts/ci/check.py validate\npython3 -B tests/ci/test_formal_cbor_header.py"
+        },
+        {
+          "name": "Verify scalar positive and mathematical negative",
+          "run": "set -euo pipefail\nstage=\"$(mktemp -d \"$RUNNER_TEMP/nbsr-verus.XXXXXX\")\"\ntag=0.2026.12.13.c2ee748\ncurl --proto '=https' --tlsv1.2 --fail --location --silent --show-error --retry 2 \\\n  \"https://github.com/verus-lang/verus/releases/download/release/$tag/verus-$tag-x86-linux.zip\" \\\n  -o \"$stage/verus.zip\"\necho \"89abcab3d7c28414c3f6b8a438e67a5d1f45d4432e67a6f565130be60d76e865  $stage/verus.zip\" | sha256sum --check --strict\nunzip -q \"$stage/verus.zip\" -d \"$stage\"\nexport RUSTUP_TOOLCHAIN=1.100.1\nrustup toolchain install \"$RUSTUP_TOOLCHAIN\" --profile minimal\nmapfile -t bins < <(find \"$stage\" -type f -name verus -print)\ntest \"${#bins[@]}\" -eq 1\npython3 -B scripts/ci/formal_cbor_header.py \"$stage/positive.rs\"\npython3 -B scripts/ci/formal_cbor_header.py \"$stage/negative.rs\" --negative-control\n(cd \"$stage\"; \"${bins[0]}\" --crate-type=lib positive.rs) 2>&1 | tee \"$stage/positive.log\"\ngrep -Eq 'verification results:: 3 verified, 0 errors' \"$stage/positive.log\"\nif (cd \"$stage\"; \"${bins[0]}\" --crate-type=lib negative.rs) >\"$stage/negative.log\" 2>&1; then\n  echo 'Wrong model contract unexpectedly passed'; exit 1\nfi\ncat \"$stage/negative.log\"\ngrep -Eiq 'postcondition not satisfied' \"$stage/negative.log\"\nprintf 'Definite header round-trip for major 0..5 and argument 0..65535; not a complete codec proof. Positive model verified; wrong postcondition rejected.\\n' >> \"$GITHUB_STEP_SUMMARY\"\n"
+        }
+      ]
+    },
+    "python-regression": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 10,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Run existing CBOR regression suite",
+          "run": "set -euo pipefail\npython3 -m venv \"$RUNNER_TEMP/cbor-env\"\n\"$RUNNER_TEMP/cbor-env/bin/python\" -m pip install --constraint constraints/dev.txt -e \".[dev]\"\n\"$RUNNER_TEMP/cbor-env/bin/python\" -B -m pytest -q -p no:cacheprovider tests/protocol/test_cbor.py\nprintf 'Existing CBOR tests passed; finite codec evidence only.\\n' >> \"$GITHUB_STEP_SUMMARY\""
+        }
+      ]
+    }
+  }
+}
