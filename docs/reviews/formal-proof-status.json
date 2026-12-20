@@ -160,7 +160,7 @@
     },
     {
       "item": 8,
-      "status": "tests_present_not_run",
+      "status": "unverified_model_draft",
       "closed": false,
       "obligation": "`T/src/connector_clock.rs`: interval encloses supplied initial uncertainty plus elapsed age/drift/read latency; outward rounding never narrows it; stale, rollback, overflow or excessive-width input fails.",
       "assumptions": "Qualified observations, drift bound and latency guarantee supplied by caller; original measurement instant retained.",
@@ -171,8 +171,8 @@
         "crates/nbsr-transport/tests/connector_authority.rs"
       ],
       "test_anchor_description": "Same file via `T/tests/connector_authority.rs`: `slow_clock_uses_rate_error_denominator`, `outward_rounding_cannot_hide_a_three_second_window`, `read_latency_and_age_expand_instead_of_resetting`.",
-      "observation": "Observation::bounds uses slow-rate denominator, checked arithmetic, original measurement time and explicit width cap. interval rounds outward.",
-      "remaining": "Machine-check rational enclosure and checked u64 representation under qualified-clock assumptions; manual lemma below is not verifier evidence.",
+      "observation": "Source-pinned clock_enclosure_model.rs drafts six conditional integer lemmas: ceiling, scaled elapsed-error bound, containment, numerator fit, outward rounding and accepted-output limits. Verus not run.",
+      "remaining": "Run positive/false-rounding control; establish physical qualification, integer/continuous-time boundary and refinement for div_ceil, all checked operations, error paths and callers.",
       "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
       "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
       "files_lf_sha256": {
