@@ -74,6 +74,10 @@ def materialize(role, output, profile=None, *, trace_peaks=False):
                 or ":" in name or path.parts[0] not in ("application", "vendor")):
             raise ValueError(name)
         src = BASES[base] / (path.relative_to("application") if base == "transport" else path)
+        # This one historical input predates test-only changes in the active crate.
+        # Keep the original inventory digest; never fall back to current sources.
+        if base == "transport" and name == "application/src/channel_streams.rs":
+            src = HERE / "inputs/channel_streams.rs"
         data = checked(src.read_bytes(), digest, src)
         dest = tree / path
         dest.parent.mkdir(parents=True, exist_ok=True)

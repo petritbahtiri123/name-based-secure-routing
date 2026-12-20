@@ -6,8 +6,9 @@ from pathlib import Path
 import statistics
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from materialize import HERE, checked, materialize
+from materialize import BASES, HERE, checked, materialize
 
 
 def below_threshold(completed, slow):
@@ -28,6 +29,27 @@ class Connected22K(unittest.TestCase):
                     materialize(role, output)
         with self.assertRaises(ValueError):
             checked(b"modified", hashlib.sha256(b"original").hexdigest(), "source")
+
+    def test_historical_input_is_independent_and_still_checked(self):
+        original_read = Path.read_bytes
+        active = BASES["transport"] / "src/channel_streams.rs"
+        frozen = HERE / "inputs/channel_streams.rs"
+        with tempfile.TemporaryDirectory() as tmp:
+            def reject_active(path):
+                if path == active:
+                    raise AssertionError("historical rebuild read active source")
+                return original_read(path)
+            with patch.object(Path, "read_bytes", reject_active):
+                materialize("source", Path(tmp) / "independent")
+
+            def altered_snapshot(path):
+                data = original_read(path)
+                return data + b"\n" if path == frozen else data
+            output = Path(tmp) / "changed"
+            with patch.object(Path, "read_bytes", altered_snapshot):
+                with self.assertRaisesRegex(ValueError, "Unexpected content"):
+                    materialize("source", output)
+            self.assertFalse((output / "input-b.json").exists())
 
     def test_reject_different_profile(self):
         profile = {"client": "192.0.2.8", "server": "192.0.2.9", "test_port": 1234}
