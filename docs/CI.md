@@ -686,3 +686,14 @@ gateway in a temporary directory and runs the real local `nbsrctl start`
 and signed selective-revocation tests. Both use owned loopback origins and
 fresh fixture keys on the runner. The checks use pinned module inputs; they
 neither contact external test environments nor read a real user's content.
+
+### Reporting-only stream-count model
+
+The opt-in `formal-grant-time.yml` Rust job also generates a source-pinned
+64-stream count model with `scripts/ci/formal_stream_bound.py`. Run its focused
+source/CLI checks with `python -B tests/ci/test_formal_stream_bound.py`.
+The same pinned Verus must accept three positive functions and reject the
+wrong admission postcondition. See [scope, assumptions and pending verifier
+evidence](reviews/formal-stream-bound.md). This model is not a proof of the
+compiled transport or its concurrent callers; generator tests are not verifier
+results. The job remains reporting-only with unchanged permissions/tool pins.
