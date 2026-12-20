@@ -1,5 +1,79 @@
 # Ordered defensive and functional proof backlog
 
+## First-round evidence review (2026-12-20)
+
+Pinned draft PR #6 head: `cc56a7478c4cd19d211f9284a5c63d91fa3ba0ae`. This section supersedes
+older pending-execution statements below; historical records remain intact.
+The paired machine-readable record is [formal-proof-status.json](formal-proof-status.json).
+**22 verified slices; 22 whole obligations open.** No model is promoted to a
+proof of the entire runtime. Source-linked scalar proofs cover only extracted
+expressions under their stated premises; collection/projection models still
+require runtime refinement. Cryptographic primitives and identities are opaque.
+
+`verified slice` means successful formal CI for the bounded contract plus an
+expected postcondition failure for its negative control. `reference test` means
+an existing regression with execution separately stated. `open` means the whole
+obligation remains incomplete. The original source/test anchors, assumptions and
+LF hashes remain in JSON; `prior_review_record` retains superseded observations.
+
+CI logs were inspected for the exact SHAs/jobs recorded in JSON. Most evidence is
+at `625e6cf27cdf6b41d6a20ce79d701ff7244b9f63`; items 5, 17 and 21 use `5d83c34b0721ba8540c7792872ca257e8971aab8`,
+and item 22 uses the pinned head.
+The diff from 625e6cf to 5d83c34 changes only the five dependency-revocation files
+(workflow, review, generator, test and inventory); other cited proof artifacts
+and runtime source are unchanged. From 5d83c34 to the pinned head, only the five
+mapping-identity workflow/document/generator/test/inventory files change.
+Verifiers were not rerun in this local review.
+Counts below are verifier results (verified/errors), not coverage percentages.
+
+| Item | Label and bounded formal slice | Reference test execution in cited CI | Remaining obligation |
+| --- | --- | --- | --- |
+| 1 | **verified slice**: Stream-count model; 3 verified, 0 errors; negative 2 verified, 1 error. [run 50645019972](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Count-to-HashMap and every prepared-value caller refinement remain open. |
+| 2 | **verified slice**: Scalar reservation 1/0 and abstract byte-sum collection 8/0; negatives 0/1 and 7/1. [run 50645019972](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Prove correspondence to actual map mutation and outer cleanup, not just sum replacement. |
+| 3 | **verified slice**: One-object replay-history set model; 6/0; negative 5/1. [run 50645019972](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Establish fresh serialized callers and one-object HashSet correspondence; no full row closure. |
+| 4 | **verified slice**: Source-linked epoch and assigned-count scalar expressions; each 1/0; negatives each 0/1. [run 50645019857](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Prove assigned/popcount, slot, two-epoch and caller/transaction invariants; scalar results do not close item 4. |
+| 5 | **verified slice**: Armed/disarm/consume guard model: at most one release attempt per modeled lifetime; 3/0; negative 2/1. [run 50645333991](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645333991) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Enumerate commit points, guards, await boundaries and cleanup ownership; prove every cancellation/error trace. No ownership transfer to ApplicationStream or global one-guard-per-stream theorem. |
+| 6 | **verified slice**: Source-linked session/per-service capacity admission expressions; 1/0; negative 0/1. [run 50645019915](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019915) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Prove map counts, representability, freshness, pending-to-active transitions and all caller correspondence. |
+| 7 | **verified slice**: Source-linked grant-time predicates: Verus 1/0 and Gobra 0 errors; negatives 0/1 and Gobra 1 error. [run 50645019972](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Extracted predicates only: connect real expiry fields, supplied time and whole authority caller; no crypto-hardness claim. |
+| 8 | **verified slice**: Integer enclosure/rounding model; verifier reports 9/0 including auxiliary proof queries; negative 8/1. [run 50645019860](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019860) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Establish physical qualification, integer/continuous-time boundary and refinement for div_ceil, all checked operations, error paths and callers. |
+| 9 | **verified slice**: Source-linked minimum deadline and due predicate; each 1/0; negatives each 0/1. [run 50645019857](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Prove terminal states, session/channel drain composition and scheduling; verified scalar min/due are insufficient. |
+| 10 | **verified slice**: Source-linked payload-state predicate only; 1/0; negative 0/1. [run 50645019914](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019914) | **reference test**: Three exact Rust channel_streams regressions passed (one test per invocation). | **open**: Prove all adapter payload paths and credited/legacy profile branches preserve immutable binding and gate discipline. Lookup, state transitions and every caller/adapter remain unproved. |
+| 11 | **verified slice**: Source-linked checked sequence increment only; 1/0; negative 0/1. [run 50645019857](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Prove queue/rate/frame bounds and transaction failure ordering; sequence increment alone does not close item 11. |
+| 12 | **verified slice**: CBOR header model, major types 0..5 and arguments 0..65535; 3/0; negative 2/1. [run 50645019870](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019870) | **reference test**: Existing Python encoder regression selection: 68 passed. | **open**: State supported schema and machine-check parser progress, unique consumption and round-trip. Map ordering, recursive schema, all widths and runtime refinement remain open. |
+| 13 | **verified slice**: ASCII name normalization model; 4/0; negative 3/1. Unicode/IDNA is outside the formal slice. [run 50645019879](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019879) | **reference test**: Go TestCanonicalizePresentationNameUsesFrozenRules passed. | **open**: Prove the IDNA fixed-point/property boundary and runtime mapping/normalizer refinement. |
+| 14 | **verified slice**: Source-derived 12-field binding-context projection model; 1/0; negative 0/1. [run 50645019894](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019894) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Prove field equality and independent authority through actual live entry points with library contracts. Authentication, borrowed Rust semantics and full caller refinement remain open. |
+| 15 | **verified slice**: Source-linked equality predicate for three opaque resume-scope fields; 1/0; negative 0/1. [run 50645019988](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019988) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Prove fresh authority/non-expansion and all rollback/reconnect interleavings, including audit failures after commits; three equal fields do not establish whole authority non-expansion. |
+| 16 | **verified slice**: Source-linked clock-field projection only; 1/0; negative 0/1. [run 50645019930](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019930) | **reference test**: Four exact Rust clock rollback/invalid-sample regressions passed (one per invocation). | **open**: Separate fixture invariants from runtime commissioning and prove monotone floors plus all readiness dependencies in the chosen constructor. Owner/connection effects, currentness composition and clock provenance remain open. |
+| 17 | **verified slice**: Abstract dependency-set revocation model with fixed dependencies and other admission clauses; 2/0; negative 1/1. [run 50645333961](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645333961) | **reference test**: Python dependency revocation selection: 3 passed. | **open**: Prove dependency closure and terminal-latch preservation per authenticated event/mode. Python set/caller refinement, complete authenticated dependencies and stored outage state remain open; cryptographic APIs are opaque. |
+| 18 | **verified slice**: Source-linked development registration predicate after observation; 1/0; negative 0/1. [run 50645019948](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019948) | **reference test**: Two existing Go development registration regressions passed. | **open**: Prove timer/work/cleanup ownership for the development gate and observe effects, Go short-circuit/locking correspondence; separately qualify a production constructor. |
+| 19 | **verified slice**: Source-linked generation floor guard; 1/0; negative 0/1. [run 50645019892](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019892) | **reference test**: Go TestSingleScopeFloorFile passed. | **open**: Prove complete writer, locking, storage failure/crash and durable-state correspondence. |
+| 20 | **verified slice**: Retained-record idempotency transition model; 4/0; negative 3/1. [run 50645019999](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019999) | **reference test**: Two existing Go file-idempotency replay/restart regressions passed. | **open**: Prove effect linearization and pending/uncertain retry ownership through actual write/rename/sync path. Absent-owner insertion, expiry/recreation, locking, persistence and external effects remain open; digest is opaque. |
+| 21 | **verified slice**: Serialized test-fixture cleanup-result model; 3/0; negative 2/1. [run 50645333930](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645333930) | **reference test**: Existing anchors retained; no runtime-test execution claimed by the selected formal evidence. | **open**: Prove Mutex/notification/cancellation correspondence and actual audit/owned-send cleanup. This fixture model cannot close production ownership. |
+| 22 | **verified slice**: Source-checked nine-field mapping-owned projection model through routeContext and buildAcquireRequest; 1/0; negative 0/1 at postcondition. Local functional boundary only; no end-to-end theorem. [run 50645559551](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645559551) | **reference test**: Go TestRouterRestoresMappingOwnedRouteContext and TestBuildAcquireRequestPinsEveryMappingOwnedAuthorityField passed. | **open**: Compose verified premises with an explicit trace simulation. All 22 rows remain partial; aliases, validation, mapping lifetimes, independent authority, ownership and whole-path runtime refinement remain open. |
+
+### Formal CI versus Project checks
+
+The cited formal jobs passed their positive contracts and rejected the intended
+negative contracts at postconditions. Item 17 now has completed successful CI
+(50645333961): 2 verified/0 errors, negative 1 verified/1 error, and 3 Python
+regressions passed. Item 22 now has successful CI at the pinned head
+(50645559551): 1 verified/0 errors, negative 0 verified/1 error at postcondition,
+and both existing mapping-owned Go regressions passed. This proves only the
+stated projection-model slice. Inventory CI validates documentation
+and pins only; it is not a formal proof.
+
+**Project checks is separate:** [50645559366](https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645559366)
+at the pinned head was **in_progress** when inspected; no successful conclusion
+was available. This review does not infer
+a project-wide pass from formal CI and does not investigate deferred benchmark
+or Windows crash-recovery checks.
+
+Local validation for this documentation-only patch: the existing inventory test
+suite and 22-row source-pin validator; exact commands/results accompany the patch.
+No local formal verifier or runtime regression execution is claimed.
+
+## Historical inventory and follow-ups
+
 Inventory at `8b21f819e3efb08d73fb4fa155ec4c06bb9e2659`, 2026-12-20.
 This is a scoped obligation inventory for the implemented components, not a claim
 that a finite checklist proves all of NBSR. Item 1 has a verified count model

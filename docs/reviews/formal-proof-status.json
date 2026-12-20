@@ -16,12 +16,69 @@
         "crates/nbsr-transport/src/channel_streams.rs"
       ],
       "test_anchor_description": "Same file: `sixty_four_streams_are_allowed_but_the_sixty_fifth_is_scoped`, `credited_capacity_and_sibling_isolation_match_legacy_streams`.",
-      "observation": "Count model 3/3 and negative contract: run 50627196954. Concrete tests reported Linux/Windows by coordinating task; no local Rust execution.",
+      "observation": "Stream-count model; 3 verified, 0 errors; negative 2 verified, 1 error. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
       "remaining": "Count-to-HashMap and every prepared-value caller refinement remain open.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "None for retained prior evidence; local Rust/Verus unavailable; refinement open.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/channel_streams.rs": "f7880a27e6ddfc58d2d1e5be464bba19a0a34362654ecf1089ace166872c5311"
+      },
+      "prior_review_record": {
+        "status": "prior_model_proof",
+        "observation": "Count model 3/3 and negative contract: run 50627196954. Concrete tests reported Linux/Windows by coordinating task; no local Rust execution.",
+        "remaining": "Count-to-HashMap and every prepared-value caller refinement remain open.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "None for retained prior evidence; local Rust/Verus unavailable; refinement open."
+      },
+      "round_one": {
+        "item": 1,
+        "label": "verified slice",
+        "scope": "Stream-count model; 3 verified, 0 errors; negative 2 verified, 1 error.",
+        "evidence": [
+          {
+            "run_id": 50645019972,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551192,
+            "job_name": "rust",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972/job/156273551192",
+            "markers": [
+              "2026-12-20T15:39:27.6054100Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:28.2160851Z error: postcondition not satisfied",
+              "2026-12-20T15:39:28.2164395Z verification results:: 0 verified, 1 errors",
+              "2026-12-20T15:39:28.8333481Z verification results:: 3 verified, 0 errors",
+              "2026-12-20T15:39:29.4536462Z error: postcondition not satisfied",
+              "2026-12-20T15:39:29.4540081Z verification results:: 2 verified, 1 errors",
+              "2026-12-20T15:39:30.0845471Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:30.7010132Z error: postcondition not satisfied",
+              "2026-12-20T15:39:30.7012802Z verification results:: 0 verified, 1 errors",
+              "2026-12-20T15:39:31.4286104Z verification results:: 8 verified, 0 errors",
+              "2026-12-20T15:39:32.1648280Z error: postcondition not satisfied",
+              "2026-12-20T15:39:32.1667583Z verification results:: 7 verified, 1 errors",
+              "2026-12-20T15:39:32.8274779Z verification results:: 6 verified, 0 errors",
+              "2026-12-20T15:39:33.4958504Z error: postcondition not satisfied",
+              "2026-12-20T15:39:33.4978092Z verification results:: 5 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019972,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551452,
+            "job_name": "go",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972/job/156273551452",
+            "markers": [
+              "2026-12-20T15:39:39.5854666Z 15:39:39.584 [thread-1] INFO viper.gobra.Gobra - Gobra found 0 errors.",
+              "2026-12-20T15:39:43.5977959Z 15:39:43.495 [ForkJoinPool-3-worker-1] ERROR viper.gobra.reporting.FileWriterReporter - Error at: </proof/grant.gobra:3:9> Postcondition might not hold. ",
+              "2026-12-20T15:39:43.5978779Z 15:39:43.517 [thread-2] ERROR viper.gobra.Gobra - Gobra found 1 error."
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
@@ -37,12 +94,69 @@
         "crates/nbsr-transport/src/channel_streams.rs"
       ],
       "test_anchor_description": "Same file: `byte_limits_are_exact_and_failed_reservations_do_not_mutate_counts`, `releasing_a_stream_frees_all_bytes_without_mutating_a_sibling`.",
-      "observation": "Scalar reservation run 50630522405; collection sum 8 verified, 0 errors and sum-wrong postcondition failure run 50631979451.",
+      "observation": "Scalar reservation 1/0 and abstract byte-sum collection 8/0; negatives 0/1 and 7/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
       "remaining": "Prove correspondence to actual map mutation and outer cleanup, not just sum replacement.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "None for retained prior evidence; local Rust/Verus unavailable; refinement open.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/channel_streams.rs": "f7880a27e6ddfc58d2d1e5be464bba19a0a34362654ecf1089ace166872c5311"
+      },
+      "prior_review_record": {
+        "status": "prior_model_proof",
+        "observation": "Scalar reservation run 50630522405; collection sum 8 verified, 0 errors and sum-wrong postcondition failure run 50631979451.",
+        "remaining": "Prove correspondence to actual map mutation and outer cleanup, not just sum replacement.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "None for retained prior evidence; local Rust/Verus unavailable; refinement open."
+      },
+      "round_one": {
+        "item": 2,
+        "label": "verified slice",
+        "scope": "Scalar reservation 1/0 and abstract byte-sum collection 8/0; negatives 0/1 and 7/1.",
+        "evidence": [
+          {
+            "run_id": 50645019972,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551192,
+            "job_name": "rust",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972/job/156273551192",
+            "markers": [
+              "2026-12-20T15:39:27.6054100Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:28.2160851Z error: postcondition not satisfied",
+              "2026-12-20T15:39:28.2164395Z verification results:: 0 verified, 1 errors",
+              "2026-12-20T15:39:28.8333481Z verification results:: 3 verified, 0 errors",
+              "2026-12-20T15:39:29.4536462Z error: postcondition not satisfied",
+              "2026-12-20T15:39:29.4540081Z verification results:: 2 verified, 1 errors",
+              "2026-12-20T15:39:30.0845471Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:30.7010132Z error: postcondition not satisfied",
+              "2026-12-20T15:39:30.7012802Z verification results:: 0 verified, 1 errors",
+              "2026-12-20T15:39:31.4286104Z verification results:: 8 verified, 0 errors",
+              "2026-12-20T15:39:32.1648280Z error: postcondition not satisfied",
+              "2026-12-20T15:39:32.1667583Z verification results:: 7 verified, 1 errors",
+              "2026-12-20T15:39:32.8274779Z verification results:: 6 verified, 0 errors",
+              "2026-12-20T15:39:33.4958504Z error: postcondition not satisfied",
+              "2026-12-20T15:39:33.4978092Z verification results:: 5 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019972,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551452,
+            "job_name": "go",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972/job/156273551452",
+            "markers": [
+              "2026-12-20T15:39:39.5854666Z 15:39:39.584 [thread-1] INFO viper.gobra.Gobra - Gobra found 0 errors.",
+              "2026-12-20T15:39:43.5977959Z 15:39:43.495 [ForkJoinPool-3-worker-1] ERROR viper.gobra.reporting.FileWriterReporter - Error at: </proof/grant.gobra:3:9> Postcondition might not hold. ",
+              "2026-12-20T15:39:43.5978779Z 15:39:43.517 [thread-2] ERROR viper.gobra.Gobra - Gobra found 1 error."
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
@@ -58,12 +172,69 @@
         "crates/nbsr-transport/src/channel_streams.rs"
       ],
       "test_anchor_description": "Same file: `exact_replay_history_boundary_is_fail_closed_without_mutation`, `duplicate_stream_ids_fail_across_channels_and_after_release`.",
-      "observation": "History model: 6 verified, 0 errors; false contract 5 verified, 1 errors with postcondition not satisfied. Run 50635716995 job 156244373520, observed logs at c925260.",
+      "observation": "One-object replay-history set model; 6/0; negative 5/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
       "remaining": "Establish fresh serialized callers and one-object HashSet correspondence; no full row closure.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/channel_streams.rs": "f7880a27e6ddfc58d2d1e5be464bba19a0a34362654ecf1089ace166872c5311"
+      },
+      "prior_review_record": {
+        "status": "prior_model_proof",
+        "observation": "History model: 6 verified, 0 errors; false contract 5 verified, 1 errors with postcondition not satisfied. Run 50635716995 job 156244373520, observed logs at c925260.",
+        "remaining": "Establish fresh serialized callers and one-object HashSet correspondence; no full row closure.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable."
+      },
+      "round_one": {
+        "item": 3,
+        "label": "verified slice",
+        "scope": "One-object replay-history set model; 6/0; negative 5/1.",
+        "evidence": [
+          {
+            "run_id": 50645019972,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551192,
+            "job_name": "rust",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972/job/156273551192",
+            "markers": [
+              "2026-12-20T15:39:27.6054100Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:28.2160851Z error: postcondition not satisfied",
+              "2026-12-20T15:39:28.2164395Z verification results:: 0 verified, 1 errors",
+              "2026-12-20T15:39:28.8333481Z verification results:: 3 verified, 0 errors",
+              "2026-12-20T15:39:29.4536462Z error: postcondition not satisfied",
+              "2026-12-20T15:39:29.4540081Z verification results:: 2 verified, 1 errors",
+              "2026-12-20T15:39:30.0845471Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:30.7010132Z error: postcondition not satisfied",
+              "2026-12-20T15:39:30.7012802Z verification results:: 0 verified, 1 errors",
+              "2026-12-20T15:39:31.4286104Z verification results:: 8 verified, 0 errors",
+              "2026-12-20T15:39:32.1648280Z error: postcondition not satisfied",
+              "2026-12-20T15:39:32.1667583Z verification results:: 7 verified, 1 errors",
+              "2026-12-20T15:39:32.8274779Z verification results:: 6 verified, 0 errors",
+              "2026-12-20T15:39:33.4958504Z error: postcondition not satisfied",
+              "2026-12-20T15:39:33.4978092Z verification results:: 5 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019972,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551452,
+            "job_name": "go",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972/job/156273551452",
+            "markers": [
+              "2026-12-20T15:39:39.5854666Z 15:39:39.584 [thread-1] INFO viper.gobra.Gobra - Gobra found 0 errors.",
+              "2026-12-20T15:39:43.5977959Z 15:39:43.495 [ForkJoinPool-3-worker-1] ERROR viper.gobra.reporting.FileWriterReporter - Error at: </proof/grant.gobra:3:9> Postcondition might not hold. ",
+              "2026-12-20T15:39:43.5978779Z 15:39:43.517 [thread-2] ERROR viper.gobra.Gobra - Gobra found 1 error."
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
@@ -79,17 +250,101 @@
         "crates/nbsr-transport/src/stream_credit.rs"
       ],
       "test_anchor_description": "Same file: `exact_sixty_four_slots_exhaust_without_wrapping_or_allocation`, `same_slot_race_commits_once_and_epoch_never_wraps`, `draining_and_current_accept_old_new_reordering_but_never_a_third_epoch`.",
-      "observation": "Epoch and assignment scalar jobs completed during review: each 1 verified, 0 errors; negative 0 verified, 1 errors at postcondition. Run 50635717011 jobs 156244373311 and 156244373408.",
+      "observation": "Source-linked epoch and assigned-count scalar expressions; each 1/0; negatives each 0/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
       "remaining": "Prove assigned/popcount, slot, two-epoch and caller/transaction invariants; scalar results do not close item 4.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/stream_credit.rs": "de0be39b995919dd4f3a7ebe9a5f1741c4d704835d375e66e0765d3dbc8f43a8"
+      },
+      "prior_review_record": {
+        "status": "prior_source_linked_proof",
+        "observation": "Epoch and assignment scalar jobs completed during review: each 1 verified, 0 errors; negative 0 verified, 1 errors at postcondition. Run 50635717011 jobs 156244373311 and 156244373408.",
+        "remaining": "Prove assigned/popcount, slot, two-epoch and caller/transaction invariants; scalar results do not close item 4.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable."
+      },
+      "round_one": {
+        "item": 4,
+        "label": "verified slice",
+        "scope": "Source-linked epoch and assigned-count scalar expressions; each 1/0; negatives each 0/1.",
+        "evidence": [
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273550941,
+            "job_name": "Scalar due",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273550941",
+            "markers": [
+              "2026-12-20T15:38:53.2062924Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:53.9166767Z error: postcondition not satisfied",
+              "2026-12-20T15:38:53.9169560Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551115,
+            "job_name": "Scalar deadline",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551115",
+            "markers": [
+              "2026-12-20T15:38:51.6134104Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:52.2960028Z error: postcondition not satisfied",
+              "2026-12-20T15:38:52.2962123Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551169,
+            "job_name": "Scalar assignment",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551169",
+            "markers": [
+              "2026-12-20T15:38:55.8503133Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:56.6722226Z error: postcondition not satisfied",
+              "2026-12-20T15:38:56.6725897Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551211,
+            "job_name": "Scalar epoch",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551211",
+            "markers": [
+              "2026-12-20T15:39:27.8068273Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:28.6660332Z error: postcondition not satisfied",
+              "2026-12-20T15:39:28.6663591Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551328,
+            "job_name": "Scalar sequence",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551328",
+            "markers": [
+              "2026-12-20T15:39:28.8332218Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:29.5166985Z error: postcondition not satisfied",
+              "2026-12-20T15:39:29.5169155Z verification results:: 0 verified, 1 errors"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 5,
-      "status": "unverified_model_draft",
+      "status": "prior_model_proof",
       "closed": false,
       "obligation": "`T/src/session.rs`, `T/src/quinn_adapter.rs`: admission's stream/credit/replay updates have a stated commit point; failed pre-commit checks reserve none; cancellation retains exactly one cleanup owner and terminal cleanup removes the live entry at most once without refunding consumed replay/credit.",
       "assumptions": "Single session lock, no reentrant guard, reliable ownership transfer; explicit failure/crash model.",
@@ -101,19 +356,51 @@
         "crates/nbsr-transport/src/session_tests.rs"
       ],
       "test_anchor_description": "`T/src/session_tests.rs`: `audit_full_rejection_leaves_credit_and_replay_uncommitted`, `dropping_destination_admission_before_accept_releases_live_but_retains_credit_and_p1f`, `aborting_destination_future_blocked_before_accept_releases_committed_live_entry`.",
-      "observation": "Per-guard armed/disarm/consumption model drafted; at most one release attempt per modeled lifetime, not confirmed registry cleanup. See formal-admission-guard.md.",
-      "remaining": "Enumerate commit points, guards, await boundaries and cleanup ownership; prove every cancellation/error trace. Guard model and negative unverified; no ownership transfer to ApplicationStream or global one-guard-per-stream theorem.",
-      "local_execution": "Python renderer/selection harness only; Verus and Rust connection fixtures NOT RUN.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "observation": "Armed/disarm/consume guard model: at most one release attempt per modeled lifetime; 3/0; negative 2/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Enumerate commit points, guards, await boundaries and cleanup ownership; prove every cancellation/error trace. No ownership transfer to ApplicationStream or global one-guard-per-stream theorem.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/quinn_adapter.rs": "e2abaa2858a6fb454ffcb3ab362cf7289338e6d8cc429d11b4092f32a1775a3e",
         "crates/nbsr-transport/src/session.rs": "fb1d44e226cd208ef9a37879f4da7174e4be8c21d0d999071f2b7e2cd56d7248",
         "crates/nbsr-transport/src/session_tests.rs": "b9a6e0b335141b7232aa9514b3d9e93f5cb85462561e4f89b35de3e6696bc177"
+      },
+      "prior_review_record": {
+        "status": "unverified_model_draft",
+        "observation": "Per-guard armed/disarm/consumption model drafted; at most one release attempt per modeled lifetime, not confirmed registry cleanup. See formal-admission-guard.md.",
+        "remaining": "Enumerate commit points, guards, await boundaries and cleanup ownership; prove every cancellation/error trace. Guard model and negative unverified; no ownership transfer to ApplicationStream or global one-guard-per-stream theorem.",
+        "local_execution": "Python renderer/selection harness only; Verus and Rust connection fixtures NOT RUN.",
+        "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open."
+      },
+      "round_one": {
+        "item": 5,
+        "label": "verified slice",
+        "scope": "Armed/disarm/consume guard model: at most one release attempt per modeled lifetime; 3/0; negative 2/1.",
+        "evidence": [
+          {
+            "run_id": 50645333991,
+            "head_sha": "5d83c34b0721ba8540c7792872ca257e8971aab8",
+            "job_id": 156274539074,
+            "job_name": "model",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645333991/job/156274539074",
+            "markers": [
+              "2026-12-20T15:41:51.3020983Z verification results:: 3 verified, 0 errors",
+              "2026-12-20T15:41:52.0534883Z error: postcondition not satisfied",
+              "2026-12-20T15:41:52.0537063Z verification results:: 2 verified, 1 errors"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 6,
-      "status": "unverified_source_linked_draft",
+      "status": "prior_source_linked_proof",
       "closed": false,
       "obligation": "`T/src/channel_registry.rs`: pending+active never exceed session or per-service configured limits; commit/removal preserve counts, replay keys and generation monotonicity.",
       "assumptions": "Reservation freshness and checked/saturating generation policy.",
@@ -124,12 +411,44 @@
         "crates/nbsr-transport/src/channel_registry.rs"
       ],
       "test_anchor_description": "Same file: `enforces_lab_session_and_per_service_bounds`, `retains_channel_and_nonce_replay_history_after_removal`, `revocation_is_terminal_and_retains_saturating_tombstone_and_replay_keys`.",
-      "observation": "New formal_channel_capacity.py extracts both real capacity guards with explicit 64-bit sum-representability premises; generator tests only, verifier not run.",
-      "remaining": "Run positive/strict-bound negative; then prove map counts, representability, freshness, pending-to-active transitions and all caller correspondence.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "observation": "Source-linked session/per-service capacity admission expressions; 1/0; negative 0/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Prove map counts, representability, freshness, pending-to-active transitions and all caller correspondence.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/channel_registry.rs": "37625a5199091e73e7c3ce88eea1a694bf6bd2cd7772d1c02f74c8a2211da6a8"
+      },
+      "prior_review_record": {
+        "status": "unverified_source_linked_draft",
+        "observation": "New formal_channel_capacity.py extracts both real capacity guards with explicit 64-bit sum-representability premises; generator tests only, verifier not run.",
+        "remaining": "Run positive/strict-bound negative; then prove map counts, representability, freshness, pending-to-active transitions and all caller correspondence.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open."
+      },
+      "round_one": {
+        "item": 6,
+        "label": "verified slice",
+        "scope": "Source-linked session/per-service capacity admission expressions; 1/0; negative 0/1.",
+        "evidence": [
+          {
+            "run_id": 50645019915,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551068,
+            "job_name": "capacity",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019915/job/156273551068",
+            "markers": [
+              "2026-12-20T15:38:59.8676202Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:00.6879894Z error: postcondition not satisfied",
+              "2026-12-20T15:39:00.6885813Z verification results:: 0 verified, 1 errors"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
@@ -147,20 +466,77 @@
         "interop/nbsr-go-peer/internal/authority/authority_test.go"
       ],
       "test_anchor_description": "`tests/ci/test_formal_grant_time.py`; `I/authority/authority_test.go`.",
-      "observation": "Existing Rust/Go grant-time extraction is reused; parent prior Verus/Gobra successes and successful Formal Grant Time run 50631979451. Four local extractor tests passed.",
+      "observation": "Source-linked grant-time predicates: Verus 1/0 and Gobra 0 errors; negatives 0/1 and Gobra 1 error. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
       "remaining": "Extracted predicates only: connect real expiry fields, supplied time and whole authority caller; no crypto-hardness claim.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "None for retained prior evidence; local Rust/Verus unavailable; refinement open.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/channel_registry.rs": "37625a5199091e73e7c3ce88eea1a694bf6bd2cd7772d1c02f74c8a2211da6a8",
         "interop/nbsr-go-peer/internal/authority/authority.go": "df193b03c07c261f7b2da6c703558dfb1983967d5bc28bb948713822f52bfd99",
         "interop/nbsr-go-peer/internal/authority/authority_test.go": "043d8177f27df173438217fed198522e2b949cf4932c70fe79b9f6e99b9f7af8",
         "tests/ci/test_formal_grant_time.py": "5220e5f9b98fe7a7435ccf18e1db6fa912e9b3f7d232740d476974b55c1d4987"
+      },
+      "prior_review_record": {
+        "status": "prior_source_linked_proof",
+        "observation": "Existing Rust/Go grant-time extraction is reused; parent prior Verus/Gobra successes and successful Formal Grant Time run 50631979451. Four local extractor tests passed.",
+        "remaining": "Extracted predicates only: connect real expiry fields, supplied time and whole authority caller; no crypto-hardness claim.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "None for retained prior evidence; local Rust/Verus unavailable; refinement open."
+      },
+      "round_one": {
+        "item": 7,
+        "label": "verified slice",
+        "scope": "Source-linked grant-time predicates: Verus 1/0 and Gobra 0 errors; negatives 0/1 and Gobra 1 error.",
+        "evidence": [
+          {
+            "run_id": 50645019972,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551192,
+            "job_name": "rust",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972/job/156273551192",
+            "markers": [
+              "2026-12-20T15:39:27.6054100Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:28.2160851Z error: postcondition not satisfied",
+              "2026-12-20T15:39:28.2164395Z verification results:: 0 verified, 1 errors",
+              "2026-12-20T15:39:28.8333481Z verification results:: 3 verified, 0 errors",
+              "2026-12-20T15:39:29.4536462Z error: postcondition not satisfied",
+              "2026-12-20T15:39:29.4540081Z verification results:: 2 verified, 1 errors",
+              "2026-12-20T15:39:30.0845471Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:30.7010132Z error: postcondition not satisfied",
+              "2026-12-20T15:39:30.7012802Z verification results:: 0 verified, 1 errors",
+              "2026-12-20T15:39:31.4286104Z verification results:: 8 verified, 0 errors",
+              "2026-12-20T15:39:32.1648280Z error: postcondition not satisfied",
+              "2026-12-20T15:39:32.1667583Z verification results:: 7 verified, 1 errors",
+              "2026-12-20T15:39:32.8274779Z verification results:: 6 verified, 0 errors",
+              "2026-12-20T15:39:33.4958504Z error: postcondition not satisfied",
+              "2026-12-20T15:39:33.4978092Z verification results:: 5 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019972,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551452,
+            "job_name": "go",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019972/job/156273551452",
+            "markers": [
+              "2026-12-20T15:39:39.5854666Z 15:39:39.584 [thread-1] INFO viper.gobra.Gobra - Gobra found 0 errors.",
+              "2026-12-20T15:39:43.5977959Z 15:39:43.495 [ForkJoinPool-3-worker-1] ERROR viper.gobra.reporting.FileWriterReporter - Error at: </proof/grant.gobra:3:9> Postcondition might not hold. ",
+              "2026-12-20T15:39:43.5978779Z 15:39:43.517 [thread-2] ERROR viper.gobra.Gobra - Gobra found 1 error."
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 8,
-      "status": "unverified_model_draft",
+      "status": "prior_model_proof",
       "closed": false,
       "obligation": "`T/src/connector_clock.rs`: interval encloses supplied initial uncertainty plus elapsed age/drift/read latency; outward rounding never narrows it; stale, rollback, overflow or excessive-width input fails.",
       "assumptions": "Qualified observations, drift bound and latency guarantee supplied by caller; original measurement instant retained.",
@@ -171,13 +547,45 @@
         "crates/nbsr-transport/tests/connector_authority.rs"
       ],
       "test_anchor_description": "Same file via `T/tests/connector_authority.rs`: `slow_clock_uses_rate_error_denominator`, `outward_rounding_cannot_hide_a_three_second_window`, `read_latency_and_age_expand_instead_of_resetting`.",
-      "observation": "Source-pinned clock_enclosure_model.rs drafts six conditional integer lemmas: ceiling, scaled elapsed-error bound, containment, numerator fit, outward rounding and accepted-output limits. Verus not run.",
-      "remaining": "Run positive/false-rounding control; establish physical qualification, integer/continuous-time boundary and refinement for div_ceil, all checked operations, error paths and callers.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "observation": "Integer enclosure/rounding model; verifier reports 9/0 including auxiliary proof queries; negative 8/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Establish physical qualification, integer/continuous-time boundary and refinement for div_ceil, all checked operations, error paths and callers.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/connector_clock.rs": "fab22441ee17cfecc87073d35d84acd9e05aba1b14261c10c6a697f78a571ce2",
         "crates/nbsr-transport/tests/connector_authority.rs": "1bc51a5388b60c8f39218cc98281b845a944ab67df142a48a6e7bf26a289b7ce"
+      },
+      "prior_review_record": {
+        "status": "unverified_model_draft",
+        "observation": "Source-pinned clock_enclosure_model.rs drafts six conditional integer lemmas: ceiling, scaled elapsed-error bound, containment, numerator fit, outward rounding and accepted-output limits. Verus not run.",
+        "remaining": "Run positive/false-rounding control; establish physical qualification, integer/continuous-time boundary and refinement for div_ceil, all checked operations, error paths and callers.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open."
+      },
+      "round_one": {
+        "item": 8,
+        "label": "verified slice",
+        "scope": "Integer enclosure/rounding model; verifier reports 9/0 including auxiliary proof queries; negative 8/1.",
+        "evidence": [
+          {
+            "run_id": 50645019860,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273550905,
+            "job_name": "clock",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019860/job/156273550905",
+            "markers": [
+              "2026-12-20T15:38:59.1031641Z verification results:: 9 verified, 0 errors",
+              "2026-12-20T15:39:00.0562417Z error: postcondition not satisfied",
+              "2026-12-20T15:39:00.0566797Z verification results:: 8 verified, 1 errors"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
@@ -195,20 +603,104 @@
         "crates/nbsr-transport/tests/drain.rs"
       ],
       "test_anchor_description": "`T/tests/channel_lifecycle.rs`, `T/tests/drain.rs`.",
-      "observation": "Deadline/due each 1 verified, 0 errors; negatives 0 verified, 1 errors at postcondition. Run 50635717011 jobs 156244373535 and 156244373576.",
+      "observation": "Source-linked minimum deadline and due predicate; each 1/0; negatives each 0/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
       "remaining": "Prove terminal states, session/channel drain composition and scheduling; verified scalar min/due are insufficient.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/channel_lifecycle.rs": "84dc334d22e24f22f7cc4a34ac80dc7b98554df1952ad4eb1c9637304ba43bdd",
         "crates/nbsr-transport/src/session.rs": "fb1d44e226cd208ef9a37879f4da7174e4be8c21d0d999071f2b7e2cd56d7248",
         "crates/nbsr-transport/tests/channel_lifecycle.rs": "bdabf1e98525e090b377cbcafe1c5de6488c983aed3231a1413200b6557bb79c",
         "crates/nbsr-transport/tests/drain.rs": "8a874fdf643c09a07b7d7423603e1d1eead34d06f47e0315e46ae13efdc25b48"
+      },
+      "prior_review_record": {
+        "status": "prior_source_linked_proof",
+        "observation": "Deadline/due each 1 verified, 0 errors; negatives 0 verified, 1 errors at postcondition. Run 50635717011 jobs 156244373535 and 156244373576.",
+        "remaining": "Prove terminal states, session/channel drain composition and scheduling; verified scalar min/due are insufficient.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable."
+      },
+      "round_one": {
+        "item": 9,
+        "label": "verified slice",
+        "scope": "Source-linked minimum deadline and due predicate; each 1/0; negatives each 0/1.",
+        "evidence": [
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273550941,
+            "job_name": "Scalar due",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273550941",
+            "markers": [
+              "2026-12-20T15:38:53.2062924Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:53.9166767Z error: postcondition not satisfied",
+              "2026-12-20T15:38:53.9169560Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551115,
+            "job_name": "Scalar deadline",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551115",
+            "markers": [
+              "2026-12-20T15:38:51.6134104Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:52.2960028Z error: postcondition not satisfied",
+              "2026-12-20T15:38:52.2962123Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551169,
+            "job_name": "Scalar assignment",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551169",
+            "markers": [
+              "2026-12-20T15:38:55.8503133Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:56.6722226Z error: postcondition not satisfied",
+              "2026-12-20T15:38:56.6725897Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551211,
+            "job_name": "Scalar epoch",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551211",
+            "markers": [
+              "2026-12-20T15:39:27.8068273Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:28.6660332Z error: postcondition not satisfied",
+              "2026-12-20T15:39:28.6663591Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551328,
+            "job_name": "Scalar sequence",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551328",
+            "markers": [
+              "2026-12-20T15:39:28.8332218Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:29.5166985Z error: postcondition not satisfied",
+              "2026-12-20T15:39:29.5169155Z verification results:: 0 verified, 1 errors"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 10,
-      "status": "unverified_source_linked_draft",
+      "status": "prior_source_linked_proof",
       "closed": false,
       "obligation": "`T/src/stream_gate.rs`, `T/src/session.rs`: payload is permitted only for an admitted matching stream/session/channel and allowed gate state; credited and legacy paths obey their separate version policy.",
       "assumptions": "Authenticated immutable session context; correct parser; serialized gate transition.",
@@ -224,10 +716,10 @@
         "crates/nbsr-transport/src/channel_streams.rs"
       ],
       "test_anchor_description": "`T/tests/stream_gate.rs`, `T/tests/application_stream.rs`; `T/src/session_tests.rs::v1_rejects_legacy_stream_paths_without_mutation_then_accepts_credited_retry`.",
-      "observation": "Three actual entry-state predicates extracted into one scalar contract, preserving Accepted versus Opened distinction. See formal-payload-state.md.",
-      "remaining": "Prove all adapter payload paths and credited/legacy profile branches preserve immutable binding and gate discipline. Scalar positive/negative pending; lookup, state transitions and every caller/adapter remain unproved.",
-      "local_execution": "Python extraction/selection harness only; new Verus positive/negative and Rust fixtures NOT RUN.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "observation": "Source-linked payload-state predicate only; 1/0; negative 0/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Prove all adapter payload paths and credited/legacy profile branches preserve immutable binding and gate discipline. Lookup, state transitions and every caller/adapter remain unproved.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/session.rs": "fb1d44e226cd208ef9a37879f4da7174e4be8c21d0d999071f2b7e2cd56d7248",
         "crates/nbsr-transport/src/session_tests.rs": "b9a6e0b335141b7232aa9514b3d9e93f5cb85462561e4f89b35de3e6696bc177",
@@ -235,6 +727,51 @@
         "crates/nbsr-transport/tests/application_stream.rs": "9f01b327fbf983632f44e82c9d2fa20d5d89623b0bcbbdd7da6025a56d22e524",
         "crates/nbsr-transport/tests/stream_gate.rs": "36ae5046fda375c692c4f49774790a96d8098ca45f2d8e3bc2978d8668d6c4eb",
         "crates/nbsr-transport/src/channel_streams.rs": "f7880a27e6ddfc58d2d1e5be464bba19a0a34362654ecf1089ace166872c5311"
+      },
+      "prior_review_record": {
+        "status": "unverified_source_linked_draft",
+        "observation": "Three actual entry-state predicates extracted into one scalar contract, preserving Accepted versus Opened distinction. See formal-payload-state.md.",
+        "remaining": "Prove all adapter payload paths and credited/legacy profile branches preserve immutable binding and gate discipline. Scalar positive/negative pending; lookup, state transitions and every caller/adapter remain unproved.",
+        "local_execution": "Python extraction/selection harness only; new Verus positive/negative and Rust fixtures NOT RUN.",
+        "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open."
+      },
+      "round_one": {
+        "item": 10,
+        "label": "verified slice",
+        "scope": "Source-linked payload-state predicate only; 1/0; negative 0/1.",
+        "evidence": [
+          {
+            "run_id": 50645019914,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551147,
+            "job_name": "scalar",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019914/job/156273551147",
+            "markers": [
+              "2026-12-20T15:38:54.1077007Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:54.7626332Z error: postcondition not satisfied",
+              "2026-12-20T15:38:54.7629701Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019914,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551404,
+            "job_name": "rust-regression",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019914/job/156273551404",
+            "markers": [
+              "2026-12-20T15:39:51.3703485Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 108 filtered out; finished in 0.00s",
+              "2026-12-20T15:39:51.5554492Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 108 filtered out; finished in 0.00s",
+              "2026-12-20T15:39:51.7203155Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 108 filtered out; finished in 0.00s"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Three exact Rust channel_streams regressions passed (one test per invocation)."
+        },
+        "whole_obligation": "open"
       }
     },
     {
@@ -252,19 +789,103 @@
         "crates/nbsr-transport/src/datagram_gate.rs"
       ],
       "test_anchor_description": "`T/tests/datagram.rs`; unit tests in `T/src/datagram_gate.rs`.",
-      "observation": "Sequence scalar 1 verified, 0 errors; negative 0 verified, 1 errors at postcondition. Run 50635717011 job 156244373529.",
+      "observation": "Source-linked checked sequence increment only; 1/0; negative 0/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
       "remaining": "Prove queue/rate/frame bounds and transaction failure ordering; sequence increment alone does not close item 11.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/datagram_gate.rs": "5fc7cbba53755b79ce2ffadb945f8d1424a224ebdb06aa719f3c6a7a31567b4e",
         "crates/nbsr-transport/src/udp_socket.rs": "c34aa4f12baf3d3241657e437e933ad97f3c859f54e9a69e5250e6b0a78e5761",
         "crates/nbsr-transport/tests/datagram.rs": "3905e2941f7113542315999296c9ad7bbb6e54a5406e97211cba8ef18ee83e78"
+      },
+      "prior_review_record": {
+        "status": "prior_source_linked_proof",
+        "observation": "Sequence scalar 1 verified, 0 errors; negative 0 verified, 1 errors at postcondition. Run 50635717011 job 156244373529.",
+        "remaining": "Prove queue/rate/frame bounds and transaction failure ordering; sequence increment alone does not close item 11.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "Prior CI subcontracts verified; full runtime refinement remains open. Local Verus/Rust unavailable."
+      },
+      "round_one": {
+        "item": 11,
+        "label": "verified slice",
+        "scope": "Source-linked checked sequence increment only; 1/0; negative 0/1.",
+        "evidence": [
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273550941,
+            "job_name": "Scalar due",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273550941",
+            "markers": [
+              "2026-12-20T15:38:53.2062924Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:53.9166767Z error: postcondition not satisfied",
+              "2026-12-20T15:38:53.9169560Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551115,
+            "job_name": "Scalar deadline",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551115",
+            "markers": [
+              "2026-12-20T15:38:51.6134104Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:52.2960028Z error: postcondition not satisfied",
+              "2026-12-20T15:38:52.2962123Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551169,
+            "job_name": "Scalar assignment",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551169",
+            "markers": [
+              "2026-12-20T15:38:55.8503133Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:56.6722226Z error: postcondition not satisfied",
+              "2026-12-20T15:38:56.6725897Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551211,
+            "job_name": "Scalar epoch",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551211",
+            "markers": [
+              "2026-12-20T15:39:27.8068273Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:28.6660332Z error: postcondition not satisfied",
+              "2026-12-20T15:39:28.6663591Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019857,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551328,
+            "job_name": "Scalar sequence",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019857/job/156273551328",
+            "markers": [
+              "2026-12-20T15:39:28.8332218Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:29.5166985Z error: postcondition not satisfied",
+              "2026-12-20T15:39:29.5169155Z verification results:: 0 verified, 1 errors"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 12,
-      "status": "unverified_model_draft",
+      "status": "prior_model_proof",
       "closed": false,
       "obligation": "`T/src/lib.rs`, `T/src/stream_credit.rs`, `nbsr/protocol/cbor.py`: accepted wire input is within length/depth limits and unambiguous under the selected canonical profile; decoding successful canonical encoding preserves modeled fields; incomplete/trailing input cannot become a valid different message.",
       "assumptions": "Exact frozen schema, explicit supported CBOR subset; bounded input buffers.",
@@ -281,10 +902,10 @@
         "tests/protocol/test_cbor.py"
       ],
       "test_anchor_description": "`T/tests/control.rs`, `T/tests/core_v02_vectors.rs`, `T/tests/stream_credit_vectors.rs`, `tests/protocol/test_cbor.py`.",
-      "observation": "Bounded CBOR header model (majors 0..5, arguments 0..65535); pure source helper exhaustively tested over 393216 pairs. See formal-cbor-header.md.",
-      "remaining": "State supported schema and machine-check parser progress, unique consumption and round-trip; vector tests alone do not close it. Header model unverified; map ordering, recursive schema, all widths and runtime refinement remain open.",
-      "local_execution": "Python generator/selection tests only; new Verus positive/negative NOT RUN. Full pytest/cbor2 suite NOT RUN.",
-      "blocker": "Verus absent; pytest/cbor2 absent.",
+      "observation": "CBOR header model, major types 0..5 and arguments 0..65535; 3/0; negative 2/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "State supported schema and machine-check parser progress, unique consumption and round-trip. Map ordering, recursive schema, all widths and runtime refinement remain open.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/lib.rs": "beb5335769d0c33a43607182a01e5355ac1488a34e944664762432289d139b1a",
         "crates/nbsr-transport/src/stream_credit.rs": "de0be39b995919dd4f3a7ebe9a5f1741c4d704835d375e66e0765d3dbc8f43a8",
@@ -294,11 +915,54 @@
         "nbsr/protocol/cbor.py": "1690e14243bbb43bb3aa310d2d3141d2ea89fa3f3dd73f2d392a9c9010e70e17",
         "tests/protocol/test_cbor.py": "37ae040877d322d104065fe36503684cd5cfb5f64ab280d71d230412ded9cd09",
         "crates/nbsr-transport/src/core_v02.rs": "ac310dfc78843609a3834a239996b10fcf956e25bc9bda91cee852c1d261eab3"
+      },
+      "prior_review_record": {
+        "status": "unverified_model_draft",
+        "observation": "Bounded CBOR header model (majors 0..5, arguments 0..65535); pure source helper exhaustively tested over 393216 pairs. See formal-cbor-header.md.",
+        "remaining": "State supported schema and machine-check parser progress, unique consumption and round-trip; vector tests alone do not close it. Header model unverified; map ordering, recursive schema, all widths and runtime refinement remain open.",
+        "local_execution": "Python generator/selection tests only; new Verus positive/negative NOT RUN. Full pytest/cbor2 suite NOT RUN.",
+        "blocker": "Verus absent; pytest/cbor2 absent."
+      },
+      "round_one": {
+        "item": 12,
+        "label": "verified slice",
+        "scope": "CBOR header model, major types 0..5 and arguments 0..65535; 3/0; negative 2/1.",
+        "evidence": [
+          {
+            "run_id": 50645019870,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273550766,
+            "job_name": "model",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019870/job/156273550766",
+            "markers": [
+              "2026-12-20T15:38:56.4895685Z verification results:: 3 verified, 0 errors",
+              "2026-12-20T15:38:57.1676497Z error: postcondition not satisfied",
+              "2026-12-20T15:38:57.1678988Z verification results:: 2 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019870,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551011,
+            "job_name": "python-regression",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019870/job/156273551011",
+            "markers": [
+              "2026-12-20T15:39:04.9990458Z 68 passed in 0.61s"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing Python encoder regression selection: 68 passed."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 13,
-      "status": "unverified_model_draft",
+      "status": "prior_model_proof",
       "closed": false,
       "obligation": "`G/resolution/canonical.go`, `G/resolution/registry.go`, `G/resolution/router.go`, `nbsr/resolution_state.py`: canonicalization is idempotent on accepted names; mapping-owned name/service/authority/port remains unchanged through routing; stale or ambiguous synthetic mappings cannot admit a new context.",
       "assumptions": "Frozen name rules and mapping lifetime; trusted digest API treated as an opaque interface.",
@@ -315,10 +979,10 @@
         "tests/test_resolution_state.py"
       ],
       "test_anchor_description": "`G/resolution/canonical_test.go`, `G/resolution/registry_test.go`, `G/resolution/router_test.go`, `tests/test_resolution_state.py`.",
-      "observation": "ASCII syntactic strip/lower idempotence model prepared, not verified; existing real Go normalization fixtures now also check a second pass. IDNA/Unicode and routing remain outside the model; Go execution not run locally.",
-      "remaining": "Run model positive/false-identity and real Go regression; prove the IDNA fixed-point/property boundary and runtime mapping/normalizer refinement before closing item 13.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Python tests not run: pytest/cbor2 absent; Rust or Go counterparts also lack usable toolchains. Formal runtime refinement open.",
+      "observation": "ASCII name normalization model; 4/0; negative 3/1. Unicode/IDNA is outside the formal slice. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Prove the IDNA fixed-point/property boundary and runtime mapping/normalizer refinement.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "client/nbsr-go-client/internal/resolution/canonical.go": "f74507ad97e8e679767b6b9dee8efd624858cfb866d40d00c2c82af74b5e5cb7",
         "client/nbsr-go-client/internal/resolution/canonical_test.go": "7ab28c746e6431d0136144d46e4ae571ddd6f007946442f7b13f3a61564d4bfe",
@@ -334,11 +998,54 @@
         "previous_sha256": "08606928636f87e3f31c1e0c79d155bfdb84ead5534a988adad04763f1a5810f",
         "new_sha256": "7ab28c746e6431d0136144d46e4ae571ddd6f007946442f7b13f3a61564d4bfe",
         "reason": "Add second-pass idempotence assertion to the same existing ASCII/Unicode fixtures; no production change."
+      },
+      "prior_review_record": {
+        "status": "unverified_model_draft",
+        "observation": "ASCII syntactic strip/lower idempotence model prepared, not verified; existing real Go normalization fixtures now also check a second pass. IDNA/Unicode and routing remain outside the model; Go execution not run locally.",
+        "remaining": "Run model positive/false-identity and real Go regression; prove the IDNA fixed-point/property boundary and runtime mapping/normalizer refinement before closing item 13.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "Python tests not run: pytest/cbor2 absent; Rust or Go counterparts also lack usable toolchains. Formal runtime refinement open."
+      },
+      "round_one": {
+        "item": 13,
+        "label": "verified slice",
+        "scope": "ASCII name normalization model; 4/0; negative 3/1. Unicode/IDNA is outside the formal slice.",
+        "evidence": [
+          {
+            "run_id": 50645019879,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273550850,
+            "job_name": "model",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019879/job/156273550850",
+            "markers": [
+              "2026-12-20T15:38:54.8017861Z verification results:: 4 verified, 0 errors",
+              "2026-12-20T15:38:55.5935148Z error: postcondition not satisfied",
+              "2026-12-20T15:38:55.5946419Z verification results:: 3 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019879,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551113,
+            "job_name": "Real Go normalization regression",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019879/job/156273551113",
+            "markers": [
+              "2026-12-20T15:39:02.4819276Z --- PASS: TestCanonicalizePresentationNameUsesFrozenRules (0.00s)"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Go TestCanonicalizePresentationNameUsesFrozenRules passed."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 14,
-      "status": "unverified_model_draft",
+      "status": "prior_model_proof",
       "closed": false,
       "obligation": "`T/src/channel_binding.rs`, `T/src/admission.rs`, `T/src/connector_gateway_admission.rs`: accepted binding matches every required immutable session/channel/route/service/port/policy/nonce field and independent destination admission; no sibling binding can substitute.",
       "assumptions": "Established cryptographic library verification/exporter guarantees and authenticated inputs are assumed; no cryptographic hardness claim.",
@@ -354,10 +1061,10 @@
         "crates/nbsr-transport/src/channel_registry.rs"
       ],
       "test_anchor_description": "`T/tests/channel_binding.rs`, `T/tests/admission.rs`, `T/tests/route_context.rs`; `T/src/channel_registry.rs::a_binding_derived_for_one_channel_cannot_bind_a_sibling`.",
-      "observation": "Actual twelve-field context assignment map projected over opaque values; model only. See formal-binding-context.md.",
-      "remaining": "Prove field equality and independent authority through actual live entry points with library contracts; fixture success is not production constructor proof. New projection positive/negative unverified; authentication, borrowed Rust semantics and full caller refinement open.",
-      "local_execution": "Python projection/extraction harness only; Verus and Rust connection fixtures NOT RUN.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "observation": "Source-derived 12-field binding-context projection model; 1/0; negative 0/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Prove field equality and independent authority through actual live entry points with library contracts. Authentication, borrowed Rust semantics and full caller refinement remain open.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/admission.rs": "161664bf2cb7ba512cb28bea0acd5a394bf6eb82ebd2fbf80b3546ccf157802c",
         "crates/nbsr-transport/src/channel_binding.rs": "cefd89c10ab3030671e463abca4cd04230a8ba1f29a26bc9ee8c1830fd218b54",
@@ -366,11 +1073,43 @@
         "crates/nbsr-transport/tests/admission.rs": "695de0ed72a7cb1c92a288154b97ec3160b4a848475d3998d494511ce36deadb",
         "crates/nbsr-transport/tests/channel_binding.rs": "1e45abeb6a1d518f463333af457615dc5c6cdbed913229802c75eca137bb8407",
         "crates/nbsr-transport/tests/route_context.rs": "c8fd2436db2d1d7cc96074217161de3bd85c7ad2789b12eb1efa62f42c96486f"
+      },
+      "prior_review_record": {
+        "status": "unverified_model_draft",
+        "observation": "Actual twelve-field context assignment map projected over opaque values; model only. See formal-binding-context.md.",
+        "remaining": "Prove field equality and independent authority through actual live entry points with library contracts; fixture success is not production constructor proof. New projection positive/negative unverified; authentication, borrowed Rust semantics and full caller refinement open.",
+        "local_execution": "Python projection/extraction harness only; Verus and Rust connection fixtures NOT RUN.",
+        "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open."
+      },
+      "round_one": {
+        "item": 14,
+        "label": "verified slice",
+        "scope": "Source-derived 12-field binding-context projection model; 1/0; negative 0/1.",
+        "evidence": [
+          {
+            "run_id": 50645019894,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273550967,
+            "job_name": "projection",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019894/job/156273550967",
+            "markers": [
+              "2026-12-20T15:38:51.0623659Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:51.7541315Z error: postcondition not satisfied",
+              "2026-12-20T15:38:51.7544238Z verification results:: 0 verified, 1 errors"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 15,
-      "status": "unverified_source_linked_draft",
+      "status": "prior_source_linked_proof",
       "closed": false,
       "obligation": "`T/src/resumption.rs`, `T/src/session.rs`: resumption cannot widen the prior authority scope or revive expired/revoked state; failed install leaves no usable orphan credit authority.",
       "assumptions": "Explicit resumed-session trust and immutable scope; current expiry/revocation state.",
@@ -383,20 +1122,52 @@
         "crates/nbsr-transport/src/session_tests.rs"
       ],
       "test_anchor_description": "`T/tests/resumption.rs`; `T/src/session_tests.rs::audit_unavailable_resume_rollback_always_clears_credit_authority`.",
-      "observation": "Final consume service/policy/thumbprint mismatch guard extracted over opaque equality booleans. See formal-resume-scope.md.",
-      "remaining": "Prove fresh authority/non-expansion and all rollback/reconnect interleavings, including audit failures after commits. New scalar positive/negative unverified; three equal fields do not establish whole authority non-expansion.",
-      "local_execution": "Python extraction/selection harness only; Verus and Rust connection fixtures NOT RUN.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "observation": "Source-linked equality predicate for three opaque resume-scope fields; 1/0; negative 0/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Prove fresh authority/non-expansion and all rollback/reconnect interleavings, including audit failures after commits; three equal fields do not establish whole authority non-expansion.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/resumption.rs": "0010dae2aa4502ab2fb820c3522212e3dcfda5d3048cd0291d827129dc379a06",
         "crates/nbsr-transport/src/session.rs": "fb1d44e226cd208ef9a37879f4da7174e4be8c21d0d999071f2b7e2cd56d7248",
         "crates/nbsr-transport/src/session_tests.rs": "b9a6e0b335141b7232aa9514b3d9e93f5cb85462561e4f89b35de3e6696bc177",
         "crates/nbsr-transport/tests/resumption.rs": "03bd35884637f8017b636a9479a8087599a3aa3e303ea00bf8f090073cdd70a0"
+      },
+      "prior_review_record": {
+        "status": "unverified_source_linked_draft",
+        "observation": "Final consume service/policy/thumbprint mismatch guard extracted over opaque equality booleans. See formal-resume-scope.md.",
+        "remaining": "Prove fresh authority/non-expansion and all rollback/reconnect interleavings, including audit failures after commits. New scalar positive/negative unverified; three equal fields do not establish whole authority non-expansion.",
+        "local_execution": "Python extraction/selection harness only; Verus and Rust connection fixtures NOT RUN.",
+        "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open."
+      },
+      "round_one": {
+        "item": 15,
+        "label": "verified slice",
+        "scope": "Source-linked equality predicate for three opaque resume-scope fields; 1/0; negative 0/1.",
+        "evidence": [
+          {
+            "run_id": 50645019988,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551278,
+            "job_name": "predicate",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019988/job/156273551278",
+            "markers": [
+              "2026-12-20T15:38:52.7325050Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:53.3281960Z error: postcondition not satisfied",
+              "2026-12-20T15:38:53.3284409Z verification results:: 0 verified, 1 errors"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 16,
-      "status": "unverified_source_linked_draft",
+      "status": "prior_source_linked_proof",
       "closed": false,
       "obligation": "`T/src/connector_authority.rs`, `T/src/connector_currentness.rs`, `T/src/connector_registration.rs`: readiness requires every applicable dependency/currentness/time gate; epoch/generation/denial floors never regress; loss of one required condition blocks new work.",
       "assumptions": "Qualified time and authenticated supplied authority evidence; selected development/runtime constructor boundary explicit.",
@@ -410,21 +1181,67 @@
         "crates/nbsr-transport/tests/connector_registration.rs"
       ],
       "test_anchor_description": "`T/tests/connector_authority.rs`, `T/tests/connector_registration.rs`.",
-      "observation": "observe_time rejection and clock field updates projected to a source-linked scalar contract; not provider readiness. See formal-gateway-clock.md.",
-      "remaining": "Separate fixture invariants from runtime commissioning and prove monotone floors plus all readiness dependencies in the chosen constructor. Scalar positive/negative pending; owner/connection effects, currentness composition and clock provenance remain open.",
-      "local_execution": "Python extraction/selection harness only; new Verus positive/negative and Rust fixtures NOT RUN.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "observation": "Source-linked clock-field projection only; 1/0; negative 0/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Separate fixture invariants from runtime commissioning and prove monotone floors plus all readiness dependencies in the chosen constructor. Owner/connection effects, currentness composition and clock provenance remain open.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/connector_authority.rs": "00e6d8a39a0ed66af0a8ddbed45dc3cee7f6256453dad9eb838075afc51531a6",
         "crates/nbsr-transport/src/connector_currentness.rs": "da84d846360ea635cda20df09f667cf1b072b78efc70f5dd20ca8aa04e7e31fd",
         "crates/nbsr-transport/src/connector_registration.rs": "ae43f8d7038cafbdf8e1f19cb3421fe99eb2c9e6af233b2f43955dfa02cbe290",
         "crates/nbsr-transport/tests/connector_authority.rs": "1bc51a5388b60c8f39218cc98281b845a944ab67df142a48a6e7bf26a289b7ce",
         "crates/nbsr-transport/tests/connector_registration.rs": "9959a6e85b4e546d78b74a5834fa41aff236721429711b8e178b157232e269fb"
+      },
+      "prior_review_record": {
+        "status": "unverified_source_linked_draft",
+        "observation": "observe_time rejection and clock field updates projected to a source-linked scalar contract; not provider readiness. See formal-gateway-clock.md.",
+        "remaining": "Separate fixture invariants from runtime commissioning and prove monotone floors plus all readiness dependencies in the chosen constructor. Scalar positive/negative pending; owner/connection effects, currentness composition and clock provenance remain open.",
+        "local_execution": "Python extraction/selection harness only; new Verus positive/negative and Rust fixtures NOT RUN.",
+        "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open."
+      },
+      "round_one": {
+        "item": 16,
+        "label": "verified slice",
+        "scope": "Source-linked clock-field projection only; 1/0; negative 0/1.",
+        "evidence": [
+          {
+            "run_id": 50645019930,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551053,
+            "job_name": "scalar",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019930/job/156273551053",
+            "markers": [
+              "2026-12-20T15:38:57.5457803Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:58.3037929Z error: postcondition not satisfied",
+              "2026-12-20T15:38:58.3042317Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019930,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551259,
+            "job_name": "rust-regression",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019930/job/156273551259",
+            "markers": [
+              "2026-12-20T15:39:53.3450642Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.00s",
+              "2026-12-20T15:39:53.4611121Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.00s",
+              "2026-12-20T15:39:53.5802626Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.00s",
+              "2026-12-20T15:39:53.6999058Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.00s"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Four exact Rust clock rollback/invalid-sample regressions passed (one per invocation)."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 17,
-      "status": "unverified_model_draft",
+      "status": "prior_model_proof",
       "closed": false,
       "obligation": "`nbsr/federation/authorization.py`, `nbsr/federation/revocation.py`, `nbsr/federation/state.py`: bilateral admission requires complete matching dependencies; each typed revocation mode latches the affected scope; ordinary outage does not erase prior denial or invent revocation.",
       "assumptions": "Authenticated records, configured mode/threshold policy, supplied currentness and complete dependency inventory.",
@@ -439,10 +1256,10 @@
         "tests/federation/test_outage.py"
       ],
       "test_anchor_description": "`tests/federation/test_authorization.py`, `tests/federation/test_revocation.py`, `tests/federation/test_outage.py`.",
-      "observation": "Actual revoked-dependency intersection and pre-cache rejection ordering drive a set model: common dependency blocks; enlarging revocations preserves rejection with other inputs fixed. See formal-dependency-revocation.md.",
-      "remaining": "Prove dependency closure and terminal-latch preservation per authenticated event/mode; cryptographic APIs remain opaque. New set model and negative unverified; Python set/caller refinement, complete authenticated dependencies and stored outage state remain open.",
-      "local_execution": "Python source-shape/renderer/selection checks only; new Verus positive/negative and runtime fixtures NOT RUN.",
-      "blocker": "Python tests not run: pytest/cbor2 absent; Rust or Go counterparts also lack usable toolchains. Formal runtime refinement open.",
+      "observation": "Abstract dependency-set revocation model with fixed dependencies and other admission clauses; 2/0; negative 1/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Prove dependency closure and terminal-latch preservation per authenticated event/mode. Python set/caller refinement, complete authenticated dependencies and stored outage state remain open; cryptographic APIs are opaque.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "nbsr/federation/authorization.py": "f36712df0d3a5965b1b86f7b439953b6c2f08b48700c3d9caa4529c237a49830",
         "nbsr/federation/revocation.py": "46f12de41a81a681ff7ca0e21d90d03eb8c0ba624cff6895d202a9b87566e529",
@@ -450,11 +1267,54 @@
         "tests/federation/test_authorization.py": "12e69022ab2df2e6c0bf40062bfa7895e1da1a057f1169e622c2ed091fbe790d",
         "tests/federation/test_outage.py": "287d595fdf0a9754fd5e7aac67987798530540cb4cb3b44b39a4a76b9e50134d",
         "tests/federation/test_revocation.py": "1374260dc3c306ed09cb0fb082cff8278b76444f31e7454844648c5ed6eb7598"
+      },
+      "prior_review_record": {
+        "status": "unverified_model_draft",
+        "observation": "Actual revoked-dependency intersection and pre-cache rejection ordering drive a set model: common dependency blocks; enlarging revocations preserves rejection with other inputs fixed. See formal-dependency-revocation.md.",
+        "remaining": "Prove dependency closure and terminal-latch preservation per authenticated event/mode; cryptographic APIs remain opaque. New set model and negative unverified; Python set/caller refinement, complete authenticated dependencies and stored outage state remain open.",
+        "local_execution": "Python source-shape/renderer/selection checks only; new Verus positive/negative and runtime fixtures NOT RUN.",
+        "blocker": "Python tests not run: pytest/cbor2 absent; Rust or Go counterparts also lack usable toolchains. Formal runtime refinement open."
+      },
+      "round_one": {
+        "item": 17,
+        "label": "verified slice",
+        "scope": "Abstract dependency-set revocation model with fixed dependencies and other admission clauses; 2/0; negative 1/1.",
+        "evidence": [
+          {
+            "run_id": 50645333961,
+            "head_sha": "5d83c34b0721ba8540c7792872ca257e8971aab8",
+            "job_id": 156274538917,
+            "job_name": "python-regression",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645333961/job/156274538917",
+            "markers": [
+              "2026-12-20T15:41:59.1044495Z ============================== 3 passed in 0.57s ==============================="
+            ]
+          },
+          {
+            "run_id": 50645333961,
+            "head_sha": "5d83c34b0721ba8540c7792872ca257e8971aab8",
+            "job_id": 156274539108,
+            "job_name": "model",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645333961/job/156274539108",
+            "markers": [
+              "2026-12-20T15:41:52.8607780Z verification results:: 2 verified, 0 errors",
+              "2026-12-20T15:41:53.5083512Z error: postcondition not satisfied",
+              "2026-12-20T15:41:53.5086834Z verification results:: 1 verified, 1 errors"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Python dependency revocation selection: 3 passed."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 18,
-      "status": "unverified_source_linked_draft",
+      "status": "prior_source_linked_proof",
       "closed": false,
       "obligation": "`G/session/registration_work_development.go`, `G/session/registration_admission.go`: no new work after registration or application authority expiry/revocation; pending/active owners remain within configured limits and are retained until cleanup confirmation.",
       "assumptions": "Development binding explicitly selected; clock and event delivery; no callbacks reenter locks.",
@@ -467,20 +1327,64 @@
         "client/nbsr-go-client/internal/session/registration_revocation_development_test.go"
       ],
       "test_anchor_description": "`G/session/registration_work_development_test.go`, `G/session/registration_revocation_development_test.go`.",
-      "observation": "Extracted admit rejection expression with post-observe scalar mapping; effects of observe, nil wrapper and development-only boundary remain explicit. See formal-registration-admission.md.",
-      "remaining": "Prove timer/work/cleanup ownership for the development gate, then separately qualify a production constructor; no fixture-to-production leap. Run scalar positive/negative; prove observe effects and Go short-circuit/locking correspondence separately.",
-      "local_execution": "Python extraction/selection harness only; Verus and existing development-tag Go fixtures NOT RUN.",
-      "blocker": "No usable Go compiler: /usr/bin/go version rejects version as unknown option; Gobra unavailable. Formal concurrency/persistence refinement open.",
+      "observation": "Source-linked development registration predicate after observation; 1/0; negative 0/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Prove timer/work/cleanup ownership for the development gate and observe effects, Go short-circuit/locking correspondence; separately qualify a production constructor.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "client/nbsr-go-client/internal/session/registration_admission.go": "f8deda202fa7b060f6c921db4dc0cc1f88df11865b2d48b1a9f4549c1facd542",
         "client/nbsr-go-client/internal/session/registration_revocation_development_test.go": "1806f6626229f3f83ec442cc5699bad30f934033cbccbfcb6ecc50c5710d1be3",
         "client/nbsr-go-client/internal/session/registration_work_development.go": "80dc9e43ff413c5e1442c32765fd330d30509704ce055148a50fafdcb8cdbdac",
         "client/nbsr-go-client/internal/session/registration_work_development_test.go": "d6b1f2f82151356bcd8daed70b879b7684569f0e9e72308e623e33d968ad0a63"
+      },
+      "prior_review_record": {
+        "status": "unverified_source_linked_draft",
+        "observation": "Extracted admit rejection expression with post-observe scalar mapping; effects of observe, nil wrapper and development-only boundary remain explicit. See formal-registration-admission.md.",
+        "remaining": "Prove timer/work/cleanup ownership for the development gate, then separately qualify a production constructor; no fixture-to-production leap. Run scalar positive/negative; prove observe effects and Go short-circuit/locking correspondence separately.",
+        "local_execution": "Python extraction/selection harness only; Verus and existing development-tag Go fixtures NOT RUN.",
+        "blocker": "No usable Go compiler: /usr/bin/go version rejects version as unknown option; Gobra unavailable. Formal concurrency/persistence refinement open."
+      },
+      "round_one": {
+        "item": 18,
+        "label": "verified slice",
+        "scope": "Source-linked development registration predicate after observation; 1/0; negative 0/1.",
+        "evidence": [
+          {
+            "run_id": 50645019948,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273552424,
+            "job_name": "Existing development-only registration fixtures",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019948/job/156273552424",
+            "markers": [
+              "2026-12-20T15:39:48.5675154Z --- PASS: TestDevelopmentRegistrationExpiryPreservesIndependentWork (0.00s)",
+              "2026-12-20T15:39:48.5676699Z --- PASS: TestDevelopmentRegistrationRejectsStaleOwnerAndRollback (0.00s)"
+            ]
+          },
+          {
+            "run_id": 50645019948,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273552633,
+            "job_name": "predicate",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019948/job/156273552633",
+            "markers": [
+              "2026-12-20T15:39:36.4449700Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:39:37.1014045Z error: postcondition not satisfied",
+              "2026-12-20T15:39:37.1016791Z verification results:: 0 verified, 1 errors"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Two existing Go development registration regressions passed."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 19,
-      "status": "unverified_source_linked_draft",
+      "status": "prior_source_linked_proof",
       "closed": false,
       "obligation": "`T/src/connector_storage.rs`, `G/authority/floor.go`, `G/authority/single_scope_floor_file.go`, `G/authority/enrollment_state.go`: committed authority/denial floors cannot decrease after restart; uncertain persistence cannot publish a successful transition; recovery selects a consistent committed generation.",
       "assumptions": "Explicit fsync/rename/SQLite/platform failure model and trusted storage identity.",
@@ -497,10 +1401,10 @@
         "client/nbsr-go-client/internal/authority/enrollment_state_test.go"
       ],
       "test_anchor_description": "`tests/federation/test_inclusion_persistence.py` (related persistence conformance); `G/authority/floor_test.go`, `G/authority/single_scope_floor_file_test.go`, `G/authority/enrollment_state_test.go` (direct Go coverage).",
-      "observation": "Source-linked StoreHigher generation guard prepared: non-regression, equal matching retry, equal conflicting rejection. Verus/Go execution not run locally; existing TestSingleScopeFloorFile reused unchanged.",
-      "remaining": "Run positive/false-strict-advance and exact Go regression; prove complete writer, locking, storage failure/crash and durable-state correspondence separately.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Rust/usable Go toolchains absent; platform crash-model proof open. Historical Windows crash-recovery work explicitly deferred.",
+      "observation": "Source-linked generation floor guard; 1/0; negative 0/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Prove complete writer, locking, storage failure/crash and durable-state correspondence.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "client/nbsr-go-client/internal/authority/enrollment_state.go": "bb9561a0d4d1c2918d3c4567bd140bbe8205744a3d5e288dcf3246a355bdaf07",
         "client/nbsr-go-client/internal/authority/enrollment_state_test.go": "e866a90ed39d0af423459dd01b23ae60affa9cade2097e7003e6229728bde855",
@@ -510,11 +1414,54 @@
         "client/nbsr-go-client/internal/authority/single_scope_floor_file_test.go": "ed92395836c1fecc658ef0543482204d2d3407ed903d8df8715a1833684b1c7f",
         "crates/nbsr-transport/src/connector_storage.rs": "7d09a4ea731d50a7d9509304e7f192e77d766b223531681d703618358addbe28",
         "tests/federation/test_inclusion_persistence.py": "fd87ad26a76cf012f2556b1b1c17203fb99df8ce18ae29e2082463426a6c3c3e"
+      },
+      "prior_review_record": {
+        "status": "unverified_source_linked_draft",
+        "observation": "Source-linked StoreHigher generation guard prepared: non-regression, equal matching retry, equal conflicting rejection. Verus/Go execution not run locally; existing TestSingleScopeFloorFile reused unchanged.",
+        "remaining": "Run positive/false-strict-advance and exact Go regression; prove complete writer, locking, storage failure/crash and durable-state correspondence separately.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "Rust/usable Go toolchains absent; platform crash-model proof open. Historical Windows crash-recovery work explicitly deferred."
+      },
+      "round_one": {
+        "item": 19,
+        "label": "verified slice",
+        "scope": "Source-linked generation floor guard; 1/0; negative 0/1.",
+        "evidence": [
+          {
+            "run_id": 50645019892,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273550911,
+            "job_name": "guard",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019892/job/156273550911",
+            "markers": [
+              "2026-12-20T15:38:55.5656499Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:38:56.3328050Z error: postcondition not satisfied",
+              "2026-12-20T15:38:56.3331056Z verification results:: 0 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019892,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551130,
+            "job_name": "Existing Go floor regression",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019892/job/156273551130",
+            "markers": [
+              "2026-12-20T15:39:37.5307233Z --- PASS: TestSingleScopeFloorFile (0.04s)"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Go TestSingleScopeFloorFile passed."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 20,
-      "status": "unverified_model_draft",
+      "status": "prior_model_proof",
       "closed": false,
       "obligation": "`G/authority/idempotency.go`, `G/authority/idempotency_store.go`: identical operation identity cannot produce two committed effects; conflicting reuse is rejected; pending/uncertain ownership survives retry/restart until a defined terminal outcome.",
       "assumptions": "Stable identity, durable store semantics, lock discipline.",
@@ -527,10 +1474,10 @@
         "client/nbsr-go-client/internal/authority/idempotency_store_test.go"
       ],
       "test_anchor_description": "`G/authority/idempotency_test.go`, `G/authority/idempotency_store_test.go`.",
-      "observation": "Retained-record retry/completion model; existing Go fixture extended for identical/conflicting Complete retries. See formal-idempotency-transition.md.",
-      "remaining": "Prove effect linearization and pending/uncertain retry ownership through actual write/rename/sync path; leave digest as opaque binding. Retained-record model unverified; absent-owner insertion, expiry/recreation, locking, persistence and external effects remain open.",
-      "local_execution": "Python generator/selection tests only; new Verus positive/negative NOT RUN. Go tests NOT RUN.",
-      "blocker": "Verus absent; usable Go toolchain absent.",
+      "observation": "Retained-record idempotency transition model; 4/0; negative 3/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Prove effect linearization and pending/uncertain retry ownership through actual write/rename/sync path. Absent-owner insertion, expiry/recreation, locking, persistence and external effects remain open; digest is opaque.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "client/nbsr-go-client/internal/authority/idempotency.go": "9863e2f0115bef9b72226bda79c24a7b6c04e4c533aeb130aa8eea70351e1ffb",
         "client/nbsr-go-client/internal/authority/idempotency_store.go": "893f8f9434001e2a696684c381bd01a7643b6cec0f471edd068398f0e4daeb1c",
@@ -543,11 +1490,55 @@
         "previous_lf_sha256": "79c60ca1d725cd01422cbf3253af4fd459c19e84066545479a8de742620b5cd8",
         "new_lf_sha256": "b4494047a36c6ca93af6036d227abf83d0729aaf99af435ce7ba71692c2acc11",
         "reason": "Extend existing terminal-replay fixture with identical and conflicting Complete retries; production source unchanged."
+      },
+      "prior_review_record": {
+        "status": "unverified_model_draft",
+        "observation": "Retained-record retry/completion model; existing Go fixture extended for identical/conflicting Complete retries. See formal-idempotency-transition.md.",
+        "remaining": "Prove effect linearization and pending/uncertain retry ownership through actual write/rename/sync path; leave digest as opaque binding. Retained-record model unverified; absent-owner insertion, expiry/recreation, locking, persistence and external effects remain open.",
+        "local_execution": "Python generator/selection tests only; new Verus positive/negative NOT RUN. Go tests NOT RUN.",
+        "blocker": "Verus absent; usable Go toolchain absent."
+      },
+      "round_one": {
+        "item": 20,
+        "label": "verified slice",
+        "scope": "Retained-record idempotency transition model; 4/0; negative 3/1.",
+        "evidence": [
+          {
+            "run_id": 50645019999,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551375,
+            "job_name": "model",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019999/job/156273551375",
+            "markers": [
+              "2026-12-20T15:39:01.6557444Z verification results:: 4 verified, 0 errors",
+              "2026-12-20T15:39:02.4416062Z error: postcondition not satisfied",
+              "2026-12-20T15:39:02.4419848Z verification results:: 3 verified, 1 errors"
+            ]
+          },
+          {
+            "run_id": 50645019999,
+            "head_sha": "625e6cf27cdf6b41d6a20ce79d701ff7244b9f63",
+            "job_id": 156273551729,
+            "job_name": "Existing Go idempotency regressions",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645019999/job/156273551729",
+            "markers": [
+              "2026-12-20T15:39:44.7183620Z --- PASS: TestFileIdempotencyStoreReplaysExactTerminalBytesAndRejectsConflict (0.01s)",
+              "2026-12-20T15:39:44.7197513Z --- PASS: TestFileIdempotencyStorePersistsTerminalAndPendingFenceAcrossRestart (0.00s)"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Two existing Go file-idempotency replay/restart regressions passed."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 21,
-      "status": "unverified_model_draft",
+      "status": "prior_model_proof",
       "closed": false,
       "obligation": "`T/src/audit.rs`, `T/src/connector_cleanup.rs`, `T/src/owned_send.rs`: required audit reservation precedes protected admission; audit failure cannot invent success; terminal cleanup retains responsibility until confirmed and releases an owner at most once.",
       "assumptions": "Explicit audit durability/error contract, resource identity, scheduler fairness for liveness.",
@@ -561,21 +1552,53 @@
         "crates/nbsr-transport/src/session_tests.rs"
       ],
       "test_anchor_description": "`T/tests/diagnostics.rs`, `T/src/session_tests.rs` audit/cancellation tests.",
-      "observation": "Source-pinned cleanup_result_model.rs drafts first-record, existing-result preservation and repeated-callback idempotence for the cfg(test) serialized ticket fixture. Verus not run.",
-      "remaining": "Run positive/false-overwrite control; prove Mutex/notification/cancellation correspondence and actual audit/owned-send cleanup separately. This fixture model cannot close production ownership.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "observation": "Serialized test-fixture cleanup-result model; 3/0; negative 2/1. All listed mathematical negative controls rejected at postconditions; see round_one.evidence for exact SHA/jobs. This is partial evidence.",
+      "remaining": "Prove Mutex/notification/cancellation correspondence and actual audit/owned-send cleanup. This fixture model cannot close production ownership.",
+      "local_execution": "This review executes only inventory validation/tests; formal verifiers and runtime regressions were not rerun locally. See round_one for independently inspected CI evidence.",
+      "blocker": "Full runtime refinement remains open. CI evidence is available for the stated slice; local Verus/Rust and usable Go toolchains are unavailable.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/audit.rs": "58c77adc42e0170699ba36c5004b19fd52b87844c7738f7817d9b8fc67157f31",
         "crates/nbsr-transport/src/connector_cleanup.rs": "1f302317e53a74e74569479fedba3b3638d7252235ccb387e4fd00603142d192",
         "crates/nbsr-transport/src/owned_send.rs": "f4d7bd3578abc198265fc9042362f648f74f67664f9779f88a1e9cd08ff8e960",
         "crates/nbsr-transport/src/session_tests.rs": "b9a6e0b335141b7232aa9514b3d9e93f5cb85462561e4f89b35de3e6696bc177",
         "crates/nbsr-transport/tests/diagnostics.rs": "ebac0b342ba78e7aa6c497653c3552afca9d1a2bf7e9004250ebacfe9d97c571"
+      },
+      "prior_review_record": {
+        "status": "unverified_model_draft",
+        "observation": "Source-pinned cleanup_result_model.rs drafts first-record, existing-result preservation and repeated-callback idempotence for the cfg(test) serialized ticket fixture. Verus not run.",
+        "remaining": "Run positive/false-overwrite control; prove Mutex/notification/cancellation correspondence and actual audit/owned-send cleanup separately. This fixture model cannot close production ownership.",
+        "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+        "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open."
+      },
+      "round_one": {
+        "item": 21,
+        "label": "verified slice",
+        "scope": "Serialized test-fixture cleanup-result model; 3/0; negative 2/1.",
+        "evidence": [
+          {
+            "run_id": 50645333930,
+            "head_sha": "5d83c34b0721ba8540c7792872ca257e8971aab8",
+            "job_id": 156274538847,
+            "job_name": "cleanup",
+            "job_conclusion": "success",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645333930/job/156274538847",
+            "markers": [
+              "2026-12-20T15:41:51.3285249Z verification results:: 3 verified, 0 errors",
+              "2026-12-20T15:41:52.0613784Z error: postcondition not satisfied",
+              "2026-12-20T15:41:52.0618354Z verification results:: 2 verified, 1 errors"
+            ]
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Existing anchors retained; no runtime-test execution claimed by the selected formal evidence."
+        },
+        "whole_obligation": "open"
       }
     },
     {
       "item": 22,
-      "status": "unverified_model_draft",
+      "status": "prior_model_proof",
       "closed": false,
       "obligation": "`T/src/quinn_adapter.rs`, `G/session/manager.go`, `G/resolution/router.go`: composition preserves the verified immutable service identity, independent source/destination authority and channel scope from name resolution through application delivery; every admitted effect has a valid current owner.",
       "assumptions": "All preceding contracts plus explicit network, scheduler and external trust assumptions.",
@@ -592,10 +1615,10 @@
         "client/nbsr-go-client/internal/resolution/integration_test.go"
       ],
       "test_anchor_description": "`T/tests/multi_channel.rs`, `T/tests/multi_stream.rs`, `T/tests/stream_credit_integration.rs`, `G/session/manager_test.go`, `G/resolution/integration_test.go`.",
-      "observation": "Nine source-checked mapping-owned values modeled across routeContext then buildAcquireRequest; local boundary only. See formal-mapping-identity.md.",
-      "remaining": "Compose only verified premises with an explicit trace simulation. Rows 1-21 are partial, so full end-to-end proof remains blocked. New composition model and negative unverified; aliases, validation, mapping lifetimes and whole path refinement remain open.",
-      "local_execution": "Python source-shape/renderer/selection checks only; new Verus positive/negative and runtime fixtures NOT RUN.",
-      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "observation": "Source-checked nine-field mapping-owned projection model across routeContext and buildAcquireRequest: 1 verified, 0 errors; negative 0 verified, 1 error at postcondition. Run 50645559551. Two existing Go mapping-identity regressions passed. This local-boundary model is not an end-to-end proof.",
+      "remaining": "Compose verified premises with an explicit trace simulation. All 22 rows remain partial; aliases, validation, mapping lifetimes, independent authority, ownership and whole-path runtime refinement remain open.",
+      "local_execution": "This documentation review runs inventory validation/tests only; Verus and Go regressions were not rerun locally. The stated CI logs were independently inspected.",
+      "blocker": "No CI execution blocker for the bounded slice; full runtime refinement and end-to-end composition remain open.",
       "files_lf_sha256": {
         "client/nbsr-go-client/internal/resolution/integration_test.go": "2da91eb22b94fa30bf82afc724b41abf131a4a6303a8eaf8a818693f44aeb870",
         "client/nbsr-go-client/internal/resolution/router.go": "e8e09c07bd077d025ccdb22243c444a138f7a8ff141670b7428c88357b5ce77d",
@@ -605,8 +1628,74 @@
         "crates/nbsr-transport/tests/multi_channel.rs": "6d449b678071c551ef7af1c2d47ee999bb5d4164f4df17ca8ed4e65e26346976",
         "crates/nbsr-transport/tests/multi_stream.rs": "440e4702034a51c0fc99225f46c07f90ffbac6297100c3b29d98977df3bab3d7",
         "crates/nbsr-transport/tests/stream_credit_integration.rs": "1329f62da0a869b9f6797c87eb3474a5fe7854fb30094d09b1b48b0c9d09e0a3"
+      },
+      "prior_review_record": {
+        "status": "unverified_model_draft",
+        "observation": "Nine source-checked mapping-owned values modeled across routeContext then buildAcquireRequest; local boundary only. See formal-mapping-identity.md.",
+        "remaining": "Compose only verified premises with an explicit trace simulation. Rows 1-21 are partial, so full end-to-end proof remains blocked. New composition model and negative unverified; aliases, validation, mapping lifetimes and whole path refinement remain open.",
+        "local_execution": "Python source-shape/renderer/selection checks only; new Verus positive/negative and runtime fixtures NOT RUN.",
+        "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open."
+      },
+      "round_one": {
+        "item": 22,
+        "label": "verified slice",
+        "scope": "Source-checked nine-field mapping-owned projection model through routeContext and buildAcquireRequest; 1/0; negative 0/1 at postcondition. Local functional boundary only; no end-to-end theorem.",
+        "evidence": [
+          {
+            "job_id": 156275240587,
+            "job_name": "model",
+            "job_conclusion": "success",
+            "markers": [
+              "2026-12-20T15:44:40.9433584Z \u001b[36;1mgrep -Eq 'verification results:: 1 verified, 0 errors' \"$stage/positive.log\"\u001b[0m",
+              "2026-12-20T15:44:40.9435436Z \u001b[36;1mgrep -Eiq 'postcondition not satisfied' \"$stage/negative.log\"\u001b[0m",
+              "2026-12-20T15:44:51.5698080Z verification results:: 1 verified, 0 errors",
+              "2026-12-20T15:44:52.2459802Z error: postcondition not satisfied",
+              "2026-12-20T15:44:52.2463773Z verification results:: 0 verified, 1 errors"
+            ],
+            "run_id": 50645559551,
+            "head_sha": "cc56a7478c4cd19d211f9284a5c63d91fa3ba0ae",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645559551/job/156275240587"
+          },
+          {
+            "job_id": 156275240828,
+            "job_name": "Existing mapping-owned identity regressions",
+            "job_conclusion": "success",
+            "markers": [
+              "2026-12-20T15:45:08.4174163Z --- PASS: TestRouterRestoresMappingOwnedRouteContext (0.00s)",
+              "2026-12-20T15:45:08.4175245Z --- PASS: TestBuildAcquireRequestPinsEveryMappingOwnedAuthorityField (0.00s)"
+            ],
+            "run_id": 50645559551,
+            "head_sha": "cc56a7478c4cd19d211f9284a5c63d91fa3ba0ae",
+            "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645559551/job/156275240828"
+          }
+        ],
+        "reference_test": {
+          "label": "reference test",
+          "execution": "Go TestRouterRestoresMappingOwnedRouteContext and TestBuildAcquireRequestPinsEveryMappingOwnedAuthorityField passed."
+        },
+        "whole_obligation": "open"
       }
     }
   ],
-  "reviewed_head": "c92526078e9b242f7a2a3e99f4fb96d82f1fc566"
+  "reviewed_head": "cc56a7478c4cd19d211f9284a5c63d91fa3ba0ae",
+  "round_one_review": {
+    "reviewed_head": "cc56a7478c4cd19d211f9284a5c63d91fa3ba0ae",
+    "review_date": "2026-12-20",
+    "project_checks": {
+      "id": 50645559366,
+      "name": "Project checks",
+      "sha": "cc56a7478c4cd19d211f9284a5c63d91fa3ba0ae",
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/petritbahtiri123/name-based-secure-routing/actions/runs/50645559366"
+    },
+    "coverage": "22 rows have a verified partial slice; all 22 whole obligations remain open.",
+    "evidence_boundary": "CI logs inspected, not verifiers rerun locally. Negative controls failed at postconditions, not parsing. Counts are verifier reports, not whole-runtime coverage.",
+    "source_continuity": "git diff 625e6cf27cdf6b41d6a20ce79d701ff7244b9f63..5d83c34b0721ba8540c7792872ca257e8971aab8 changes only the five dependency-revocation workflow/document/generator/test/inventory files. Other cited proof artifacts and runtime source are unchanged. From 5d83c34b0721ba8540c7792872ca257e8971aab8 to cc56a7478c4cd19d211f9284a5c63d91fa3ba0ae only the five mapping-identity workflow/document/generator/test/inventory files change; earlier cited proof artifacts and runtime source are unchanged.",
+    "labels": {
+      "verified slice": "A bounded formal contract has successful positive CI and expected mathematical negative rejection. This does not close its parent obligation.",
+      "reference test": "Existing runtime regression, with execution stated separately; a test is not a proof.",
+      "open": "Remaining whole obligation or slice without verified evidence."
+    }
+  }
 }
