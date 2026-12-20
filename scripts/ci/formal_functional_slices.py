@@ -36,7 +36,7 @@ def render(kind: str, source: str, *, negative: bool = False) -> str:
     return (f"// Extracted scalar expression only; base {BASE_SHA}\n"
             f"// {path} LF-normalized SHA-256 {PINS[path]}\n"
             "use vstd::prelude::*;\nverus! {\n"
-            f"fn {kind}({args}) -> ({result})\n    ensures {contract},\n"
+            f"fn scalar_{kind}({args}) -> ({result})\n    ensures {contract},\n"
             + (f"        {wrong},\n" if negative else "        // Positive contract.\n")
             + f"{{ {expression} }}\n}}\n")
 
