@@ -1,0 +1,74 @@
+{
+  "name": "Formal Grant Flow",
+  "on": {
+    "pull_request": {
+      "branches": [
+        "codex/nbsr-v3-wp0-wp1"
+      ],
+      "paths": [
+        ".github/workflows/formal-grant-flow.yml",
+        "scripts/ci/formal_grant_flow.py",
+        "scripts/ci/formal_grant_time.py",
+        "tests/ci/test_formal_grant_flow.py",
+        "docs/reviews/formal-grant-flow.md",
+        "crates/nbsr-transport/src/channel_registry.rs",
+        "crates/nbsr-transport/src/admission.rs",
+        "crates/nbsr-transport/src/session.rs",
+        "crates/nbsr-transport/src/quinn_adapter.rs",
+        "crates/nbsr-transport/Cargo.toml",
+        "crates/nbsr-transport/Cargo.lock"
+      ]
+    },
+    "push": {
+      "branches": [
+        "codex/nbsr-v3-wp0-wp1"
+      ]
+    },
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+    "cancel-in-progress": true
+  },
+  "jobs": {
+    "rust-regression": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Collect and run exact existing functional tests",
+          "run": "set -euo pipefail\nexport RUSTUP_TOOLCHAIN=1.97.1\nexport CARGO_TARGET_DIR=\"$RUNNER_TEMP/nbsr-focused-target\"\nrustup toolchain install \"$RUSTUP_TOOLCHAIN\" --profile minimal\ncargo fetch --locked --manifest-path crates/nbsr-transport/Cargo.toml\ntests=(\n  channel_registry::tests::active_channel_owns_nonzero_credit_and_revocation_generations\n  channel_registry::tests::revocation_is_terminal_and_retains_saturating_tombstone_and_replay_keys\n)\nfor test_name in \"${tests[@]}\"; do\n  cargo test --locked --offline --jobs 2 --manifest-path crates/nbsr-transport/Cargo.toml --lib \"$test_name\" -- --exact --list > \"$RUNNER_TEMP/selected-tests.log\"\n  cat \"$RUNNER_TEMP/selected-tests.log\"\n  grep -Fx \"$test_name: test\" \"$RUNNER_TEMP/selected-tests.log\"\n  cargo test --locked --offline --jobs 2 --manifest-path crates/nbsr-transport/Cargo.toml --lib \"$test_name\" -- --exact --nocapture 2>&1 | tee \"$RUNNER_TEMP/native-test.log\"\n  grep -Eq 'test result: ok. 1 passed; 0 failed' \"$RUNNER_TEMP/native-test.log\"\ndone\ngit diff --exit-code -- crates/nbsr-transport/Cargo.lock\nprintf 'Selected existing Rust fixtures passed; finite functional evidence only.\\n' >> \"$GITHUB_STEP_SUMMARY\"\n"
+        }
+      ]
+    },
+    "model": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Validate extraction and workflow contracts",
+          "run": "python3 -B scripts/ci/check.py validate\npython3 -B tests/ci/test_formal_grant_flow.py"
+        },
+        {
+          "name": "Verify composition model positive and mathematical negative",
+          "run": "set -euo pipefail\nstage=\"$(mktemp -d \"$RUNNER_TEMP/nbsr-verus.XXXXXX\")\"\ntag=0.2026.12.13.c2ee748\ncurl --proto '=https' --tlsv1.2 --fail --location --silent --show-error --retry 2 \\\n  \"https://github.com/verus-lang/verus/releases/download/release/$tag/verus-$tag-x86-linux.zip\" \\\n  -o \"$stage/verus.zip\"\necho \"89abcab3d7c28414c3f6b8a438e67a5d1f45d4432e67a6f565130be60d76e865  $stage/verus.zip\" | sha256sum --check --strict\nunzip -q \"$stage/verus.zip\" -d \"$stage\"\nexport RUSTUP_TOOLCHAIN=1.100.1\nrustup toolchain install \"$RUSTUP_TOOLCHAIN\" --profile minimal\nmapfile -t bins < <(find \"$stage\" -type f -name verus -print)\ntest \"${#bins[@]}\" -eq 1\npython3 -B scripts/ci/formal_grant_flow.py \"$stage/positive.rs\"\npython3 -B scripts/ci/formal_grant_flow.py \"$stage/negative.rs\" --negative-control\n(cd \"$stage\"; \"${bins[0]}\" --crate-type=lib positive.rs) 2>&1 | tee \"$stage/positive.log\"\ngrep -Eq 'verification results:: 4 verified, 0 errors' \"$stage/positive.log\"\nif (cd \"$stage\"; \"${bins[0]}\" --crate-type=lib negative.rs) >\"$stage/negative.log\" 2>&1; then\n  echo 'Wrong composition contract unexpectedly passed'; exit 1\nfi\ncat \"$stage/negative.log\"\ngrep -Eiq 'postcondition not satisfied' \"$stage/negative.log\"\nprintf 'Composition MODEL positive passed and wrong postcondition rejected; full runtime refinement remains open.\\n' >> \"$GITHUB_STEP_SUMMARY\"\n"
+        }
+      ]
+    }
+  }
+}
