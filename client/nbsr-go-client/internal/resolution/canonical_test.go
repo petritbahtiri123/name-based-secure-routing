@@ -18,6 +18,10 @@ func TestCanonicalizePresentationNameUsesFrozenRules(t *testing.T) {
 		if err != nil || got != test.want {
 			t.Fatalf("CanonicalizePresentationName(%q) = (%q, %v), want (%q, nil)", test.input, got, err, test.want)
 		}
+		again, err := CanonicalizePresentationName(string(got))
+		if err != nil || again != got {
+			t.Fatalf("CanonicalizePresentationName(%q) second pass = (%q, %v), want (%q, nil)", test.input, again, err, got)
+		}
 	}
 }
 

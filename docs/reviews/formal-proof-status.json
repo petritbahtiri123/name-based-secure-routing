@@ -295,7 +295,7 @@
     },
     {
       "item": 13,
-      "status": "tests_present_not_run",
+      "status": "unverified_model_draft",
       "closed": false,
       "obligation": "`G/resolution/canonical.go`, `G/resolution/registry.go`, `G/resolution/router.go`, `nbsr/resolution_state.py`: canonicalization is idempotent on accepted names; mapping-owned name/service/authority/port remains unchanged through routing; stale or ambiguous synthetic mappings cannot admit a new context.",
       "assumptions": "Frozen name rules and mapping lifetime; trusted digest API treated as an opaque interface.",
@@ -312,19 +312,25 @@
         "tests/test_resolution_state.py"
       ],
       "test_anchor_description": "`G/resolution/canonical_test.go`, `G/resolution/registry_test.go`, `G/resolution/router_test.go`, `tests/test_resolution_state.py`.",
-      "observation": "Go canonicalization uses idna.Lookup, lowercasing and label constraints. Router copies mapping-owned intent/key fields; digest API stays opaque.",
-      "remaining": "Prove normalization under exact IDNA profile and immutable mapping lifetimes; do not infer Unicode idempotence from ASCII examples.",
+      "observation": "ASCII syntactic strip/lower idempotence model prepared, not verified; existing real Go normalization fixtures now also check a second pass. IDNA/Unicode and routing remain outside the model; Go execution not run locally.",
+      "remaining": "Run model positive/false-identity and real Go regression; prove the IDNA fixed-point/property boundary and runtime mapping/normalizer refinement before closing item 13.",
       "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
       "blocker": "Python tests not run: pytest/cbor2 absent; Rust or Go counterparts also lack usable toolchains. Formal runtime refinement open.",
       "files_lf_sha256": {
         "client/nbsr-go-client/internal/resolution/canonical.go": "f74507ad97e8e679767b6b9dee8efd624858cfb866d40d00c2c82af74b5e5cb7",
-        "client/nbsr-go-client/internal/resolution/canonical_test.go": "08606928636f87e3f31c1e0c79d155bfdb84ead5534a988adad04763f1a5810f",
+        "client/nbsr-go-client/internal/resolution/canonical_test.go": "7ab28c746e6431d0136144d46e4ae571ddd6f007946442f7b13f3a61564d4bfe",
         "client/nbsr-go-client/internal/resolution/registry.go": "f2723ebb1340ee7d5778ba40904d2e4fdefe42629b5344b5515af7f63d57a59e",
         "client/nbsr-go-client/internal/resolution/registry_test.go": "38cb1ba8a278701b774c3f6ecf9a4f82976d78ba3f21d6bd693c495613b75904",
         "client/nbsr-go-client/internal/resolution/router.go": "e8e09c07bd077d025ccdb22243c444a138f7a8ff141670b7428c88357b5ce77d",
         "client/nbsr-go-client/internal/resolution/router_test.go": "6f68341478f70d90209ced6e4898f81f259cc2ec549c23ae874ae0fc5b80bfff",
         "nbsr/resolution_state.py": "490fd77b56dd7e43ac8eef7dcb438a75d0a2fab7cd9e1da0a7796fb5410141e5",
         "tests/test_resolution_state.py": "b6bc5d75742b6dfb9faa0196c804ba7ac451463b82f4d73ac892969a5f82af94"
+      },
+      "test_pin_review": {
+        "path": "client/nbsr-go-client/internal/resolution/canonical_test.go",
+        "previous_sha256": "08606928636f87e3f31c1e0c79d155bfdb84ead5534a988adad04763f1a5810f",
+        "new_sha256": "7ab28c746e6431d0136144d46e4ae571ddd6f007946442f7b13f3a61564d4bfe",
+        "reason": "Add second-pass idempotence assertion to the same existing ASCII/Unicode fixtures; no production change."
       }
     },
     {
