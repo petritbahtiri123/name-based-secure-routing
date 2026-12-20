@@ -1,0 +1,168 @@
+{
+  "source": {
+    "patch_sha256": "8bcbdfd3f849784dfa7d5bc4516792061f3cd7a249ed86aab8d5066e4ee39276",
+    "overrides": {
+      "application/src/bin/b5_support/driver.rs": {
+        "before": "41658ab43fb424f7d8c4599793c31acb970f9bfde57d21f7b3ada0911fc177c9",
+        "after": "affba37986a8524feac7c506439a115c173b3fbe2973bc8871fba7397ab3eb10",
+        "endings": [
+          307,
+          -2,
+          39,
+          -2,
+          64,
+          -6,
+          86,
+          -4,
+          368,
+          -57
+        ]
+      },
+      "application/src/bin/benchmark_support/sphere_credit_setup.rs": {
+        "before": "a1483c8b80700336d85563a2b83ca2f2eb980e5fc4917f6290224d205e0a88bf",
+        "after": "234bee1164cf68d0f91a55484d94e593e76024aa02581ca09fbabbe94b59f90c",
+        "endings": [
+          -235,
+          86,
+          -9,
+          3,
+          -54,
+          7,
+          -10,
+          12,
+          -56
+        ]
+      },
+      "application/src/bin/perf_rust_source.rs": {
+        "before": "23bd78aee4bd6da7e544ccd02d9aa4794899ff04d91264b76810a54364e29267",
+        "after": "a8b1796d5b9988072d2a3d787881784e7500620b4f8ef67ef30824ec07af16a2",
+        "endings": [
+          1579,
+          -1,
+          1,
+          -5,
+          3,
+          -3,
+          4,
+          -8,
+          16,
+          -1,
+          1,
+          -2,
+          3,
+          -8,
+          1,
+          -2,
+          135,
+          -1,
+          78,
+          -5,
+          503,
+          -44
+        ]
+      },
+      "vendor/quinn-proto-0.11.16/src/lib.rs": {
+        "before": "7eab853cf57b552c408d6ec8ca22635fd7173dd701d2b894c85aa43fe1e22dfe",
+        "after": "14d1fe5d6a58bd4db21578afbc53ab90cd86510cb5ebf2da0bbd2c32e9a9bdbe",
+        "endings": [
+          -652
+        ]
+      }
+    },
+    "inventory_sha256": "aafe18d2bdb0caff5558aa4d758c47aab38cc3f1ce72eba28c79a07ce397e35c"
+  },
+  "destination": {
+    "patch_sha256": "a6290e21c6a18a4958e5b3ed724989befbe33170ff1892647f5bbb1c39b3cc17",
+    "overrides": {
+      "application/src/bin/b5_support/driver.rs": {
+        "before": "41658ab43fb424f7d8c4599793c31acb970f9bfde57d21f7b3ada0911fc177c9",
+        "after": "affba37986a8524feac7c506439a115c173b3fbe2973bc8871fba7397ab3eb10",
+        "endings": [
+          307,
+          -2,
+          39,
+          -2,
+          64,
+          -6,
+          86,
+          -4,
+          368,
+          -57
+        ]
+      },
+      "application/src/bin/benchmark_support/sphere_credit_setup.rs": {
+        "before": "1e3b0c480293572cb344c5116cdd860bc102c641ca87cdbfd452b1caaeb72f53",
+        "after": "26a9290c0a4205a0a5b1001973be00984ad510f2c444ec92b617a3cc164e7cca",
+        "endings": [
+          -234,
+          86,
+          -9,
+          3,
+          -53,
+          7,
+          -10,
+          12
+        ]
+      },
+      "application/src/bin/perf_rust_source.rs": {
+        "before": "dbd0074ad9e5410c2e42f60c4b3522156d0017864c93525e2f6ed47a7b84358e",
+        "after": "076358cd5abe6c2314808011092335328b30a228181d1b5bbf2398002e195b7b",
+        "endings": [
+          1580,
+          -5,
+          3,
+          -3,
+          4,
+          -4,
+          14,
+          -1,
+          4,
+          -8,
+          136,
+          -1,
+          78,
+          -4,
+          503
+        ]
+      },
+      "application/src/bin/wp8_interop_server.rs": {
+        "before": "740bbb378c04fa726234ae5bbdd4008b45234e5934113dd72f7a11e75635edd5",
+        "after": "5205550ccad42367642b138aa2b9c840a0949a333913e9c4e054b2a54d279c78",
+        "endings": [
+          3703,
+          -4,
+          4,
+          -8,
+          4,
+          -14,
+          17,
+          -3,
+          478,
+          -63
+        ]
+      },
+      "vendor/quinn-0.11.11/src/endpoint.rs": {
+        "before": "81c9b5e47529d71f3dac01fa974315d5b4ed701281684d73cda523b6f5e9ffe5",
+        "after": "b421267443255f34a23ae43933aa42db6aacd481752f6c77e892b0b7cfd50784",
+        "endings": [
+          -920
+        ]
+      },
+      "vendor/quinn-0.11.11/src/lib.rs": {
+        "before": "71d95276d4deb2f89810804742686c1c51e7dfb45681015e1b1e8e772cb478f3",
+        "after": "e3108a69a6b59e8f8292f0f4e649ea50a70efff132367e9fae00c97777e66dc8",
+        "endings": [
+          -231
+        ]
+      },
+      "vendor/quinn-proto-0.11.16/src/lib.rs": {
+        "before": "249a899fe67b3686303e0f78669db24f7773881547f6e3aeafdb3f2e2631eb21",
+        "after": "b43b03ec808cb738ac6de3d8085ff6f014d45cab6ff64a5f9f0e2ca25af27487",
+        "endings": [
+          -661
+        ]
+      }
+    },
+    "inventory_sha256": "abf4a519e322e38b6d823ccfe36f560cb2f5ed7cf0223f3823a2d598dfd9156b"
+  }
+}

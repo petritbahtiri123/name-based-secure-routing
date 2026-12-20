@@ -1,0 +1,158 @@
+{
+  "trials": [
+    {
+      "trial": 239,
+      "rate_per_second": 28000,
+      "streams": 12,
+      "spin_us": 125,
+      "quota_us": 100000,
+      "period_us": 100000,
+      "counts": {
+        "completed": 560000,
+        "errors": 0,
+        "issued": 560000,
+        "missed": 0,
+        "offered": 560000,
+        "reserved": 560000,
+        "timeouts": 0
+      },
+      "sampled_p50_p95_p99_ns": [
+        270738,
+        350106,
+        391027
+      ],
+      "at_least_400us": 4925,
+      "sampled_seconds_below_400us": 14,
+      "cycles": {
+        "source": {
+          "cycles": 20,
+          "one_update": 20,
+          "throttles": 0,
+          "throttled_us": 0
+        },
+        "destination": {
+          "cycles": 20,
+          "one_update": 20,
+          "throttles": 0,
+          "throttled_us": 0
+        }
+      },
+      "paired_clock_samples": 128,
+      "paired_validation": true,
+      "cleanup": "BOTH_VERIFIED",
+      "aligned_bins_both_waiting_at_least_1ms": 0,
+      "reported_quic_losses": 0,
+      "congestion_events": 0,
+      "measured_ns": 20000200683,
+      "launcher_ms": 190480,
+      "controller_sha256": "5d95f75983ba797fb82aadc5d6034b4e7e6d87b26eaa5e79b065bb6d5900e52f",
+      "private_index_sha256": "935d68121b8809b080af4433e21b8d025ac77effe8cb6e10be053eb7b4a25fa8",
+      "bins_sha256": "87fc17c414ca0267392dd971d93496608815b9441ff1641290d9cf7d4ed9a0cc"
+    },
+    {
+      "trial": 240,
+      "rate_per_second": 28000,
+      "streams": 12,
+      "spin_us": 125,
+      "quota_us": 100000,
+      "period_us": 100000,
+      "counts": {
+        "completed": 560000,
+        "errors": 0,
+        "issued": 560000,
+        "missed": 0,
+        "offered": 560000,
+        "reserved": 560000,
+        "timeouts": 0
+      },
+      "sampled_p50_p95_p99_ns": [
+        272346,
+        342605,
+        384604
+      ],
+      "at_least_400us": 4656,
+      "sampled_seconds_below_400us": 16,
+      "cycles": {
+        "source": {
+          "cycles": 21,
+          "one_update": 21,
+          "throttles": 0,
+          "throttled_us": 0
+        },
+        "destination": {
+          "cycles": 20,
+          "one_update": 20,
+          "throttles": 0,
+          "throttled_us": 0
+        }
+      },
+      "paired_clock_samples": 128,
+      "paired_validation": true,
+      "cleanup": "BOTH_VERIFIED",
+      "aligned_bins_both_waiting_at_least_1ms": 0,
+      "reported_quic_losses": 0,
+      "congestion_events": 0,
+      "measured_ns": 20000211501,
+      "launcher_ms": 183962,
+      "controller_sha256": "e95edcf827257b82e5bf4f2c9eaf9f1aba16b3e19b92bbf9fb8003da50e349af",
+      "private_index_sha256": "4e58d49504f3fa3f78bc11f5caa7b3f922cde827d54f90fc7799f736248d7e3a",
+      "bins_sha256": "69dbbebaca7cd44fd79ef4b73247eebc39d545602bc4022e456e40f124a73bb2"
+    },
+    {
+      "trial": 241,
+      "rate_per_second": 28000,
+      "streams": 12,
+      "spin_us": 125,
+      "quota_us": 100000,
+      "period_us": 100000,
+      "counts": {
+        "completed": 560000,
+        "errors": 0,
+        "issued": 560000,
+        "missed": 0,
+        "offered": 560000,
+        "reserved": 560000,
+        "timeouts": 0
+      },
+      "sampled_p50_p95_p99_ns": [
+        268838,
+        341867,
+        386717
+      ],
+      "at_least_400us": 4825,
+      "sampled_seconds_below_400us": 14,
+      "cycles": {
+        "source": {
+          "cycles": 20,
+          "one_update": 20,
+          "throttles": 0,
+          "throttled_us": 0
+        },
+        "destination": {
+          "cycles": 20,
+          "one_update": 20,
+          "throttles": 0,
+          "throttled_us": 0
+        }
+      },
+      "paired_clock_samples": 128,
+      "paired_validation": true,
+      "cleanup": "BOTH_VERIFIED",
+      "aligned_bins_both_waiting_at_least_1ms": 0,
+      "reported_quic_losses": 0,
+      "congestion_events": 0,
+      "measured_ns": 20000193924,
+      "launcher_ms": 182380,
+      "controller_sha256": "b3de83746411d019014aca4749d915fac7342dddbd6c334d42d2cc23b5de6f63",
+      "private_index_sha256": "e4374d9a54d5e4c1be4b8f896f97d902beb954e2cc4cd1df0ac5276ad69dc917",
+      "bins_sha256": "4a573be2f6b4c122df082f9ace998ba5e24b5898995f8273b7afe9cab9c5b6b0"
+    }
+  ],
+  "measured_binary_sha256": {
+    "source": "6dae52dd9c2f4e54fe207686afe7fddce8da34cb790d521e470ece99d00f804c",
+    "destination": "b6589959b0373457e8604e5aa0c04047dcc156ab2ef9946d1ef519f45ba09a30"
+  },
+  "supervisor_sha256": "0e98f6f6212e2ac7a933a90a72b990fe375c72793419f93caed0e213a9d9005b",
+  "manager_sha256": "6df3d2c3e7b2f2233f079a564cc3bc5f1e43190a2c67125826f991f8e867695e",
+  "build_record_sha256": "0592b501e4f12ba990a1440eb5095627c399e4acdc93bb29cdb48a9545922cd8"
+}

@@ -1,0 +1,123 @@
+--- a/application/src/bin/b5_support/driver.rs
++++ b/application/src/bin/b5_support/driver.rs
+@@ -502,7 +502,7 @@
+             // Keep the selected boundary; an elapsed boundary still notifies below.
+             let remaining = paced::remaining_to_boundary(next, self.clock.now_ns());
+             if (self.config.numerator, self.config.denominator, self.config.duration_ns)
+-                == (22_000, 1, 20_000_000_000)
++                == (28_000, 1, 20_000_000_000)
+             {
+                 wait_worker79(next, || self.clock.now_ns(), std::thread::sleep, || {
+                     let idle=self.parked79.iter().all(|p| p.load(Ordering::Acquire)==next);
+--- a/application/src/bin/benchmark_support/sphere_credit_setup.rs
++++ b/application/src/bin/benchmark_support/sphere_credit_setup.rs
+@@ -186,7 +186,7 @@
+ 
+ // Workload check only. The external launcher still authenticates both commands.
+ fn matches_profile(args: &[String], streams: Option<&str>) -> bool {
+-    let expected: &[&str] = if super::SPHERE_SOURCE { &["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "22000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"] } else { &["--ready", "*", "--result", "*", "--authority-dir", "*", "--completion-ack", "*", "--p2a-runtime-workers", "1", "--p2a-cleanup-report", "*", "--benchmark-listen", "192.0.2.1:0"] };
++    let expected: &[&str] = if super::SPHERE_SOURCE { &["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "28000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"] } else { &["--ready", "*", "--result", "*", "--authority-dir", "*", "--completion-ack", "*", "--p2a-runtime-workers", "1", "--p2a-cleanup-report", "*", "--benchmark-listen", "192.0.2.1:0"] };
+     if super::SPHERE_SOURCE {
+         let address = args.windows(2).find(|w| w[0]=="--endpoint")
+             .and_then(|w| w[1].parse::<std::net::SocketAddrV4>().ok());
+@@ -201,7 +201,7 @@
+ }
+ #[test]
+ fn sphere_workload() {
+-    let expected: &[&str] = if super::SPHERE_SOURCE { &["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "22000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"] } else { &["--ready", "*", "--result", "*", "--authority-dir", "*", "--completion-ack", "*", "--p2a-runtime-workers", "1", "--p2a-cleanup-report", "*", "--benchmark-listen", "192.0.2.1:0"] };
++    let expected: &[&str] = if super::SPHERE_SOURCE { &["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "28000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"] } else { &["--ready", "*", "--result", "*", "--authority-dir", "*", "--completion-ack", "*", "--p2a-runtime-workers", "1", "--p2a-cleanup-report", "*", "--benchmark-listen", "192.0.2.1:0"] };
+     let mut a:Vec<_>=expected.iter().map(|v|v.to_string()).collect();
+     let streams=if super::SPHERE_SOURCE {None} else {Some("12")};
+     if super::SPHERE_SOURCE {
+@@ -213,7 +213,7 @@
+     if super::SPHERE_SOURCE {
+         let mut old = a.clone();
+         let i = old.iter().position(|v| v == "--b5-rate-numerator").unwrap() + 1;
+-        old[i] = "20000".into();
++        old[i] = "26000".into();
+         assert!(!matches_profile(&old, streams));
+     }
+     assert!(!matches_profile(&a,Some("8")));
+--- a/application/src/bin/perf_rust_source.rs
++++ b/application/src/bin/perf_rust_source.rs
+@@ -1846,7 +1846,7 @@
+             #[cfg(feature="benchmark-recv-errors")]
+             if let Some(driver)=&paced {
+                 path_rows.push((driver.sample_time(sample_origin),connection.benchmark_path_sample()));
+-                eprintln!("NBSR_SCHED46 {:?}",sched);
++                eprintln!("NBSR_SCHED46 {}",format!("{:?}",sched).replace(", ",","));
+                 eprintln!("NBSR_GAPS49 {:?}",driver.run.missed_intervals());
+                 eprintln!("NBSR_TAIL55 {:?}",driver.run.tail_windows());
+                 eprintln!("NBSR_SERVICE60 {:?}",driver.run.service_rows());
+@@ -2324,10 +2324,10 @@
+ 
+ #[test]
+ fn sphere_credit_setup_b5_contract() {
+-    let mut args: Vec<String> = ["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "22000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"].iter().map(|v|v.to_string()).collect();
++    let mut args: Vec<String> = ["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "28000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"].iter().map(|v|v.to_string()).collect();
+     let d=b5_driver::prepare(args.clone()).unwrap().unwrap();
+     let c=&d.config;
+-    assert_eq!((c.numerator,c.denominator,c.duration_ns),(22000,1,20_000_000_000));
++    assert_eq!((c.numerator,c.denominator,c.duration_ns),(28000,1,20_000_000_000));
+     assert_eq!((c.groups,c.streams,c.depth,c.payload),(1,12,1,1024));
+     args.push("--b5-unrecognized".into());
+     assert!(b5_driver::prepare(args).is_err());
+--- a/vendor/quinn-proto-0.11.16/src/lib.rs
++++ b/vendor/quinn-proto-0.11.16/src/lib.rs
+@@ -243,7 +243,7 @@
+     }
+     impl Monitor {
+         fn new(server:bool)->Self {
+-            Self{paired:Vec::with_capacity(264), extras:Vec::with_capacity(264), current:[u128::MAX;12],server,buckets:vec![Bucket::default();if server {3200}else{2000}],
++            Self{paired:Vec::with_capacity(274), extras:Vec::with_capacity(274), current:[u128::MAX;12],server,buckets:vec![Bucket::default();if server {3200}else{2000}],
+                  best:Vec::with_capacity(LIMIT),last:[[NA;5];12]}
+         }
+         fn record(&mut self,k:usize,seq:u64,ns:u64,tx:u64,rx:u64,wake:u64) {
+@@ -251,7 +251,7 @@
+             let part=seq>>56;
+             let low=seq&((1u64<<56)-1);
+             if low&2047 == 73+part*157 {
+-                assert!(part<12 && low<65536 && self.paired.len()<264);
++                assert!(part<12 && low<65536 && self.paired.len()<274);
+                 let us=|x:u64| if x==NA {8191} else {(x/1000).min(8190)};
+                 let total=if ns==NA {65535} else {(ns/1000).min(65534)};
+                 self.extras.push(self.current[part as usize]);
+@@ -277,8 +277,10 @@
+                     assert!(b.count<1024 && b.special<=b.count);
+                     ((u64::from(b.count)<<26)|(u64::from(b.special)<<16)|(b.peak/1000).min(65535),6)
+                 } else {
+-                    assert!(b.count<=220 && b.special<=b.count);
+-                    ((u64::from(b.count)<<22)|(u64::from(b.special)<<14)|(b.peak/1000).min(16383),5)
++                    assert!(b.count<=280 && b.special<=b.count);
++                    // Triangular index for 0 <= special <= count <= 280. Keep 14 peak bits.
++                    let rank = u64::from(b.count * (b.count + 1) / 2 + b.special);
++                    ((rank<<14)|(b.peak/1000).min(16383),5)
+                 };
+                 for i in (0..len).rev(){s.push(ALPH[((word>>(6*i))&63)as usize]as char);}
+             }
+@@ -354,7 +356,7 @@
+     pub fn dump93(){
+         MON.with(|x|{
+             let m=x.borrow();
+-            eprintln!("NBSR_INTERVAL93 {} {:?}",m.code(),m.best);
++            eprintln!("NBSR_INTERVAL28 {} {:?}",m.code(),m.best);
+             const A:&[u8;64]=b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+             let mut pairs=String::with_capacity(m.paired.len()*22);
+             assert_eq!(m.paired.len(),m.extras.len());
+@@ -407,10 +409,13 @@
+             assert_eq!(&m.best[..],&[[400000,2000,1,15,20,5]]);
+             assert_eq!(m.buckets[1999].special,1);
+             assert_eq!(m.code().len(),10000);
+-            for i in 2..=220 { m.record(0,i,399_999+i,5,6,7); }
++            for i in 2..=280 { m.record(0,i,399_999+i,5,6,7); }
+             assert_eq!(m.best.len(),24);
+-            assert_eq!(m.best[0][0],400219);
+-            assert_eq!(m.best[23][0],400196);
++            assert_eq!(m.best[0][0],400279);
++            assert_eq!(m.best[23][0],400256);
++            let mut full=Monitor::new(false);
++            full.buckets[0]=Bucket {count:280,special:280,peak:16_384_000};
++            assert!(full.code().starts_with("msT__"));
+             let mut s=Monitor::new(true);
+             s.record(2300,1,NA,10,NA,NA);
+             assert_eq!(s.buckets[2300].special,1);

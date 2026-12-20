@@ -1,0 +1,202 @@
+--- a/application/src/bin/b5_support/driver.rs
++++ b/application/src/bin/b5_support/driver.rs
+@@ -502,7 +502,7 @@
+             // Keep the selected boundary; an elapsed boundary still notifies below.
+             let remaining = paced::remaining_to_boundary(next, self.clock.now_ns());
+             if (self.config.numerator, self.config.denominator, self.config.duration_ns)
+-                == (22_000, 1, 20_000_000_000)
++                == (28_000, 1, 20_000_000_000)
+             {
+                 wait_worker79(next, || self.clock.now_ns(), std::thread::sleep, || {
+                     let idle=self.parked79.iter().all(|p| p.load(Ordering::Acquire)==next);
+--- a/application/src/bin/benchmark_support/sphere_credit_setup.rs
++++ b/application/src/bin/benchmark_support/sphere_credit_setup.rs
+@@ -185,7 +185,7 @@
+ 
+ // Workload check only. The external launcher still authenticates both commands.
+ fn matches_profile(args: &[String], streams: Option<&str>) -> bool {
+-    let expected: &[&str] = if super::SPHERE_SOURCE { &["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "22000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"] } else { &["--ready", "*", "--result", "*", "--authority-dir", "*", "--completion-ack", "*", "--p2a-runtime-workers", "1", "--p2a-cleanup-report", "*", "--benchmark-listen", "192.0.2.1:0"] };
++    let expected: &[&str] = if super::SPHERE_SOURCE { &["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "28000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"] } else { &["--ready", "*", "--result", "*", "--authority-dir", "*", "--completion-ack", "*", "--p2a-runtime-workers", "1", "--p2a-cleanup-report", "*", "--benchmark-listen", "192.0.2.1:0"] };
+     if super::SPHERE_SOURCE {
+         let address = args.windows(2).find(|w| w[0]=="--endpoint")
+             .and_then(|w| w[1].parse::<std::net::SocketAddrV4>().ok());
+@@ -200,7 +200,7 @@
+ }
+ #[test]
+ fn sphere_workload() {
+-    let expected: &[&str] = if super::SPHERE_SOURCE { &["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "22000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"] } else { &["--ready", "*", "--result", "*", "--authority-dir", "*", "--completion-ack", "*", "--p2a-runtime-workers", "1", "--p2a-cleanup-report", "*", "--benchmark-listen", "192.0.2.1:0"] };
++    let expected: &[&str] = if super::SPHERE_SOURCE { &["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "28000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"] } else { &["--ready", "*", "--result", "*", "--authority-dir", "*", "--completion-ack", "*", "--p2a-runtime-workers", "1", "--p2a-cleanup-report", "*", "--benchmark-listen", "192.0.2.1:0"] };
+     let mut a:Vec<_>=expected.iter().map(|v|v.to_string()).collect();
+     let streams=if super::SPHERE_SOURCE {None} else {Some("12")};
+     if super::SPHERE_SOURCE {
+@@ -212,7 +212,7 @@
+     if super::SPHERE_SOURCE {
+         let mut old = a.clone();
+         let i = old.iter().position(|v| v == "--b5-rate-numerator").unwrap() + 1;
+-        old[i] = "20000".into();
++        old[i] = "26000".into();
+         assert!(!matches_profile(&old, streams));
+     }
+     assert!(!matches_profile(&a,Some("8")));
+@@ -358,8 +358,25 @@
+     }
+     code
+ }
++fn compact147(code:&str)->String {
++    const A:&[u8;64]=b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
++    let mut out=String::new();
++    let (mut word,mut bits)=(0u32,0);
++    for x in code.bytes() {
++        word=word<<4 | (x as char).to_digit(16).unwrap();
++        bits+=4;
++        if bits>=6 {bits-=6;out.push(A[((word>>bits)&63)as usize]as char);}
++    }
++    if bits>0 {out.push(A[((word<<(6-bits))&63)as usize]as char);}
++    out
++}
++#[test]
++fn sphere_credit_setup_compact147(){
++    assert_eq!(compact147("0003ffff"),"AAP__w");
++    assert_eq!(compact147("000000000000"),"AAAAAAAA");
++}
+ pub fn report79(slept:usize){
+-    WAIT79.with(|log|eprintln!("NBSR_CPU79 {} {}",slept,pack79(&log.borrow())));
++    WAIT79.with(|log|eprintln!("NBSR_CPU147 {} {}",slept,compact147(&pack79(&log.borrow()))));
+ }
+ #[test]
+ fn sphere_credit_setup_cpu79_no_filled_gaps(){
+--- a/application/src/bin/perf_rust_source.rs
++++ b/application/src/bin/perf_rust_source.rs
+@@ -2312,10 +2312,10 @@
+ 
+ #[test]
+ fn sphere_credit_setup_b5_contract() {
+-    let mut args: Vec<String> = ["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "22000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"].iter().map(|v|v.to_string()).collect();
++    let mut args: Vec<String> = ["--samples", "1", "--authority-dir", "*", "--endpoint", "*", "--payload-bytes", "1024", "--p2a-streams", "12", "--p2a-runtime-workers", "1", "--p2a-outstanding-per-stream", "1", "--p2a-warmup-seconds", "3", "--p2a-duration-seconds", "20", "--p2a-groups", "1", "--p2a-progress-seconds", "1", "--b5-rate-numerator", "28000", "--b5-rate-denominator", "1", "--b5-diagnostics", "0", "--b5-boundary-pairs", "0", "--b5-runtime-cpu-clock", "0", "--b5-origin-record", "1", "--p2a-cleanup-report", "*", "--benchmark-client-bind", "192.0.2.2:0"].iter().map(|v|v.to_string()).collect();
+     let d=b5_driver::prepare(args.clone()).unwrap().unwrap();
+     let c=&d.config;
+-    assert_eq!((c.numerator,c.denominator,c.duration_ns),(22000,1,20_000_000_000));
++    assert_eq!((c.numerator,c.denominator,c.duration_ns),(28000,1,20_000_000_000));
+     assert_eq!((c.groups,c.streams,c.depth,c.payload),(1,12,1,1024));
+     args.push("--b5-unrecognized".into());
+     assert!(b5_driver::prepare(args).is_err());
+--- a/application/src/bin/wp8_interop_server.rs
++++ b/application/src/bin/wp8_interop_server.rs
+@@ -4283,3 +4283,16 @@
+ fn sphere_credit_setup_peak_parts199() {
+     quinn::timing92::check_peak_parts199();
+ }
++
++#[cfg(all(test, feature = "benchmark-harness"))]
++#[test]
++fn sphere_credit_setup_short_rx205() {
++    for width in [4, 12, 32] {
++        for n in 0..=width {
++            assert!(!quinn::yield_after_rx205(false, n, width));
++            assert_eq!(quinn::yield_after_rx205(true, n, width), (2..width).contains(&n));
++        }
++    }
++    assert!(!quinn::yield_after_rx205(true, 0, 0));
++    assert!(!quinn::yield_after_rx205(true, 2, 2));
++}
+--- a/vendor/quinn-0.11.11/src/endpoint.rs
++++ b/vendor/quinn-0.11.11/src/endpoint.rs
+@@ -792,6 +792,7 @@
+         };
+         let mut width = crate::receive_width193(BATCH_SIZE, 0, 0);
+         loop {
++            let yield_after_batch;
+             match socket.poll_recv(cx, &mut iovs[..width], &mut metas[..width]) {
+                 Poll::Ready(Ok(msgs)) => {
+                     let stamp78=crate::timing78::now();
+@@ -801,6 +802,7 @@
+                         Some(Instant::now())
+                     } else { None };
+                     self.recv_limiter.record_work(msgs);
++                    let read_width = width;
+                     width = crate::receive_width193(BATCH_SIZE, width, msgs);
+                     for (meta, buf) in metas.iter().zip(iovs.iter()).take(msgs) {
+                         let mut data: BytesMut = buf[0..meta.len].into();
+@@ -859,6 +861,9 @@
+                             }
+                         }
+                     }
++                    yield_after_batch = crate::yield_after_rx205(
++                        received_connection_packet, msgs, read_width,
++                    );
+                 }
+                 Poll::Pending => {
+                     return Ok(PollProgress {
+@@ -875,7 +880,7 @@
+                     return Err(e);
+                 }
+             }
+-            if !self.recv_limiter.allow_work(|| runtime.now()) {
++            if !self.recv_limiter.allow_work(|| runtime.now()) || yield_after_batch {
+                 return Ok(PollProgress {
+                     received_connection_packet,
+                     keep_going: true,
+--- a/vendor/quinn-0.11.11/src/lib.rs
++++ b/vendor/quinn-0.11.11/src/lib.rs
+@@ -221,3 +221,11 @@
+         receive_width158(cap, received == width && width >= 12)
+     }
+ }
++
++// SPHERE server experiment. Finish every packet in the current read. On
++// short multi-packet reads give the connection driver a turn before probing
++// the socket again. Full reads retain adaptive expansion under pressure.
++#[doc(hidden)]
++pub fn yield_after_rx205(queued: bool, received: usize, width: usize) -> bool {
++    queued && received >= 2 && received < width
++}
+--- a/vendor/quinn-proto-0.11.16/src/lib.rs
++++ b/vendor/quinn-proto-0.11.16/src/lib.rs
+@@ -243,7 +243,7 @@
+     }
+     impl Monitor {
+         fn new(server:bool)->Self {
+-            Self{paired:Vec::with_capacity(264), extras:Vec::with_capacity(264), current:[u128::MAX;12],server,buckets:vec![Bucket::default();if server {3200}else{2000}],
++            Self{paired:Vec::with_capacity(315), extras:Vec::with_capacity(315), current:[u128::MAX;12],server,buckets:vec![Bucket::default();if server {3200}else{2000}],
+                  best:Vec::with_capacity(LIMIT),last:[[NA;5];12]}
+         }
+         fn record(&mut self,k:usize,seq:u64,ns:u64,tx:u64,rx:u64,wake:u64) {
+@@ -251,7 +251,7 @@
+             let part=seq>>56;
+             let low=seq&((1u64<<56)-1);
+             if low&2047 == 73+part*157 {
+-                assert!(part<12 && low<65536 && self.paired.len()<264);
++                assert!(part<12 && low<65536 && self.paired.len()<315);
+                 let us=|x:u64| if x==NA {8191} else {(x/1000).min(8190)};
+                 let total=if ns==NA {65535} else {(ns/1000).min(65534)};
+                 self.extras.push(self.current[part as usize]);
+@@ -302,8 +302,10 @@
+                     assert!(b.count<1024 && b.special<=b.count);
+                     ((u64::from(b.count)<<26)|(u64::from(b.special)<<16)|(b.peak/1000).min(65535),6)
+                 } else {
+-                    assert!(b.count<=220 && b.special<=b.count);
+-                    ((u64::from(b.count)<<22)|(u64::from(b.special)<<14)|(b.peak/1000).min(16383),5)
++                    assert!(b.count<=280 && b.special<=b.count);
++                    // Triangular index for 0 <= special <= count <= 280. Keep 14 peak bits.
++                    let rank = u64::from(b.count * (b.count + 1) / 2 + b.special);
++                    ((rank<<14)|(b.peak/1000).min(16383),5)
+                 };
+                 for i in (0..len).rev(){s.push(ALPH[((word>>(6*i))&63)as usize]as char);}
+             }
+@@ -416,10 +418,13 @@
+             assert_eq!(&m.best[..],&[[400000,2000,1,15,20,5]]);
+             assert_eq!(m.buckets[1999].special,1);
+             assert_eq!(m.code().len(),10000);
+-            for i in 2..=220 { m.record(0,i,399_999+i,5,6,7); }
++            for i in 2..=280 { m.record(0,i,399_999+i,5,6,7); }
+             assert_eq!(m.best.len(),24);
+-            assert_eq!(m.best[0][0],400219);
+-            assert_eq!(m.best[23][0],400196);
++            assert_eq!(m.best[0][0],400279);
++            assert_eq!(m.best[23][0],400256);
++            let mut full=Monitor::new(false);
++            full.buckets[0]=Bucket {count:280,special:280,peak:16_384_000,..Bucket::default()};
++            assert!(full.code().starts_with("msT__"));
+             let mut s=Monitor::new(true);
+             s.record(2300,1,NA,10,NA,NA);
+             assert_eq!(s.buckets[2300].special,1);
