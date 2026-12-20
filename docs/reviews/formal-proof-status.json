@@ -208,30 +208,33 @@
     },
     {
       "item": 10,
-      "status": "tests_present_not_run",
+      "status": "unverified_source_linked_draft",
       "closed": false,
       "obligation": "`T/src/stream_gate.rs`, `T/src/session.rs`: payload is permitted only for an admitted matching stream/session/channel and allowed gate state; credited and legacy paths obey their separate version policy.",
       "assumptions": "Authenticated immutable session context; correct parser; serialized gate transition.",
       "source_files": [
         "crates/nbsr-transport/src/stream_gate.rs",
-        "crates/nbsr-transport/src/session.rs"
+        "crates/nbsr-transport/src/session.rs",
+        "crates/nbsr-transport/src/channel_streams.rs"
       ],
       "test_files": [
         "crates/nbsr-transport/tests/stream_gate.rs",
         "crates/nbsr-transport/tests/application_stream.rs",
-        "crates/nbsr-transport/src/session_tests.rs"
+        "crates/nbsr-transport/src/session_tests.rs",
+        "crates/nbsr-transport/src/channel_streams.rs"
       ],
       "test_anchor_description": "`T/tests/stream_gate.rs`, `T/tests/application_stream.rs`; `T/src/session_tests.rs::v1_rejects_legacy_stream_paths_without_mutation_then_accepts_credited_retry`.",
-      "observation": "StreamGate accept checks request/session/stream/channel/route before Accepted; application authorization requires Accepted then Opened.",
-      "remaining": "Prove all adapter payload paths and credited/legacy profile branches preserve immutable binding and gate discipline.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "observation": "Three actual entry-state predicates extracted into one scalar contract, preserving Accepted versus Opened distinction. See formal-payload-state.md.",
+      "remaining": "Prove all adapter payload paths and credited/legacy profile branches preserve immutable binding and gate discipline. Scalar positive/negative pending; lookup, state transitions and every caller/adapter remain unproved.",
+      "local_execution": "Python extraction/selection harness only; new Verus positive/negative and Rust fixtures NOT RUN.",
       "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
       "files_lf_sha256": {
         "crates/nbsr-transport/src/session.rs": "fb1d44e226cd208ef9a37879f4da7174e4be8c21d0d999071f2b7e2cd56d7248",
         "crates/nbsr-transport/src/session_tests.rs": "b9a6e0b335141b7232aa9514b3d9e93f5cb85462561e4f89b35de3e6696bc177",
         "crates/nbsr-transport/src/stream_gate.rs": "3ab0afefc6c6d7c2266c1a7f9372bafde049da7f9d39fdf86ab252db46fb4a46",
         "crates/nbsr-transport/tests/application_stream.rs": "9f01b327fbf983632f44e82c9d2fa20d5d89623b0bcbbdd7da6025a56d22e524",
-        "crates/nbsr-transport/tests/stream_gate.rs": "36ae5046fda375c692c4f49774790a96d8098ca45f2d8e3bc2978d8668d6c4eb"
+        "crates/nbsr-transport/tests/stream_gate.rs": "36ae5046fda375c692c4f49774790a96d8098ca45f2d8e3bc2978d8668d6c4eb",
+        "crates/nbsr-transport/src/channel_streams.rs": "f7880a27e6ddfc58d2d1e5be464bba19a0a34362654ecf1089ace166872c5311"
       }
     },
     {
