@@ -451,7 +451,7 @@
     },
     {
       "item": 18,
-      "status": "tests_present_not_run",
+      "status": "unverified_source_linked_draft",
       "closed": false,
       "obligation": "`G/session/registration_work_development.go`, `G/session/registration_admission.go`: no new work after registration or application authority expiry/revocation; pending/active owners remain within configured limits and are retained until cleanup confirmation.",
       "assumptions": "Development binding explicitly selected; clock and event delivery; no callbacks reenter locks.",
@@ -464,9 +464,9 @@
         "client/nbsr-go-client/internal/session/registration_revocation_development_test.go"
       ],
       "test_anchor_description": "`G/session/registration_work_development_test.go`, `G/session/registration_revocation_development_test.go`.",
-      "observation": "registration_work_development.go requires connector_development; registration_admission explicitly allows nil for production channels without fixture.",
-      "remaining": "Prove timer/work/cleanup ownership for the development gate, then separately qualify a production constructor; no fixture-to-production leap.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "observation": "Extracted admit rejection expression with post-observe scalar mapping; effects of observe, nil wrapper and development-only boundary remain explicit. See formal-registration-admission.md.",
+      "remaining": "Prove timer/work/cleanup ownership for the development gate, then separately qualify a production constructor; no fixture-to-production leap. Run scalar positive/negative; prove observe effects and Go short-circuit/locking correspondence separately.",
+      "local_execution": "Python extraction/selection harness only; Verus and existing development-tag Go fixtures NOT RUN.",
       "blocker": "No usable Go compiler: /usr/bin/go version rejects version as unknown option; Gobra unavailable. Formal concurrency/persistence refinement open.",
       "files_lf_sha256": {
         "client/nbsr-go-client/internal/session/registration_admission.go": "f8deda202fa7b060f6c921db4dc0cc1f88df11865b2d48b1a9f4549c1facd542",
