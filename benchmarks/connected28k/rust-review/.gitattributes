@@ -1,0 +1,2 @@
+*.rs -text whitespace=cr-at-eol
+LICENSE-* -text

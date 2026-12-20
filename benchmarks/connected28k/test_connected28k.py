@@ -55,6 +55,16 @@ class Check28K(unittest.TestCase):
                 out = Path(temp) / role
                 materialize(role, out)
                 self.assertEqual(len(json.loads((out / "input-b.json").read_bytes())), 206)
+                review = HERE / "rust-review" / role
+                expected = {
+                    p.relative_to(out / "b") for p in (out / "b").rglob("*")
+                    if p.is_file() and (p.suffix == ".rs" or p.name in ("LICENSE-APACHE", "LICENSE-MIT"))
+                }
+                self.assertEqual(sum(p.suffix == ".rs" for p in expected), 184)
+                self.assertEqual({p.relative_to(review) for p in review.rglob("*") if p.is_file()}, expected)
+                for rel in expected:
+                    self.assertFalse((review / rel).is_symlink())
+                    self.assertEqual((review / rel).read_bytes(), (out / "b" / rel).read_bytes(), rel)
                 with self.assertRaises(ValueError):
                     materialize(role, out)
 
