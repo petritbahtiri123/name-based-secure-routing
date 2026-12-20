@@ -11,7 +11,9 @@
         "tests/ci/test_formal_functional_slices.py",
         "docs/reviews/formal-functional-slices.md",
         "crates/nbsr-transport/src/channel_lifecycle.rs",
-        "crates/nbsr-transport/src/datagram_gate.rs"
+        "crates/nbsr-transport/src/datagram_gate.rs",
+        "crates/nbsr-transport/src/stream_credit.rs",
+        "docs/reviews/formal-credit-scalars.md"
       ]
     },
     "workflow_dispatch": {}
@@ -30,7 +32,9 @@
           "slice": [
             "deadline",
             "due",
-            "sequence"
+            "sequence",
+            "epoch",
+            "assignment"
           ]
         }
       },

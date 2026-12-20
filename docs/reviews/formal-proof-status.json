@@ -68,7 +68,7 @@
     },
     {
       "item": 4,
-      "status": "tests_present_not_run",
+      "status": "unverified_source_linked_draft",
       "closed": false,
       "obligation": "`T/src/stream_credit.rs`: each epoch has 64 slots; a slot commits once; assigned counts cannot underflow; at most current plus draining epoch; epoch identifiers never wrap into reuse.",
       "assumptions": "Exact session/channel/generation binding; serialized commit; initial valid window.",
@@ -79,8 +79,8 @@
         "crates/nbsr-transport/src/stream_credit.rs"
       ],
       "test_anchor_description": "Same file: `exact_sixty_four_slots_exhaust_without_wrapping_or_allocation`, `same_slot_race_commits_once_and_epoch_never_wraps`, `draining_and_current_accept_old_new_reordering_but_never_a_third_epoch`.",
-      "observation": "CreditWindowState has one current and optional draining epoch. Slot use ORs a u64 bit; release_assignment decrements assigned without clearing used. Refill uses checked_add.",
-      "remaining": "Prove assigned <= popcount per epoch and caller slot validity before proving all errors preserve state. See manual local lemma, not formal evidence.",
+      "observation": "CreditWindowState has one current and optional draining epoch. Slot use ORs a u64 bit; release_assignment decrements assigned without clearing used. Refill uses checked_add. Follow-up patch extracts request_refill epoch checked_add and release_assignment checked_sub; generation tests only, Verus not run.",
+      "remaining": "Run separate epoch/assignment positive and false-postcondition controls; then prove assigned/popcount, slot, two-epoch and caller/transaction invariants. Scalar arithmetic does not close item 4.",
       "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
       "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
       "files_lf_sha256": {
