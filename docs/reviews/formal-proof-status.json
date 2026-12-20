@@ -511,7 +511,7 @@
     },
     {
       "item": 20,
-      "status": "tests_present_not_run",
+      "status": "unverified_model_draft",
       "closed": false,
       "obligation": "`G/authority/idempotency.go`, `G/authority/idempotency_store.go`: identical operation identity cannot produce two committed effects; conflicting reuse is rejected; pending/uncertain ownership survives retry/restart until a defined terminal outcome.",
       "assumptions": "Stable identity, durable store semantics, lock discipline.",
@@ -524,15 +524,22 @@
         "client/nbsr-go-client/internal/authority/idempotency_store_test.go"
       ],
       "test_anchor_description": "`G/authority/idempotency_test.go`, `G/authority/idempotency_store_test.go`.",
-      "observation": "Idempotency request key includes device/generation/operation/id; file store validates bounded snapshots and delegates persistence.",
-      "remaining": "Prove effect linearization and pending/uncertain retry ownership through actual write/rename/sync path; leave digest as opaque binding.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
-      "blocker": "No usable Go compiler: /usr/bin/go version rejects version as unknown option; Gobra unavailable. Formal concurrency/persistence refinement open.",
+      "observation": "Retained-record retry/completion model; existing Go fixture extended for identical/conflicting Complete retries. See formal-idempotency-transition.md.",
+      "remaining": "Prove effect linearization and pending/uncertain retry ownership through actual write/rename/sync path; leave digest as opaque binding. Retained-record model unverified; absent-owner insertion, expiry/recreation, locking, persistence and external effects remain open.",
+      "local_execution": "Python generator/selection tests only; new Verus positive/negative NOT RUN. Go tests NOT RUN.",
+      "blocker": "Verus absent; usable Go toolchain absent.",
       "files_lf_sha256": {
         "client/nbsr-go-client/internal/authority/idempotency.go": "9863e2f0115bef9b72226bda79c24a7b6c04e4c533aeb130aa8eea70351e1ffb",
         "client/nbsr-go-client/internal/authority/idempotency_store.go": "893f8f9434001e2a696684c381bd01a7643b6cec0f471edd068398f0e4daeb1c",
-        "client/nbsr-go-client/internal/authority/idempotency_store_test.go": "79c60ca1d725cd01422cbf3253af4fd459c19e84066545479a8de742620b5cd8",
+        "client/nbsr-go-client/internal/authority/idempotency_store_test.go": "b4494047a36c6ca93af6036d227abf83d0729aaf99af435ce7ba71692c2acc11",
         "client/nbsr-go-client/internal/authority/idempotency_test.go": "888e87635d42f640b9f9f5d19014bdbad54373f448d191028dfc8a3f512f25d9"
+      },
+      "test_pin_review": {
+        "base_sha": "cbc68b7682c186c1c41b13f55f4c544a5fff3bf6",
+        "path": "client/nbsr-go-client/internal/authority/idempotency_store_test.go",
+        "previous_lf_sha256": "79c60ca1d725cd01422cbf3253af4fd459c19e84066545479a8de742620b5cd8",
+        "new_lf_sha256": "b4494047a36c6ca93af6036d227abf83d0729aaf99af435ce7ba71692c2acc11",
+        "reason": "Extend existing terminal-replay fixture with identical and conflicting Complete retries; production source unchanged."
       }
     },
     {

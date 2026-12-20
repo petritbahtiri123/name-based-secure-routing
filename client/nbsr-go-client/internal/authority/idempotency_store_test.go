@@ -26,6 +26,14 @@ func TestFileIdempotencyStoreReplaysExactTerminalBytesAndRejectsConflict(t *test
 		t.Fatal(err)
 	}
 
+	// Retrying completion must preserve the first terminal result.
+	if err := store.Complete(context.Background(), request.Key, request.Digest, terminal); err != nil {
+		t.Fatalf("identical completion retry = %v", err)
+	}
+	if err := store.Complete(context.Background(), request.Key, request.Digest, []byte("different-terminal")); !errors.Is(err, ErrRequestConflict) {
+		t.Fatalf("conflicting completion retry = %v, want conflict", err)
+	}
+
 	replay, err := store.Begin(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
