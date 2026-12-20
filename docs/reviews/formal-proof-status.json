@@ -424,7 +424,7 @@
     },
     {
       "item": 17,
-      "status": "tests_present_not_run",
+      "status": "unverified_model_draft",
       "closed": false,
       "obligation": "`nbsr/federation/authorization.py`, `nbsr/federation/revocation.py`, `nbsr/federation/state.py`: bilateral admission requires complete matching dependencies; each typed revocation mode latches the affected scope; ordinary outage does not erase prior denial or invent revocation.",
       "assumptions": "Authenticated records, configured mode/threshold policy, supplied currentness and complete dependency inventory.",
@@ -439,9 +439,9 @@
         "tests/federation/test_outage.py"
       ],
       "test_anchor_description": "`tests/federation/test_authorization.py`, `tests/federation/test_revocation.py`, `tests/federation/test_outage.py`.",
-      "observation": "Federation state tracks terminal tombstones and cached-event/outage policy; authorization and typed revocation have separate records.",
-      "remaining": "Prove dependency closure and terminal-latch preservation per authenticated event/mode; cryptographic APIs remain opaque.",
-      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "observation": "Actual revoked-dependency intersection and pre-cache rejection ordering drive a set model: common dependency blocks; enlarging revocations preserves rejection with other inputs fixed. See formal-dependency-revocation.md.",
+      "remaining": "Prove dependency closure and terminal-latch preservation per authenticated event/mode; cryptographic APIs remain opaque. New set model and negative unverified; Python set/caller refinement, complete authenticated dependencies and stored outage state remain open.",
+      "local_execution": "Python source-shape/renderer/selection checks only; new Verus positive/negative and runtime fixtures NOT RUN.",
       "blocker": "Python tests not run: pytest/cbor2 absent; Rust or Go counterparts also lack usable toolchains. Formal runtime refinement open.",
       "files_lf_sha256": {
         "nbsr/federation/authorization.py": "f36712df0d3a5965b1b86f7b439953b6c2f08b48700c3d9caa4529c237a49830",
