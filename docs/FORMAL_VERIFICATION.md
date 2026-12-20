@@ -31,4 +31,6 @@ Before enabling any branch requirement, run both jobs on an approved branch,
 confirm positive and negative proof diagnostics, and record wall time. Review
 any changes to these contracts as carefully as the production control.
 
-Campaign status: this draft has not run either verifier on GitHub Actions.
+All formal workflows run on pushes to `codex/nbsr-v3-wp0-wp1`,
+including benchmark-only pushes. Pull request filters remain unchanged.
+See `reviews/formal-proof-backlog.md` for recorded runs and open obligations.

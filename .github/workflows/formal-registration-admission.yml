@@ -17,6 +17,7 @@
         "client/nbsr-go-client/go.sum"
       ]
     },
+    "push": {"branches": ["codex/nbsr-v3-wp0-wp1"]},
     "workflow_dispatch": {}
   },
   "permissions": {

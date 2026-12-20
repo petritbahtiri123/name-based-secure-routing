@@ -16,6 +16,7 @@
         "crates/nbsr-transport/src/session_tests.rs"
       ]
     },
+    "push": {"branches": ["codex/nbsr-v3-wp0-wp1"]},
     "workflow_dispatch": {}
   },
   "permissions": {
