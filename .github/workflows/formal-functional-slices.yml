@@ -1,0 +1,62 @@
+{
+  "name": "Formal Functional Slices",
+  "on": {
+    "pull_request": {
+      "branches": [
+        "codex/nbsr-v3-wp0-wp1"
+      ],
+      "paths": [
+        ".github/workflows/formal-functional-slices.yml",
+        "scripts/ci/formal_functional_slices.py",
+        "tests/ci/test_formal_functional_slices.py",
+        "docs/reviews/formal-functional-slices.md",
+        "crates/nbsr-transport/src/channel_lifecycle.rs",
+        "crates/nbsr-transport/src/datagram_gate.rs"
+      ]
+    },
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "scalar": {
+      "name": "Scalar ${{ matrix.slice }}",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "strategy": {
+        "fail-fast": false,
+        "matrix": {
+          "slice": [
+            "deadline",
+            "due",
+            "sequence"
+          ]
+        }
+      },
+      "env": {
+        "SLICE": "${{ matrix.slice }}"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Validate scalar extraction contracts",
+          "run": "python3 -B scripts/ci/check.py validate\npython3 -B tests/ci/test_formal_functional_slices.py"
+        },
+        {
+          "name": "Verify positive and false postcondition separately",
+          "run": "set -euo pipefail\nstage=\"$(mktemp -d \"$RUNNER_TEMP/nbsr-verus.XXXXXX\")\"\ntag=0.2026.12.13.c2ee748\ncurl --proto '=https' --tlsv1.2 --fail --location --silent --show-error --retry 2 \\\n  \"https://github.com/verus-lang/verus/releases/download/release/$tag/verus-$tag-x86-linux.zip\" \\\n  -o \"$stage/verus.zip\"\necho \"89abcab3d7c28414c3f6b8a438e67a5d1f45d4432e67a6f565130be60d76e865  $stage/verus.zip\" | sha256sum --check --strict\nunzip -q \"$stage/verus.zip\" -d \"$stage\"\nexport RUSTUP_TOOLCHAIN=1.100.1\nrustup toolchain install \"$RUSTUP_TOOLCHAIN\" --profile minimal\nmapfile -t bins < <(find \"$stage\" -type f -name verus -print)\ntest \"${#bins[@]}\" -eq 1\npython3 -B scripts/ci/formal_functional_slices.py \"$SLICE\" \"$stage/positive.rs\"\npython3 -B scripts/ci/formal_functional_slices.py \"$SLICE\" \"$stage/negative.rs\" --negative-control\n(cd \"$stage\"; \"${bins[0]}\" --crate-type=lib positive.rs) 2>&1 | tee \"$stage/positive.log\"\ngrep -Eq 'verification results:: 1 verified, 0 errors' \"$stage/positive.log\"\nif (cd \"$stage\"; \"${bins[0]}\" --crate-type=lib negative.rs) >\"$stage/negative.log\" 2>&1; then\n  echo 'Wrong scalar contract unexpectedly passed'; exit 1\nfi\ncat \"$stage/negative.log\"\ngrep -Eiq 'postcondition not satisfied' \"$stage/negative.log\"\nprintf 'Slice %s: positive verified; false postcondition rejected. Scalar expression only.\\n' \"$SLICE\" >> \"$GITHUB_STEP_SUMMARY\"\n"
+        }
+      ]
+    }
+  },
+  "concurrency": {
+    "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+    "cancel-in-progress": true
+  }
+}

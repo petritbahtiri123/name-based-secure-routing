@@ -1,0 +1,122 @@
+{
+  "name": "Formal Proof Inventory",
+  "on": {
+    "pull_request": {
+      "branches": [
+        "codex/nbsr-v3-wp0-wp1"
+      ],
+      "paths": [
+        ".github/workflows/formal-proof-inventory.yml",
+        "scripts/ci/check_formal_inventory.py",
+        "tests/ci/test_formal_inventory.py",
+        "docs/reviews/formal-proof-status.json",
+        "docs/reviews/formal-proof-status.md",
+        "client/nbsr-go-client/internal/authority/enrollment_state.go",
+        "client/nbsr-go-client/internal/authority/enrollment_state_test.go",
+        "client/nbsr-go-client/internal/authority/floor.go",
+        "client/nbsr-go-client/internal/authority/floor_test.go",
+        "client/nbsr-go-client/internal/authority/idempotency.go",
+        "client/nbsr-go-client/internal/authority/idempotency_store.go",
+        "client/nbsr-go-client/internal/authority/idempotency_store_test.go",
+        "client/nbsr-go-client/internal/authority/idempotency_test.go",
+        "client/nbsr-go-client/internal/authority/single_scope_floor_file.go",
+        "client/nbsr-go-client/internal/authority/single_scope_floor_file_test.go",
+        "client/nbsr-go-client/internal/resolution/canonical.go",
+        "client/nbsr-go-client/internal/resolution/canonical_test.go",
+        "client/nbsr-go-client/internal/resolution/integration_test.go",
+        "client/nbsr-go-client/internal/resolution/registry.go",
+        "client/nbsr-go-client/internal/resolution/registry_test.go",
+        "client/nbsr-go-client/internal/resolution/router.go",
+        "client/nbsr-go-client/internal/resolution/router_test.go",
+        "client/nbsr-go-client/internal/session/manager.go",
+        "client/nbsr-go-client/internal/session/manager_test.go",
+        "client/nbsr-go-client/internal/session/registration_admission.go",
+        "client/nbsr-go-client/internal/session/registration_revocation_development_test.go",
+        "client/nbsr-go-client/internal/session/registration_work_development.go",
+        "client/nbsr-go-client/internal/session/registration_work_development_test.go",
+        "crates/nbsr-transport/src/admission.rs",
+        "crates/nbsr-transport/src/audit.rs",
+        "crates/nbsr-transport/src/channel_binding.rs",
+        "crates/nbsr-transport/src/channel_lifecycle.rs",
+        "crates/nbsr-transport/src/channel_registry.rs",
+        "crates/nbsr-transport/src/channel_streams.rs",
+        "crates/nbsr-transport/src/connector_authority.rs",
+        "crates/nbsr-transport/src/connector_cleanup.rs",
+        "crates/nbsr-transport/src/connector_clock.rs",
+        "crates/nbsr-transport/src/connector_currentness.rs",
+        "crates/nbsr-transport/src/connector_gateway_admission.rs",
+        "crates/nbsr-transport/src/connector_registration.rs",
+        "crates/nbsr-transport/src/connector_storage.rs",
+        "crates/nbsr-transport/src/datagram_gate.rs",
+        "crates/nbsr-transport/src/lib.rs",
+        "crates/nbsr-transport/src/owned_send.rs",
+        "crates/nbsr-transport/src/quinn_adapter.rs",
+        "crates/nbsr-transport/src/resumption.rs",
+        "crates/nbsr-transport/src/session.rs",
+        "crates/nbsr-transport/src/session_tests.rs",
+        "crates/nbsr-transport/src/stream_credit.rs",
+        "crates/nbsr-transport/src/stream_gate.rs",
+        "crates/nbsr-transport/src/udp_socket.rs",
+        "crates/nbsr-transport/tests/admission.rs",
+        "crates/nbsr-transport/tests/application_stream.rs",
+        "crates/nbsr-transport/tests/channel_binding.rs",
+        "crates/nbsr-transport/tests/channel_lifecycle.rs",
+        "crates/nbsr-transport/tests/connector_authority.rs",
+        "crates/nbsr-transport/tests/connector_registration.rs",
+        "crates/nbsr-transport/tests/control.rs",
+        "crates/nbsr-transport/tests/core_v02_vectors.rs",
+        "crates/nbsr-transport/tests/datagram.rs",
+        "crates/nbsr-transport/tests/diagnostics.rs",
+        "crates/nbsr-transport/tests/drain.rs",
+        "crates/nbsr-transport/tests/multi_channel.rs",
+        "crates/nbsr-transport/tests/multi_stream.rs",
+        "crates/nbsr-transport/tests/resumption.rs",
+        "crates/nbsr-transport/tests/route_context.rs",
+        "crates/nbsr-transport/tests/stream_credit_integration.rs",
+        "crates/nbsr-transport/tests/stream_credit_vectors.rs",
+        "crates/nbsr-transport/tests/stream_gate.rs",
+        "interop/nbsr-go-peer/internal/authority/authority.go",
+        "interop/nbsr-go-peer/internal/authority/authority_test.go",
+        "nbsr/federation/authorization.py",
+        "nbsr/federation/revocation.py",
+        "nbsr/federation/state.py",
+        "nbsr/protocol/cbor.py",
+        "nbsr/resolution_state.py",
+        "tests/ci/test_formal_grant_time.py",
+        "tests/federation/test_authorization.py",
+        "tests/federation/test_inclusion_persistence.py",
+        "tests/federation/test_outage.py",
+        "tests/federation/test_revocation.py",
+        "tests/protocol/test_cbor.py",
+        "tests/test_resolution_state.py",
+        "crates/nbsr-transport/src/core_v02.rs"
+      ]
+    },
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+    "cancel-in-progress": true
+  },
+  "jobs": {
+    "inventory": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 5,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Check inventory integrity only (no proof/runtime execution)",
+          "run": "python3 -B scripts/ci/check.py validate\npython3 -B tests/ci/test_formal_inventory.py\npython3 -B scripts/ci/check_formal_inventory.py\nprintf 'Checked 22 inventory rows and source/test pins; no formal verifier or runtime tests executed.\\n' >> \"$GITHUB_STEP_SUMMARY\""
+        }
+      ]
+    }
+  }
+}

@@ -727,3 +727,15 @@ postcondition must both reach their expected verifier outcomes. See the
 [model scope and mutation inventory](reviews/formal-byte-sum.md). Neither these
 Python checks nor the prior scalar proof establishes the collection invariant
 or its runtime refinement. Existing real Rust tests are reused unchanged.
+
+
+### Abstract stream-ID history draft
+
+`formal_replay_history.py` renders `scripts/ci/replay_history_model.rs` for
+the existing pinned reporting-only Verus job. Run
+`python3 -B tests/ci/test_formal_replay_history.py` for generator and selection
+checks. Positive verification and a false fresh-insertion postcondition failure
+are both required. See [scope, assumptions and local execution limits](reviews/formal-replay-history.md).
+This model treats IDs as opaque keys and requires fresh serialized commits
+within one object's lifetime; it does not prove the Rust HashSet or callers.
+The new proof has not executed in the current cloud (missing Rust/Verus tools).

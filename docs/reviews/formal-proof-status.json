@@ -1,0 +1,595 @@
+{
+  "schema": 1,
+  "base_sha": "fa65cfb38a0775909fb06180439c74d91c37710e",
+  "scope": "Defensive functional correctness only; IDs/digests/library crypto opaque. Inventory validation is not theorem verification.",
+  "rows": [
+    {
+      "item": 1,
+      "status": "prior_model_proof",
+      "closed": false,
+      "obligation": "`T/src/channel_streams.rs`: for each channel, live map cardinality is at most 64; rejected/uncommitted prepare leaves it unchanged; removing a present ID decrements once; a distinct sibling and replay history survive release.",
+      "assumptions": "Serialized fresh prepare/commit; standard collections; consistent byte sums for successful release.",
+      "source_files": [
+        "crates/nbsr-transport/src/channel_streams.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/src/channel_streams.rs"
+      ],
+      "test_anchor_description": "Same file: `sixty_four_streams_are_allowed_but_the_sixty_fifth_is_scoped`, `credited_capacity_and_sibling_isolation_match_legacy_streams`.",
+      "observation": "Count model 3/3 and negative contract: run 50627196954. Concrete tests reported Linux/Windows by coordinating task; no local Rust execution.",
+      "remaining": "Count-to-HashMap and every prepared-value caller refinement remain open.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "None for retained prior evidence; local Rust/Verus unavailable; refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/channel_streams.rs": "f7880a27e6ddfc58d2d1e5be464bba19a0a34362654ecf1089ace166872c5311"
+      }
+    },
+    {
+      "item": 2,
+      "status": "prior_model_proof",
+      "closed": false,
+      "obligation": "`T/src/channel_streams.rs`: channel buffered count equals sum of its stream counts; each stream <= 1,048,576 and channel <= 8,388,608; failed reserve/release-bytes changes neither count; successful stream removal subtracts exactly its bytes.",
+      "assumptions": "Initial zero sums; valid map membership; checked integer operations; serialized mutation.",
+      "source_files": [
+        "crates/nbsr-transport/src/channel_streams.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/src/channel_streams.rs"
+      ],
+      "test_anchor_description": "Same file: `byte_limits_are_exact_and_failed_reservations_do_not_mutate_counts`, `releasing_a_stream_frees_all_bytes_without_mutating_a_sibling`.",
+      "observation": "Scalar reservation run 50630522405; collection sum 8 verified, 0 errors and sum-wrong postcondition failure run 50631979451.",
+      "remaining": "Prove correspondence to actual map mutation and outer cleanup, not just sum replacement.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "None for retained prior evidence; local Rust/Verus unavailable; refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/channel_streams.rs": "f7880a27e6ddfc58d2d1e5be464bba19a0a34362654ecf1089ace166872c5311"
+      }
+    },
+    {
+      "item": 3,
+      "status": "unverified_model_draft",
+      "closed": false,
+      "obligation": "`T/src/channel_streams.rs`: used IDs are monotone for the object's lifetime, size never exceeds configured replay limit, and released/revoked IDs cannot be reused.",
+      "assumptions": "Same fresh serialized prepare/commit contract as item 1; positive validated `ReplayHistoryLimit`.",
+      "source_files": [
+        "crates/nbsr-transport/src/channel_streams.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/src/channel_streams.rs"
+      ],
+      "test_anchor_description": "Same file: `exact_replay_history_boundary_is_fail_closed_without_mutation`, `duplicate_stream_ids_fail_across_channels_and_after_release`.",
+      "observation": "Independent replay-history patch: finite sets, fresh insertion, rejection identity, release/revoke retention; 4 harness tests passed.",
+      "remaining": "Run positive/negative Verus, then establish fresh serialized callers and one-object HashSet correspondence.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/channel_streams.rs": "f7880a27e6ddfc58d2d1e5be464bba19a0a34362654ecf1089ace166872c5311"
+      }
+    },
+    {
+      "item": 4,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/stream_credit.rs`: each epoch has 64 slots; a slot commits once; assigned counts cannot underflow; at most current plus draining epoch; epoch identifiers never wrap into reuse.",
+      "assumptions": "Exact session/channel/generation binding; serialized commit; initial valid window.",
+      "source_files": [
+        "crates/nbsr-transport/src/stream_credit.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/src/stream_credit.rs"
+      ],
+      "test_anchor_description": "Same file: `exact_sixty_four_slots_exhaust_without_wrapping_or_allocation`, `same_slot_race_commits_once_and_epoch_never_wraps`, `draining_and_current_accept_old_new_reordering_but_never_a_third_epoch`.",
+      "observation": "CreditWindowState has one current and optional draining epoch. Slot use ORs a u64 bit; release_assignment decrements assigned without clearing used. Refill uses checked_add.",
+      "remaining": "Prove assigned <= popcount per epoch and caller slot validity before proving all errors preserve state. See manual local lemma, not formal evidence.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/stream_credit.rs": "de0be39b995919dd4f3a7ebe9a5f1741c4d704835d375e66e0765d3dbc8f43a8"
+      }
+    },
+    {
+      "item": 5,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/session.rs`, `T/src/quinn_adapter.rs`: admission's stream/credit/replay updates have a stated commit point; failed pre-commit checks reserve none; cancellation retains exactly one cleanup owner and terminal cleanup removes the live entry at most once without refunding consumed replay/credit.",
+      "assumptions": "Single session lock, no reentrant guard, reliable ownership transfer; explicit failure/crash model.",
+      "source_files": [
+        "crates/nbsr-transport/src/session.rs",
+        "crates/nbsr-transport/src/quinn_adapter.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/src/session_tests.rs"
+      ],
+      "test_anchor_description": "`T/src/session_tests.rs`: `audit_full_rejection_leaves_credit_and_replay_uncommitted`, `dropping_destination_admission_before_accept_releases_live_but_retains_credit_and_p1f`, `aborting_destination_future_blocked_before_accept_releases_committed_live_entry`.",
+      "observation": "Session legacy prepare/audit/commit and credited consume/commit reviewed; post-commit errors are outside rejection identity. SharedControlSession and adapter own serialization.",
+      "remaining": "Enumerate commit points, guards, await boundaries and cleanup ownership; prove every cancellation/error trace.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/quinn_adapter.rs": "e2abaa2858a6fb454ffcb3ab362cf7289338e6d8cc429d11b4092f32a1775a3e",
+        "crates/nbsr-transport/src/session.rs": "fb1d44e226cd208ef9a37879f4da7174e4be8c21d0d999071f2b7e2cd56d7248",
+        "crates/nbsr-transport/src/session_tests.rs": "b9a6e0b335141b7232aa9514b3d9e93f5cb85462561e4f89b35de3e6696bc177"
+      }
+    },
+    {
+      "item": 6,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/channel_registry.rs`: pending+active never exceed session or per-service configured limits; commit/removal preserve counts, replay keys and generation monotonicity.",
+      "assumptions": "Reservation freshness and checked/saturating generation policy.",
+      "source_files": [
+        "crates/nbsr-transport/src/channel_registry.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/src/channel_registry.rs"
+      ],
+      "test_anchor_description": "Same file: `enforces_lab_session_and_per_service_bounds`, `retains_channel_and_nonce_replay_history_after_removal`, `revocation_is_terminal_and_retains_saturating_tombstone_and_replay_keys`.",
+      "observation": "Channel registry separates pending/active and ReplayStore; immutable prepare plus later commit needs freshness.",
+      "remaining": "Prove pending/active disjointness, per-service counts, generation/tombstone preservation for each mutator.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/channel_registry.rs": "37625a5199091e73e7c3ce88eea1a694bf6bd2cd7772d1c02f74c8a2211da6a8"
+      }
+    },
+    {
+      "item": 7,
+      "status": "prior_source_linked_proof",
+      "closed": false,
+      "obligation": "`T/src/channel_registry.rs::credit_grant_is_live`, `I/authority/authority.go::VerifyRouteGrant`: absent Rust grant is false and inclusive expiry is exact; Go admits iff typed endpoints satisfy `nb < exp`, `exp-nb <= 600`, `nb <= opened <= exp`.",
+      "assumptions": "Supplied integer times; authority/signature checks outside the extracted predicates.",
+      "source_files": [
+        "crates/nbsr-transport/src/channel_registry.rs",
+        "interop/nbsr-go-peer/internal/authority/authority.go"
+      ],
+      "test_files": [
+        "tests/ci/test_formal_grant_time.py",
+        "interop/nbsr-go-peer/internal/authority/authority_test.go"
+      ],
+      "test_anchor_description": "`tests/ci/test_formal_grant_time.py`; `I/authority/authority_test.go`.",
+      "observation": "Existing Rust/Go grant-time extraction is reused; parent prior Verus/Gobra successes and successful Formal Grant Time run 50631979451. Four local extractor tests passed.",
+      "remaining": "Extracted predicates only: connect real expiry fields, supplied time and whole authority caller; no crypto-hardness claim.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "None for retained prior evidence; local Rust/Verus unavailable; refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/channel_registry.rs": "37625a5199091e73e7c3ce88eea1a694bf6bd2cd7772d1c02f74c8a2211da6a8",
+        "interop/nbsr-go-peer/internal/authority/authority.go": "df193b03c07c261f7b2da6c703558dfb1983967d5bc28bb948713822f52bfd99",
+        "interop/nbsr-go-peer/internal/authority/authority_test.go": "043d8177f27df173438217fed198522e2b949cf4932c70fe79b9f6e99b9f7af8",
+        "tests/ci/test_formal_grant_time.py": "5220e5f9b98fe7a7435ccf18e1db6fa912e9b3f7d232740d476974b55c1d4987"
+      }
+    },
+    {
+      "item": 8,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/connector_clock.rs`: interval encloses supplied initial uncertainty plus elapsed age/drift/read latency; outward rounding never narrows it; stale, rollback, overflow or excessive-width input fails.",
+      "assumptions": "Qualified observations, drift bound and latency guarantee supplied by caller; original measurement instant retained.",
+      "source_files": [
+        "crates/nbsr-transport/src/connector_clock.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/tests/connector_authority.rs"
+      ],
+      "test_anchor_description": "Same file via `T/tests/connector_authority.rs`: `slow_clock_uses_rate_error_denominator`, `outward_rounding_cannot_hide_a_three_second_window`, `read_latency_and_age_expand_instead_of_resetting`.",
+      "observation": "Observation::bounds uses slow-rate denominator, checked arithmetic, original measurement time and explicit width cap. interval rounds outward.",
+      "remaining": "Machine-check rational enclosure and checked u64 representation under qualified-clock assumptions; manual lemma below is not verifier evidence.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/connector_clock.rs": "fab22441ee17cfecc87073d35d84acd9e05aba1b14261c10c6a697f78a571ce2",
+        "crates/nbsr-transport/tests/connector_authority.rs": "1bc51a5388b60c8f39218cc98281b845a944ab67df142a48a6e7bf26a289b7ce"
+      }
+    },
+    {
+      "item": 9,
+      "status": "unverified_source_linked_draft",
+      "closed": false,
+      "obligation": "`T/src/channel_lifecycle.rs`, `T/src/session.rs`: terminal revocation cannot return to active; drain rejects new work, never extends an earlier deadline, and cleanup affects only its scope.",
+      "assumptions": "Monotonic time; scheduler fairness only for eventual enforcement; explicit audit failure semantics.",
+      "source_files": [
+        "crates/nbsr-transport/src/channel_lifecycle.rs",
+        "crates/nbsr-transport/src/session.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/tests/channel_lifecycle.rs",
+        "crates/nbsr-transport/tests/drain.rs"
+      ],
+      "test_anchor_description": "`T/tests/channel_lifecycle.rs`, `T/tests/drain.rs`.",
+      "observation": "Independent scalar patch extracts no_later_than and is_due; CLI/source controls passed.",
+      "remaining": "Run Verus then prove terminal states, session/channel drain composition and scheduling; scalar min is insufficient.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/channel_lifecycle.rs": "84dc334d22e24f22f7cc4a34ac80dc7b98554df1952ad4eb1c9637304ba43bdd",
+        "crates/nbsr-transport/src/session.rs": "fb1d44e226cd208ef9a37879f4da7174e4be8c21d0d999071f2b7e2cd56d7248",
+        "crates/nbsr-transport/tests/channel_lifecycle.rs": "bdabf1e98525e090b377cbcafe1c5de6488c983aed3231a1413200b6557bb79c",
+        "crates/nbsr-transport/tests/drain.rs": "8a874fdf643c09a07b7d7423603e1d1eead34d06f47e0315e46ae13efdc25b48"
+      }
+    },
+    {
+      "item": 10,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/stream_gate.rs`, `T/src/session.rs`: payload is permitted only for an admitted matching stream/session/channel and allowed gate state; credited and legacy paths obey their separate version policy.",
+      "assumptions": "Authenticated immutable session context; correct parser; serialized gate transition.",
+      "source_files": [
+        "crates/nbsr-transport/src/stream_gate.rs",
+        "crates/nbsr-transport/src/session.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/tests/stream_gate.rs",
+        "crates/nbsr-transport/tests/application_stream.rs",
+        "crates/nbsr-transport/src/session_tests.rs"
+      ],
+      "test_anchor_description": "`T/tests/stream_gate.rs`, `T/tests/application_stream.rs`; `T/src/session_tests.rs::v1_rejects_legacy_stream_paths_without_mutation_then_accepts_credited_retry`.",
+      "observation": "StreamGate accept checks request/session/stream/channel/route before Accepted; application authorization requires Accepted then Opened.",
+      "remaining": "Prove all adapter payload paths and credited/legacy profile branches preserve immutable binding and gate discipline.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/session.rs": "fb1d44e226cd208ef9a37879f4da7174e4be8c21d0d999071f2b7e2cd56d7248",
+        "crates/nbsr-transport/src/session_tests.rs": "b9a6e0b335141b7232aa9514b3d9e93f5cb85462561e4f89b35de3e6696bc177",
+        "crates/nbsr-transport/src/stream_gate.rs": "3ab0afefc6c6d7c2266c1a7f9372bafde049da7f9d39fdf86ab252db46fb4a46",
+        "crates/nbsr-transport/tests/application_stream.rs": "9f01b327fbf983632f44e82c9d2fa20d5d89623b0bcbbdd7da6025a56d22e524",
+        "crates/nbsr-transport/tests/stream_gate.rs": "36ae5046fda375c692c4f49774790a96d8098ca45f2d8e3bc2978d8668d6c4eb"
+      }
+    },
+    {
+      "item": 11,
+      "status": "unverified_source_linked_draft",
+      "closed": false,
+      "obligation": "`T/src/datagram_gate.rs`, `T/src/udp_socket.rs`: accepted sequence advances monotonically without reuse, queue <=64, payload respects encoded/peer limits, token accounting stays bounded and failed admission preserves scoped state.",
+      "assumptions": "Monotonic rate clock; correct peer limit; no implicit authority from receipt.",
+      "source_files": [
+        "crates/nbsr-transport/src/datagram_gate.rs",
+        "crates/nbsr-transport/src/udp_socket.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/tests/datagram.rs",
+        "crates/nbsr-transport/src/datagram_gate.rs"
+      ],
+      "test_anchor_description": "`T/tests/datagram.rs`; unit tests in `T/src/datagram_gate.rs`.",
+      "observation": "Independent scalar patch extracts next_outbound = sequence.checked_add(1). DatagramGate send has earlier frame/bucket/audit checks.",
+      "remaining": "Run scalar Verus; separately prove queue/rate/frame bounds and transaction failure ordering.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/datagram_gate.rs": "5fc7cbba53755b79ce2ffadb945f8d1424a224ebdb06aa719f3c6a7a31567b4e",
+        "crates/nbsr-transport/src/udp_socket.rs": "c34aa4f12baf3d3241657e437e933ad97f3c859f54e9a69e5250e6b0a78e5761",
+        "crates/nbsr-transport/tests/datagram.rs": "3905e2941f7113542315999296c9ad7bbb6e54a5406e97211cba8ef18ee83e78"
+      }
+    },
+    {
+      "item": 12,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/lib.rs`, `T/src/stream_credit.rs`, `nbsr/protocol/cbor.py`: accepted wire input is within length/depth limits and unambiguous under the selected canonical profile; decoding successful canonical encoding preserves modeled fields; incomplete/trailing input cannot become a valid different message.",
+      "assumptions": "Exact frozen schema, explicit supported CBOR subset; bounded input buffers.",
+      "source_files": [
+        "crates/nbsr-transport/src/lib.rs",
+        "crates/nbsr-transport/src/stream_credit.rs",
+        "nbsr/protocol/cbor.py",
+        "crates/nbsr-transport/src/core_v02.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/tests/control.rs",
+        "crates/nbsr-transport/tests/core_v02_vectors.rs",
+        "crates/nbsr-transport/tests/stream_credit_vectors.rs",
+        "tests/protocol/test_cbor.py"
+      ],
+      "test_anchor_description": "`T/tests/control.rs`, `T/tests/core_v02_vectors.rs`, `T/tests/stream_credit_vectors.rs`, `tests/protocol/test_cbor.py`.",
+      "observation": "Python deterministic CBOR uses cbor2 and explicit byte/depth/collection limits. Rust codec and credit-preface tests are distinct. lib.rs re-exports decode_control_envelope from core_v02.rs; the actual decoder is now included in the inventory. Rust CoreV02Limits defaults to 128 array items; Python CborLimits to 256: keep profile-specific limits distinct.",
+      "remaining": "State supported schema and machine-check parser progress, unique consumption and round-trip; vector tests alone do not close it.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Python tests not run: pytest/cbor2 absent; Rust or Go counterparts also lack usable toolchains. Formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/lib.rs": "beb5335769d0c33a43607182a01e5355ac1488a34e944664762432289d139b1a",
+        "crates/nbsr-transport/src/stream_credit.rs": "de0be39b995919dd4f3a7ebe9a5f1741c4d704835d375e66e0765d3dbc8f43a8",
+        "crates/nbsr-transport/tests/control.rs": "22dece474ad2e5457dae2135ab42ded2fcc49c381447ecc6a8fa0f139c77a7cf",
+        "crates/nbsr-transport/tests/core_v02_vectors.rs": "5f0f0f1684b356c74b8e29bcef338df212c0b2358aa10495c1a5528a98c7a01f",
+        "crates/nbsr-transport/tests/stream_credit_vectors.rs": "aee8c2b7588a3cc923a82da11eabe30f930cde50e02c9d9b016f60f804dd8b56",
+        "nbsr/protocol/cbor.py": "1690e14243bbb43bb3aa310d2d3141d2ea89fa3f3dd73f2d392a9c9010e70e17",
+        "tests/protocol/test_cbor.py": "37ae040877d322d104065fe36503684cd5cfb5f64ab280d71d230412ded9cd09",
+        "crates/nbsr-transport/src/core_v02.rs": "ac310dfc78843609a3834a239996b10fcf956e25bc9bda91cee852c1d261eab3"
+      }
+    },
+    {
+      "item": 13,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`G/resolution/canonical.go`, `G/resolution/registry.go`, `G/resolution/router.go`, `nbsr/resolution_state.py`: canonicalization is idempotent on accepted names; mapping-owned name/service/authority/port remains unchanged through routing; stale or ambiguous synthetic mappings cannot admit a new context.",
+      "assumptions": "Frozen name rules and mapping lifetime; trusted digest API treated as an opaque interface.",
+      "source_files": [
+        "client/nbsr-go-client/internal/resolution/canonical.go",
+        "client/nbsr-go-client/internal/resolution/registry.go",
+        "client/nbsr-go-client/internal/resolution/router.go",
+        "nbsr/resolution_state.py"
+      ],
+      "test_files": [
+        "client/nbsr-go-client/internal/resolution/canonical_test.go",
+        "client/nbsr-go-client/internal/resolution/registry_test.go",
+        "client/nbsr-go-client/internal/resolution/router_test.go",
+        "tests/test_resolution_state.py"
+      ],
+      "test_anchor_description": "`G/resolution/canonical_test.go`, `G/resolution/registry_test.go`, `G/resolution/router_test.go`, `tests/test_resolution_state.py`.",
+      "observation": "Go canonicalization uses idna.Lookup, lowercasing and label constraints. Router copies mapping-owned intent/key fields; digest API stays opaque.",
+      "remaining": "Prove normalization under exact IDNA profile and immutable mapping lifetimes; do not infer Unicode idempotence from ASCII examples.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Python tests not run: pytest/cbor2 absent; Rust or Go counterparts also lack usable toolchains. Formal runtime refinement open.",
+      "files_lf_sha256": {
+        "client/nbsr-go-client/internal/resolution/canonical.go": "f74507ad97e8e679767b6b9dee8efd624858cfb866d40d00c2c82af74b5e5cb7",
+        "client/nbsr-go-client/internal/resolution/canonical_test.go": "08606928636f87e3f31c1e0c79d155bfdb84ead5534a988adad04763f1a5810f",
+        "client/nbsr-go-client/internal/resolution/registry.go": "f2723ebb1340ee7d5778ba40904d2e4fdefe42629b5344b5515af7f63d57a59e",
+        "client/nbsr-go-client/internal/resolution/registry_test.go": "38cb1ba8a278701b774c3f6ecf9a4f82976d78ba3f21d6bd693c495613b75904",
+        "client/nbsr-go-client/internal/resolution/router.go": "e8e09c07bd077d025ccdb22243c444a138f7a8ff141670b7428c88357b5ce77d",
+        "client/nbsr-go-client/internal/resolution/router_test.go": "6f68341478f70d90209ced6e4898f81f259cc2ec549c23ae874ae0fc5b80bfff",
+        "nbsr/resolution_state.py": "490fd77b56dd7e43ac8eef7dcb438a75d0a2fab7cd9e1da0a7796fb5410141e5",
+        "tests/test_resolution_state.py": "b6bc5d75742b6dfb9faa0196c804ba7ac451463b82f4d73ac892969a5f82af94"
+      }
+    },
+    {
+      "item": 14,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/channel_binding.rs`, `T/src/admission.rs`, `T/src/connector_gateway_admission.rs`: accepted binding matches every required immutable session/channel/route/service/port/policy/nonce field and independent destination admission; no sibling binding can substitute.",
+      "assumptions": "Established cryptographic library verification/exporter guarantees and authenticated inputs are assumed; no cryptographic hardness claim.",
+      "source_files": [
+        "crates/nbsr-transport/src/channel_binding.rs",
+        "crates/nbsr-transport/src/admission.rs",
+        "crates/nbsr-transport/src/connector_gateway_admission.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/tests/channel_binding.rs",
+        "crates/nbsr-transport/tests/admission.rs",
+        "crates/nbsr-transport/tests/route_context.rs",
+        "crates/nbsr-transport/src/channel_registry.rs"
+      ],
+      "test_anchor_description": "`T/tests/channel_binding.rs`, `T/tests/admission.rs`, `T/tests/route_context.rs`; `T/src/channel_registry.rs::a_binding_derived_for_one_channel_cannot_bind_a_sibling`.",
+      "observation": "channel_binding explicitly separates fixture from live TLS derivation. connector_gateway_admission is cfg(test), supplied development composition.",
+      "remaining": "Prove field equality and independent authority through actual live entry points with library contracts; fixture success is not production constructor proof.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/admission.rs": "161664bf2cb7ba512cb28bea0acd5a394bf6eb82ebd2fbf80b3546ccf157802c",
+        "crates/nbsr-transport/src/channel_binding.rs": "cefd89c10ab3030671e463abca4cd04230a8ba1f29a26bc9ee8c1830fd218b54",
+        "crates/nbsr-transport/src/channel_registry.rs": "37625a5199091e73e7c3ce88eea1a694bf6bd2cd7772d1c02f74c8a2211da6a8",
+        "crates/nbsr-transport/src/connector_gateway_admission.rs": "2bd1cefc7c9425431cda91299d5e98a0745a8f896c2c3ba66ab0db7f0e34ab35",
+        "crates/nbsr-transport/tests/admission.rs": "695de0ed72a7cb1c92a288154b97ec3160b4a848475d3998d494511ce36deadb",
+        "crates/nbsr-transport/tests/channel_binding.rs": "1e45abeb6a1d518f463333af457615dc5c6cdbed913229802c75eca137bb8407",
+        "crates/nbsr-transport/tests/route_context.rs": "c8fd2436db2d1d7cc96074217161de3bd85c7ad2789b12eb1efa62f42c96486f"
+      }
+    },
+    {
+      "item": 15,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/resumption.rs`, `T/src/session.rs`: resumption cannot widen the prior authority scope or revive expired/revoked state; failed install leaves no usable orphan credit authority.",
+      "assumptions": "Explicit resumed-session trust and immutable scope; current expiry/revocation state.",
+      "source_files": [
+        "crates/nbsr-transport/src/resumption.rs",
+        "crates/nbsr-transport/src/session.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/tests/resumption.rs",
+        "crates/nbsr-transport/src/session_tests.rs"
+      ],
+      "test_anchor_description": "`T/tests/resumption.rs`; `T/src/session_tests.rs::audit_unavailable_resume_rollback_always_clears_credit_authority`.",
+      "observation": "Resume preflight uses manager identity and admission ownership; commit expects immediate validation; failed admission retires preflight.",
+      "remaining": "Prove fresh authority/non-expansion and all rollback/reconnect interleavings, including audit failures after commits.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/resumption.rs": "0010dae2aa4502ab2fb820c3522212e3dcfda5d3048cd0291d827129dc379a06",
+        "crates/nbsr-transport/src/session.rs": "fb1d44e226cd208ef9a37879f4da7174e4be8c21d0d999071f2b7e2cd56d7248",
+        "crates/nbsr-transport/src/session_tests.rs": "b9a6e0b335141b7232aa9514b3d9e93f5cb85462561e4f89b35de3e6696bc177",
+        "crates/nbsr-transport/tests/resumption.rs": "03bd35884637f8017b636a9479a8087599a3aa3e303ea00bf8f090073cdd70a0"
+      }
+    },
+    {
+      "item": 16,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/connector_authority.rs`, `T/src/connector_currentness.rs`, `T/src/connector_registration.rs`: readiness requires every applicable dependency/currentness/time gate; epoch/generation/denial floors never regress; loss of one required condition blocks new work.",
+      "assumptions": "Qualified time and authenticated supplied authority evidence; selected development/runtime constructor boundary explicit.",
+      "source_files": [
+        "crates/nbsr-transport/src/connector_authority.rs",
+        "crates/nbsr-transport/src/connector_currentness.rs",
+        "crates/nbsr-transport/src/connector_registration.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/tests/connector_authority.rs",
+        "crates/nbsr-transport/tests/connector_registration.rs"
+      ],
+      "test_anchor_description": "`T/tests/connector_authority.rs`, `T/tests/connector_registration.rs`.",
+      "observation": "connector_authority/currentness/registration are cfg(test), supplied-trust or in-memory development modules.",
+      "remaining": "Separate fixture invariants from runtime commissioning and prove monotone floors plus all readiness dependencies in the chosen constructor.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/connector_authority.rs": "00e6d8a39a0ed66af0a8ddbed45dc3cee7f6256453dad9eb838075afc51531a6",
+        "crates/nbsr-transport/src/connector_currentness.rs": "da84d846360ea635cda20df09f667cf1b072b78efc70f5dd20ca8aa04e7e31fd",
+        "crates/nbsr-transport/src/connector_registration.rs": "ae43f8d7038cafbdf8e1f19cb3421fe99eb2c9e6af233b2f43955dfa02cbe290",
+        "crates/nbsr-transport/tests/connector_authority.rs": "1bc51a5388b60c8f39218cc98281b845a944ab67df142a48a6e7bf26a289b7ce",
+        "crates/nbsr-transport/tests/connector_registration.rs": "9959a6e85b4e546d78b74a5834fa41aff236721429711b8e178b157232e269fb"
+      }
+    },
+    {
+      "item": 17,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`nbsr/federation/authorization.py`, `nbsr/federation/revocation.py`, `nbsr/federation/state.py`: bilateral admission requires complete matching dependencies; each typed revocation mode latches the affected scope; ordinary outage does not erase prior denial or invent revocation.",
+      "assumptions": "Authenticated records, configured mode/threshold policy, supplied currentness and complete dependency inventory.",
+      "source_files": [
+        "nbsr/federation/authorization.py",
+        "nbsr/federation/revocation.py",
+        "nbsr/federation/state.py"
+      ],
+      "test_files": [
+        "tests/federation/test_authorization.py",
+        "tests/federation/test_revocation.py",
+        "tests/federation/test_outage.py"
+      ],
+      "test_anchor_description": "`tests/federation/test_authorization.py`, `tests/federation/test_revocation.py`, `tests/federation/test_outage.py`.",
+      "observation": "Federation state tracks terminal tombstones and cached-event/outage policy; authorization and typed revocation have separate records.",
+      "remaining": "Prove dependency closure and terminal-latch preservation per authenticated event/mode; cryptographic APIs remain opaque.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Python tests not run: pytest/cbor2 absent; Rust or Go counterparts also lack usable toolchains. Formal runtime refinement open.",
+      "files_lf_sha256": {
+        "nbsr/federation/authorization.py": "f36712df0d3a5965b1b86f7b439953b6c2f08b48700c3d9caa4529c237a49830",
+        "nbsr/federation/revocation.py": "46f12de41a81a681ff7ca0e21d90d03eb8c0ba624cff6895d202a9b87566e529",
+        "nbsr/federation/state.py": "3cd9d045121e890d367159b8c4327fd103f8820b549c3cbbf7d4966d4eaeb81a",
+        "tests/federation/test_authorization.py": "12e69022ab2df2e6c0bf40062bfa7895e1da1a057f1169e622c2ed091fbe790d",
+        "tests/federation/test_outage.py": "287d595fdf0a9754fd5e7aac67987798530540cb4cb3b44b39a4a76b9e50134d",
+        "tests/federation/test_revocation.py": "1374260dc3c306ed09cb0fb082cff8278b76444f31e7454844648c5ed6eb7598"
+      }
+    },
+    {
+      "item": 18,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`G/session/registration_work_development.go`, `G/session/registration_admission.go`: no new work after registration or application authority expiry/revocation; pending/active owners remain within configured limits and are retained until cleanup confirmation.",
+      "assumptions": "Development binding explicitly selected; clock and event delivery; no callbacks reenter locks.",
+      "source_files": [
+        "client/nbsr-go-client/internal/session/registration_work_development.go",
+        "client/nbsr-go-client/internal/session/registration_admission.go"
+      ],
+      "test_files": [
+        "client/nbsr-go-client/internal/session/registration_work_development_test.go",
+        "client/nbsr-go-client/internal/session/registration_revocation_development_test.go"
+      ],
+      "test_anchor_description": "`G/session/registration_work_development_test.go`, `G/session/registration_revocation_development_test.go`.",
+      "observation": "registration_work_development.go requires connector_development; registration_admission explicitly allows nil for production channels without fixture.",
+      "remaining": "Prove timer/work/cleanup ownership for the development gate, then separately qualify a production constructor; no fixture-to-production leap.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "No usable Go compiler: /usr/bin/go version rejects version as unknown option; Gobra unavailable. Formal concurrency/persistence refinement open.",
+      "files_lf_sha256": {
+        "client/nbsr-go-client/internal/session/registration_admission.go": "f8deda202fa7b060f6c921db4dc0cc1f88df11865b2d48b1a9f4549c1facd542",
+        "client/nbsr-go-client/internal/session/registration_revocation_development_test.go": "1806f6626229f3f83ec442cc5699bad30f934033cbccbfcb6ecc50c5710d1be3",
+        "client/nbsr-go-client/internal/session/registration_work_development.go": "80dc9e43ff413c5e1442c32765fd330d30509704ce055148a50fafdcb8cdbdac",
+        "client/nbsr-go-client/internal/session/registration_work_development_test.go": "d6b1f2f82151356bcd8daed70b879b7684569f0e9e72308e623e33d968ad0a63"
+      }
+    },
+    {
+      "item": 19,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/connector_storage.rs`, `G/authority/floor.go`, `G/authority/single_scope_floor_file.go`, `G/authority/enrollment_state.go`: committed authority/denial floors cannot decrease after restart; uncertain persistence cannot publish a successful transition; recovery selects a consistent committed generation.",
+      "assumptions": "Explicit fsync/rename/SQLite/platform failure model and trusted storage identity.",
+      "source_files": [
+        "crates/nbsr-transport/src/connector_storage.rs",
+        "client/nbsr-go-client/internal/authority/floor.go",
+        "client/nbsr-go-client/internal/authority/single_scope_floor_file.go",
+        "client/nbsr-go-client/internal/authority/enrollment_state.go"
+      ],
+      "test_files": [
+        "tests/federation/test_inclusion_persistence.py",
+        "client/nbsr-go-client/internal/authority/floor_test.go",
+        "client/nbsr-go-client/internal/authority/single_scope_floor_file_test.go",
+        "client/nbsr-go-client/internal/authority/enrollment_state_test.go"
+      ],
+      "test_anchor_description": "`tests/federation/test_inclusion_persistence.py` (related persistence conformance); `G/authority/floor_test.go`, `G/authority/single_scope_floor_file_test.go`, `G/authority/enrollment_state_test.go` (direct Go coverage).",
+      "observation": "connector_storage is cfg(test); MemoryGenerationFloorStore declares fixture-only. Single-scope StoreHigher checks generation before persistence.",
+      "remaining": "Define platform-specific commit/crash model and prove durable floor/recovery. Historical Windows crash-recovery investigation remains deferred.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/usable Go toolchains absent; platform crash-model proof open. Historical Windows crash-recovery work explicitly deferred.",
+      "files_lf_sha256": {
+        "client/nbsr-go-client/internal/authority/enrollment_state.go": "bb9561a0d4d1c2918d3c4567bd140bbe8205744a3d5e288dcf3246a355bdaf07",
+        "client/nbsr-go-client/internal/authority/enrollment_state_test.go": "e866a90ed39d0af423459dd01b23ae60affa9cade2097e7003e6229728bde855",
+        "client/nbsr-go-client/internal/authority/floor.go": "4f6654dd0fc0bf720468dca92e370af766fab0890fce39790948ed6ea4601985",
+        "client/nbsr-go-client/internal/authority/floor_test.go": "e4d8e2a35a5432f39492da5b13b0f2fe853b0869f8ede192e4b3e59ad1ac35d2",
+        "client/nbsr-go-client/internal/authority/single_scope_floor_file.go": "6cce6158259fcbac8040e3ff7dcd64244dc20ede38c490bda093869f35725647",
+        "client/nbsr-go-client/internal/authority/single_scope_floor_file_test.go": "ed92395836c1fecc658ef0543482204d2d3407ed903d8df8715a1833684b1c7f",
+        "crates/nbsr-transport/src/connector_storage.rs": "7d09a4ea731d50a7d9509304e7f192e77d766b223531681d703618358addbe28",
+        "tests/federation/test_inclusion_persistence.py": "fd87ad26a76cf012f2556b1b1c17203fb99df8ce18ae29e2082463426a6c3c3e"
+      }
+    },
+    {
+      "item": 20,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`G/authority/idempotency.go`, `G/authority/idempotency_store.go`: identical operation identity cannot produce two committed effects; conflicting reuse is rejected; pending/uncertain ownership survives retry/restart until a defined terminal outcome.",
+      "assumptions": "Stable identity, durable store semantics, lock discipline.",
+      "source_files": [
+        "client/nbsr-go-client/internal/authority/idempotency.go",
+        "client/nbsr-go-client/internal/authority/idempotency_store.go"
+      ],
+      "test_files": [
+        "client/nbsr-go-client/internal/authority/idempotency_test.go",
+        "client/nbsr-go-client/internal/authority/idempotency_store_test.go"
+      ],
+      "test_anchor_description": "`G/authority/idempotency_test.go`, `G/authority/idempotency_store_test.go`.",
+      "observation": "Idempotency request key includes device/generation/operation/id; file store validates bounded snapshots and delegates persistence.",
+      "remaining": "Prove effect linearization and pending/uncertain retry ownership through actual write/rename/sync path; leave digest as opaque binding.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "No usable Go compiler: /usr/bin/go version rejects version as unknown option; Gobra unavailable. Formal concurrency/persistence refinement open.",
+      "files_lf_sha256": {
+        "client/nbsr-go-client/internal/authority/idempotency.go": "9863e2f0115bef9b72226bda79c24a7b6c04e4c533aeb130aa8eea70351e1ffb",
+        "client/nbsr-go-client/internal/authority/idempotency_store.go": "893f8f9434001e2a696684c381bd01a7643b6cec0f471edd068398f0e4daeb1c",
+        "client/nbsr-go-client/internal/authority/idempotency_store_test.go": "79c60ca1d725cd01422cbf3253af4fd459c19e84066545479a8de742620b5cd8",
+        "client/nbsr-go-client/internal/authority/idempotency_test.go": "888e87635d42f640b9f9f5d19014bdbad54373f448d191028dfc8a3f512f25d9"
+      }
+    },
+    {
+      "item": 21,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/audit.rs`, `T/src/connector_cleanup.rs`, `T/src/owned_send.rs`: required audit reservation precedes protected admission; audit failure cannot invent success; terminal cleanup retains responsibility until confirmed and releases an owner at most once.",
+      "assumptions": "Explicit audit durability/error contract, resource identity, scheduler fairness for liveness.",
+      "source_files": [
+        "crates/nbsr-transport/src/audit.rs",
+        "crates/nbsr-transport/src/connector_cleanup.rs",
+        "crates/nbsr-transport/src/owned_send.rs"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/tests/diagnostics.rs",
+        "crates/nbsr-transport/src/session_tests.rs"
+      ],
+      "test_anchor_description": "`T/tests/diagnostics.rs`, `T/src/session_tests.rs` audit/cancellation tests.",
+      "observation": "connector_cleanup is a cfg(test) synthetic confirmation ticket; first callback wins and finish_cleanup requires matching attempt and successful outcome. owned_send has actual exclusive stream ownership.",
+      "remaining": "Prove actual abort/drop/drive and audit reservation traces separately from fixture ticket logic; scheduler liveness is conditional.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "crates/nbsr-transport/src/audit.rs": "58c77adc42e0170699ba36c5004b19fd52b87844c7738f7817d9b8fc67157f31",
+        "crates/nbsr-transport/src/connector_cleanup.rs": "1f302317e53a74e74569479fedba3b3638d7252235ccb387e4fd00603142d192",
+        "crates/nbsr-transport/src/owned_send.rs": "f4d7bd3578abc198265fc9042362f648f74f67664f9779f88a1e9cd08ff8e960",
+        "crates/nbsr-transport/src/session_tests.rs": "b9a6e0b335141b7232aa9514b3d9e93f5cb85462561e4f89b35de3e6696bc177",
+        "crates/nbsr-transport/tests/diagnostics.rs": "ebac0b342ba78e7aa6c497653c3552afca9d1a2bf7e9004250ebacfe9d97c571"
+      }
+    },
+    {
+      "item": 22,
+      "status": "tests_present_not_run",
+      "closed": false,
+      "obligation": "`T/src/quinn_adapter.rs`, `G/session/manager.go`, `G/resolution/router.go`: composition preserves the verified immutable service identity, independent source/destination authority and channel scope from name resolution through application delivery; every admitted effect has a valid current owner.",
+      "assumptions": "All preceding contracts plus explicit network, scheduler and external trust assumptions.",
+      "source_files": [
+        "crates/nbsr-transport/src/quinn_adapter.rs",
+        "client/nbsr-go-client/internal/session/manager.go",
+        "client/nbsr-go-client/internal/resolution/router.go"
+      ],
+      "test_files": [
+        "crates/nbsr-transport/tests/multi_channel.rs",
+        "crates/nbsr-transport/tests/multi_stream.rs",
+        "crates/nbsr-transport/tests/stream_credit_integration.rs",
+        "client/nbsr-go-client/internal/session/manager_test.go",
+        "client/nbsr-go-client/internal/resolution/integration_test.go"
+      ],
+      "test_anchor_description": "`T/tests/multi_channel.rs`, `T/tests/multi_stream.rs`, `T/tests/stream_credit_integration.rs`, `G/session/manager_test.go`, `G/resolution/integration_test.go`.",
+      "observation": "End-to-end anchors cover transport/session/resolution composition; no network tests executed and no deployment conclusions drawn.",
+      "remaining": "Compose only verified premises with an explicit trace simulation. Rows 1-21 are partial, so full end-to-end proof remains blocked.",
+      "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
+      "blocker": "Rust/Cargo/Verus unavailable; formal runtime refinement open.",
+      "files_lf_sha256": {
+        "client/nbsr-go-client/internal/resolution/integration_test.go": "2da91eb22b94fa30bf82afc724b41abf131a4a6303a8eaf8a818693f44aeb870",
+        "client/nbsr-go-client/internal/resolution/router.go": "e8e09c07bd077d025ccdb22243c444a138f7a8ff141670b7428c88357b5ce77d",
+        "client/nbsr-go-client/internal/session/manager.go": "44771449206dd6a57492fec4ddf187db20ecd26c7f9482380840e9bf7433505e",
+        "client/nbsr-go-client/internal/session/manager_test.go": "d4a903fe9915ae957ede27101dfe7d9f11fc8ab7d370e60779611934b1b36dc2",
+        "crates/nbsr-transport/src/quinn_adapter.rs": "e2abaa2858a6fb454ffcb3ab362cf7289338e6d8cc429d11b4092f32a1775a3e",
+        "crates/nbsr-transport/tests/multi_channel.rs": "6d449b678071c551ef7af1c2d47ee999bb5d4164f4df17ca8ed4e65e26346976",
+        "crates/nbsr-transport/tests/multi_stream.rs": "440e4702034a51c0fc99225f46c07f90ffbac6297100c3b29d98977df3bab3d7",
+        "crates/nbsr-transport/tests/stream_credit_integration.rs": "1329f62da0a869b9f6797c87eb3474a5fe7854fb30094d09b1b48b0c9d09e0a3"
+      }
+    }
+  ]
+}
