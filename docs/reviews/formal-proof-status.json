@@ -477,7 +477,7 @@
     },
     {
       "item": 19,
-      "status": "tests_present_not_run",
+      "status": "unverified_source_linked_draft",
       "closed": false,
       "obligation": "`T/src/connector_storage.rs`, `G/authority/floor.go`, `G/authority/single_scope_floor_file.go`, `G/authority/enrollment_state.go`: committed authority/denial floors cannot decrease after restart; uncertain persistence cannot publish a successful transition; recovery selects a consistent committed generation.",
       "assumptions": "Explicit fsync/rename/SQLite/platform failure model and trusted storage identity.",
@@ -494,8 +494,8 @@
         "client/nbsr-go-client/internal/authority/enrollment_state_test.go"
       ],
       "test_anchor_description": "`tests/federation/test_inclusion_persistence.py` (related persistence conformance); `G/authority/floor_test.go`, `G/authority/single_scope_floor_file_test.go`, `G/authority/enrollment_state_test.go` (direct Go coverage).",
-      "observation": "connector_storage is cfg(test); MemoryGenerationFloorStore declares fixture-only. Single-scope StoreHigher checks generation before persistence.",
-      "remaining": "Define platform-specific commit/crash model and prove durable floor/recovery. Historical Windows crash-recovery investigation remains deferred.",
+      "observation": "Source-linked StoreHigher generation guard prepared: non-regression, equal matching retry, equal conflicting rejection. Verus/Go execution not run locally; existing TestSingleScopeFloorFile reused unchanged.",
+      "remaining": "Run positive/false-strict-advance and exact Go regression; prove complete writer, locking, storage failure/crash and durable-state correspondence separately.",
       "local_execution": "Generator tests only where explicitly stated; runtime tests not run.",
       "blocker": "Rust/usable Go toolchains absent; platform crash-model proof open. Historical Windows crash-recovery work explicitly deferred.",
       "files_lf_sha256": {
