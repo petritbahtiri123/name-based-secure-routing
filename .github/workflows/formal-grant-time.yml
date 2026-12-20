@@ -1,0 +1,67 @@
+{
+  "name": "Formal Grant Time",
+  "on": {
+    "pull_request": {
+      "branches": [
+        "codex/nbsr-v3-wp0-wp1"
+      ],
+      "paths": [
+        ".github/workflows/formal-grant-time.yml",
+        "scripts/ci/formal_grant_time.py",
+        "tests/ci/test_formal_grant_time.py",
+        "crates/nbsr-transport/src/channel_registry.rs",
+        "interop/nbsr-go-peer/internal/authority/authority.go"
+      ]
+    },
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+    "cancel-in-progress": true
+  },
+  "jobs": {
+    "rust": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Validate workflow and source extraction",
+          "run": "python3 -B scripts/ci/check.py validate\npython3 -B tests/ci/test_formal_grant_time.py"
+        },
+        {
+          "name": "Verify Rust grant-time predicate with pinned Verus",
+          "run": "set -euo pipefail\nstage=\"$(mktemp -d \"$RUNNER_TEMP/nbsr-verus.XXXXXX\")\"\ntag=0.2026.12.13.c2ee748\ncurl --proto '=https' --tlsv1.2 --fail --location --silent --show-error --retry 2 \\\n  \"https://github.com/verus-lang/verus/releases/download/release/$tag/verus-$tag-x86-linux.zip\" \\\n  -o \"$stage/verus.zip\"\necho \"89abcab3d7c28414c3f6b8a438e67a5d1f45d4432e67a6f565130be60d76e865  $stage/verus.zip\" | sha256sum --check --strict\nunzip -q \"$stage/verus.zip\" -d \"$stage\"\nexport RUSTUP_TOOLCHAIN=1.100.1\nrustup toolchain install \"$RUSTUP_TOOLCHAIN\" --profile minimal\nmapfile -t bins < <(find \"$stage\" -type f -name verus -print)\ntest \"${#bins[@]}\" -eq 1\npython3 -B scripts/ci/formal_grant_time.py rust \"$stage/grant.rs\"\npython3 -B scripts/ci/formal_grant_time.py rust \"$stage/wrong.rs\" --negative-control\n(cd \"$stage\"; \"${bins[0]}\" --crate-type=lib grant.rs) 2>&1 | tee \"$stage/positive.log\"\ngrep -Eq 'verification results:: 1 verified, 0 errors' \"$stage/positive.log\"\nif (cd \"$stage\"; \"${bins[0]}\" --crate-type=lib wrong.rs) >\"$stage/negative.log\" 2>&1; then\n  echo 'Wrong Rust contract unexpectedly passed'; exit 1\nfi\ncat \"$stage/negative.log\"\ngrep -Eiq 'postcondition not satisfied' \"$stage/negative.log\""
+        }
+      ]
+    },
+    "go": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Validate workflow and source extraction",
+          "run": "python3 -B scripts/ci/check.py validate\npython3 -B tests/ci/test_formal_grant_time.py"
+        },
+        {
+          "name": "Verify Go grant-time predicate with pinned Gobra",
+          "run": "set -euo pipefail\nstage=\"$(mktemp -d \"$RUNNER_TEMP/nbsr-gobra.XXXXXX\")\"\nimage='ghcr.io/viperproject/gobra@sha256:75b509bddc95d31953335de568f3cb91e9d66f361835595b4890197518c2eb92'\ndocker pull \"$image\"\nmkdir -p \"$stage/positive\" \"$stage/negative\"\npython3 -B scripts/ci/formal_grant_time.py go \"$stage/positive/grant.gobra\"\npython3 -B scripts/ci/formal_grant_time.py go \"$stage/negative/grant.gobra\" --negative-control\nverify() {\n  docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \\\n    --mount \"type=bind,source=$1,target=/proof,readonly\" \"$image\" -i /proof/grant.gobra\n}\nverify \"$stage/positive\" 2>&1 | tee \"$stage/positive.log\"\ngrep -Eiq 'found 0 errors' \"$stage/positive.log\"\nif verify \"$stage/negative\" >\"$stage/negative.log\" 2>&1; then\n  echo 'Wrong Go contract unexpectedly passed'; exit 1\nfi\ncat \"$stage/negative.log\"\ngrep -Eiq 'postcondition' \"$stage/negative.log\""
+        }
+      ]
+    }
+  }
+}
