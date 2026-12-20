@@ -5,28 +5,28 @@ use vstd::prelude::*;
 
 verus! {
 // Stable positions stand for distinct stream IDs. None is absent, Some(0) live.
-open spec fn value(entry: Option<nat>) -> nat {
+pub open spec fn value(entry: Option<nat>) -> nat {
     match entry { Some(n) => n, None => 0 }
 }
 
-open spec fn sum(entries: Seq<Option<nat>>) -> nat
+pub open spec fn sum(entries: Seq<Option<nat>>) -> nat
     decreases entries.len(),
 {
     if entries.len() == 0 { 0 }
     else { sum(entries.drop_last()) + value(entries.last()) }
 }
 
-open spec fn valid(entries: Seq<Option<nat>>, total: u64) -> bool {
+pub open spec fn valid(entries: Seq<Option<nat>>, total: u64) -> bool {
     total as int == sum(entries) as int
         && total <= 8_388_608
         && forall|j: int| 0 <= j < entries.len() ==> value(entries[j]) <= 1_048_576
 }
 
-open spec fn present(entries: Seq<Option<nat>>, i: int) -> bool {
+pub open spec fn present(entries: Seq<Option<nat>>, i: int) -> bool {
     0 <= i < entries.len() && entries[i].is_some()
 }
 
-open spec fn at(entries: Seq<Option<nat>>, i: int) -> nat {
+pub open spec fn at(entries: Seq<Option<nat>>, i: int) -> nat {
     if 0 <= i < entries.len() { value(entries[i]) } else { 0 }
 }
 
@@ -90,7 +90,7 @@ proof fn append_zero_preserves(entries: Seq<Option<nat>>, total: u64)
     }
 }
 
-open spec fn remove_next(entries: Seq<Option<nat>>, total: u64, i: int)
+pub open spec fn remove_next(entries: Seq<Option<nat>>, total: u64, i: int)
     -> (Seq<Option<nat>>, u64)
 {
     if present(entries, i) {
@@ -117,13 +117,13 @@ proof fn remove_preserves(entries: Seq<Option<nat>>, total: u64, i: int)
     }
 }
 
-open spec fn reserve_ok(entries: Seq<Option<nat>>, total: u64, i: int, amount: u64) -> bool {
+pub open spec fn reserve_ok(entries: Seq<Option<nat>>, total: u64, i: int, amount: u64) -> bool {
     present(entries, i)
         && (at(entries, i) as int) + (amount as int) <= 1_048_576
         && (total as int) + (amount as int) <= 8_388_608
 }
 
-open spec fn reserve_next(entries: Seq<Option<nat>>, total: u64, i: int, amount: u64)
+pub open spec fn reserve_next(entries: Seq<Option<nat>>, total: u64, i: int, amount: u64)
     -> (Seq<Option<nat>>, u64)
 {
     if reserve_ok(entries, total, i, amount) {
@@ -149,11 +149,11 @@ proof fn reserve_preserves(entries: Seq<Option<nat>>, total: u64, i: int, amount
     }
 }
 
-open spec fn release_ok(entries: Seq<Option<nat>>, i: int, amount: u64) -> bool {
+pub open spec fn release_ok(entries: Seq<Option<nat>>, i: int, amount: u64) -> bool {
     present(entries, i) && amount <= at(entries, i)
 }
 
-open spec fn release_next(entries: Seq<Option<nat>>, total: u64, i: int, amount: u64)
+pub open spec fn release_next(entries: Seq<Option<nat>>, total: u64, i: int, amount: u64)
     -> (Seq<Option<nat>>, u64)
 {
     if release_ok(entries, i, amount) {
