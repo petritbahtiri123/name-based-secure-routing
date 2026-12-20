@@ -24,7 +24,10 @@ pub proof fn scaled_error_bound(error: int, n: int, d: int, q: int, latency: int
         error * d <= n + latency * d, -error * d <= n + latency * d,
     ensures -q - latency <= error <= q + latency,
 {
-    assert(-q - latency <= error <= q + latency) by (nonlinear_arith);
+    assert(-q - latency <= error <= q + latency) by (nonlinear_arith)
+        requires 0 < d, n <= d * q,
+            error * d <= n + latency * d, -error * d <= n + latency * d,
+    {}
 }
 
 // The scaled elapsed-error inequalities are supplied physical-clock premises.
@@ -44,7 +47,9 @@ pub proof fn observation_encloses(
         initial + elapsed <= latest + age + drift(age, rate, latency),
         latency <= drift(age, rate, latency),
 {
-    assert(0 <= age * rate) by (nonlinear_arith);
+    assert(0 <= age * rate) by (nonlinear_arith)
+        requires 0 <= age, 0 <= rate,
+    {}
     ceil_bounds(age * rate, 1_000_000_000 - rate);
     scaled_error_bound(elapsed - age, age * rate, 1_000_000_000 - rate,
         ceil_div(age * rate, 1_000_000_000 - rate), latency);
@@ -56,8 +61,14 @@ pub proof fn numerator_fits(age: u64, rate: u64)
         (age as int) * (rate as int) <= 1_000_000_000_000_000,
         age.checked_mul(rate) == Some(((age as int) * (rate as int)) as u64),
 {
-    assert(0 <= (age as int) * (rate as int) <= 1_000_000_000_000_000)
-        by (nonlinear_arith);
+    let a = age as int;
+    let r = rate as int;
+    assert(0 <= a <= 1_000_000);
+    assert(0 <= r <= 1_000_000_000);
+    assert(0 <= a * r <= 1_000_000_000_000_000)
+        by (nonlinear_arith)
+        requires 0 <= a <= 1_000_000, 0 <= r <= 1_000_000_000,
+    {}
 }
 
 pub proof fn rounding_outward(lo: int, hi: int)
