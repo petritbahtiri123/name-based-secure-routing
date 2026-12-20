@@ -23,7 +23,7 @@ pub proof fn header_round_trip(m: int, a: int)
 pub proof fn canonical_width(m: int, a: int)
     requires 0 <= m <= 5, 0 <= a <= 65535,
     ensures head(m,a).len() == (if a < 24 { (1 as nat) } else if a <= 255 { (2 as nat) } else { (3 as nat) }),
-        forall|i:int| 0 <= i < head(m,a).len() ==> 0 <= head(m,a)[i] <= 255,
+        forall|i:int| 0 <= i < head(m,a).len() ==> 0 <= (#[trigger] head(m,a)[i]) <= 255,
 {
     assert(0 <= a/256 <= 255);
     assert(0 <= a%256 < 256);
