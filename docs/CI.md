@@ -716,3 +716,14 @@ obligation and an expected postcondition failure are both required. See the
 [scope and pending evidence](reviews/formal-byte-reservation.md); source-linked
 scalar verification does not prove map refinement, release or global byte sums.
 The existing real Rust boundary test is reused, without a duplicate regression.
+
+
+### Abstract byte-sum invariant draft
+
+`formal_byte_sum.py` renders `scripts/ci/byte_sum_model.rs` for the existing
+reporting-only Verus job. Run `python -B tests/ci/test_formal_byte_sum.py` for
+source-pin, control and selection checks. The positive model and false removal
+postcondition must both reach their expected verifier outcomes. See the
+[model scope and mutation inventory](reviews/formal-byte-sum.md). Neither these
+Python checks nor the prior scalar proof establishes the collection invariant
+or its runtime refinement. Existing real Rust tests are reused unchanged.
