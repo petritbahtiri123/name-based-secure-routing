@@ -59,7 +59,7 @@ def go_harness(source: str, *, negative: bool = False) -> str:
         "valid == (ok1 && ok2 && notBefore < expiresAt && "
         "expiresAt-notBefore <= 600 && notBefore <= openedAt && openedAt <= expiresAt)"
     )
-    return f"""package proof
+    return f"""package granttime
 
 ensures {spec}
 func grantTimeValid(ok1 bool, ok2 bool, notBefore uint64, expiresAt uint64, openedAt uint64) (valid bool) {{

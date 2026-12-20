@@ -19,6 +19,7 @@ class FormalGrantTimeTests(unittest.TestCase):
 
     def test_extracts_real_go_guard_instead_of_copying_it(self):
         source = (ROOT / FORMAL.GO_SOURCE).read_text()
+        self.assertEqual(FORMAL.go_harness(source).splitlines()[0], "package granttime")
         self.assertIn("expiresAt-notBefore > 600", FORMAL.go_harness(source))
         changed = source.replace("expiresAt-notBefore > 600", "expiresAt-notBefore > 601", 1)
         output = FORMAL.go_harness(changed)
