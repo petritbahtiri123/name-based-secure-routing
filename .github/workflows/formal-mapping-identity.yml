@@ -1,0 +1,79 @@
+{
+  "name": "Formal Mapping Identity",
+  "on": {
+    "pull_request": {
+      "branches": [
+        "codex/nbsr-v3-wp0-wp1"
+      ],
+      "paths": [
+        ".github/workflows/formal-mapping-identity.yml",
+        "scripts/ci/formal_mapping_identity.py",
+        "tests/ci/test_formal_mapping_identity.py",
+        "docs/reviews/formal-mapping-identity.md",
+        "client/nbsr-go-client/internal/resolution/router.go",
+        "client/nbsr-go-client/internal/resolution/router_test.go",
+        "client/nbsr-go-client/go.mod",
+        "client/nbsr-go-client/go.sum"
+      ]
+    },
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+    "cancel-in-progress": true
+  },
+  "jobs": {
+    "go-regression": {
+      "name": "Existing mapping-owned identity regressions",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 10,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e",
+          "with": {
+            "go-version": "1.26.5",
+            "cache": false
+          }
+        },
+        {
+          "name": "Reuse router identity and request-field tests",
+          "working-directory": "client/nbsr-go-client",
+          "env": {
+            "GOTOOLCHAIN": "local",
+            "GOFLAGS": "-mod=readonly"
+          },
+          "run": "set -euo pipefail\ngo mod download\ngo mod verify\ngo test -list '^(TestBuildAcquireRequestPinsEveryMappingOwnedAuthorityField|TestRouterRestoresMappingOwnedRouteContext)$' ./internal/resolution > \"$RUNNER_TEMP/mapping-tests.txt\"\ncat \"$RUNNER_TEMP/mapping-tests.txt\"\ngrep -Fx 'TestBuildAcquireRequestPinsEveryMappingOwnedAuthorityField' \"$RUNNER_TEMP/mapping-tests.txt\"\ngrep -Fx 'TestRouterRestoresMappingOwnedRouteContext' \"$RUNNER_TEMP/mapping-tests.txt\"\ngo test -v -count=1 ./internal/resolution -run '^(TestBuildAcquireRequestPinsEveryMappingOwnedAuthorityField|TestRouterRestoresMappingOwnedRouteContext)$'\nprintf 'Existing Go mapping fixtures passed; not end-to-end or alias-isolation proof.\\n' >> \"$GITHUB_STEP_SUMMARY\""
+        }
+      ]
+    },
+    "model": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Validate extraction and workflow contracts",
+          "run": "python3 -B scripts/ci/check.py validate\npython3 -B tests/ci/test_formal_mapping_identity.py"
+        },
+        {
+          "name": "Verify scalar positive and mathematical negative",
+          "run": "set -euo pipefail\nstage=\"$(mktemp -d \"$RUNNER_TEMP/nbsr-verus.XXXXXX\")\"\ntag=0.2026.12.13.c2ee748\ncurl --proto '=https' --tlsv1.2 --fail --location --silent --show-error --retry 2 \\\n  \"https://github.com/verus-lang/verus/releases/download/release/$tag/verus-$tag-x86-linux.zip\" \\\n  -o \"$stage/verus.zip\"\necho \"89abcab3d7c28414c3f6b8a438e67a5d1f45d4432e67a6f565130be60d76e865  $stage/verus.zip\" | sha256sum --check --strict\nunzip -q \"$stage/verus.zip\" -d \"$stage\"\nexport RUSTUP_TOOLCHAIN=1.100.1\nrustup toolchain install \"$RUSTUP_TOOLCHAIN\" --profile minimal\nmapfile -t bins < <(find \"$stage\" -type f -name verus -print)\ntest \"${#bins[@]}\" -eq 1\npython3 -B scripts/ci/formal_mapping_identity.py \"$stage/positive.rs\"\npython3 -B scripts/ci/formal_mapping_identity.py \"$stage/negative.rs\" --negative-control\n(cd \"$stage\"; \"${bins[0]}\" --crate-type=lib positive.rs) 2>&1 | tee \"$stage/positive.log\"\ngrep -Eq 'verification results:: 1 verified, 0 errors' \"$stage/positive.log\"\nif (cd \"$stage\"; \"${bins[0]}\" --crate-type=lib negative.rs) >\"$stage/negative.log\" 2>&1; then\n  echo 'Wrong functional contract unexpectedly passed'; exit 1\nfi\ncat \"$stage/negative.log\"\ngrep -Eiq 'postcondition not satisfied' \"$stage/negative.log\"\nprintf 'Bounded functional model positive passed; wrong postcondition rejected. Whole runtime refinement remains open.\\n' >> \"$GITHUB_STEP_SUMMARY\"\n"
+        }
+      ]
+    }
+  }
+}
