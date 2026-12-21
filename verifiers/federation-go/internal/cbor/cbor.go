@@ -88,7 +88,9 @@ func (d *decoder) argument(ai byte) (uint64, error) {
 	for _, c := range b {
 		x = x<<8 | uint64(c)
 	}
-	if x < 24 || (n > 1 && x < uint64(1)<<(8*(n-1))) {
+	// The argument widths are 1, 2, 4 and 8 bytes.
+	// A value must exceed the previous supported width, not n-1 bytes.
+	if x < 24 || (n > 1 && x < uint64(1)<<(8*(n/2))) {
 		return 0, fmt.Errorf("non-shortest CBOR argument")
 	}
 	return x, nil

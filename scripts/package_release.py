@@ -297,11 +297,14 @@ def build_release(repo: Path, ref: str) -> tuple[Path, Path, Path, str]:
         inventory = build_inventory(source)
         if set(modes) != {entry.path for entry in inventory}:
             raise ReleaseError("Git tree and release source inventory differ.")
-        write_deterministic_zip(source, inventory, modes, archive_path)
-        extract_and_verify_zip(archive_path, extracted, inventory)
-        validate_extracted_source(extracted)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".nbsr-release-", dir=output_dir) as staging:
+            candidate = Path(staging) / archive_path.name
+            write_deterministic_zip(source, inventory, modes, candidate)
+            extract_and_verify_zip(candidate, extracted, inventory)
+            validate_extracted_source(extracted)
+            os.replace(candidate, archive_path)
 
-    output_dir.mkdir(parents=True, exist_ok=True)
     write_inventory(inventory, inventory_path)
     digest = write_sha256_sidecar(archive_path, sha256_path)
     print(f"Verified release ZIP: {archive_path}")

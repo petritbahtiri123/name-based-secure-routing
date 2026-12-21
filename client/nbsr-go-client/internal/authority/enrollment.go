@@ -5,12 +5,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/json"
-	"errors"
-	"os"
-	"path/filepath"
-	"runtime"
-	"sync"
 
 	"nbsr.local/client/nbsr-go-client/internal/identity"
 )
@@ -71,8 +65,13 @@ func EnrollmentRequestDigest(payload []byte) [32]byte {
 	return sha256.Sum256(payload)
 }
 
+// The current development registry assigns 16 to ENROLLMENT_RESULT_SIGNING.
+// A regression checks the assignment against the tracked registry. Installed
+// binaries do not need the source checkout (including when built with -trimpath).
+const enrollmentResultSigningPurpose uint16 = 16
+
 func EnrollmentResultSigningPurpose() (uint16, error) {
-	return resolveEnrollmentResultSigningPurpose()
+	return enrollmentResultSigningPurpose, nil
 }
 
 func EncodeEnrollmentRequestPayload(request EnrollmentRequestPayload) ([]byte, error) {
@@ -599,53 +598,3 @@ func validateEnrollmentResultSigningPurpose(resolvedPurpose uint16) error {
 	}
 	return nil
 }
-
-func resolveEnrollmentResultSigningPurpose() (uint16, error) {
-	enrollmentResultPurposeReadOnce.Do(func() {
-		cachedEnrollmentResultPurpose, cachedEnrollmentResultPurposeErr = resolveFederationKeyPurpose("ENROLLMENT_RESULT_SIGNING")
-	})
-	if cachedEnrollmentResultPurposeErr != nil {
-		return 0, cachedEnrollmentResultPurposeErr
-	}
-	return cachedEnrollmentResultPurpose, nil
-}
-
-func resolveFederationKeyPurpose(name string) (uint16, error) {
-	raw, err := os.ReadFile(federationDevelopmentRegistryPath())
-	if err != nil {
-		return 0, err
-	}
-	type purposeEntry struct {
-		Name  string `json:"name"`
-		Value uint16 `json:"value"`
-	}
-	type registry struct {
-		Registries struct {
-			KeyPurposes []purposeEntry `json:"key_purposes"`
-		} `json:"registries"`
-	}
-	var parsed registry
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return 0, err
-	}
-	for _, purpose := range parsed.Registries.KeyPurposes {
-		if purpose.Name == name {
-			return purpose.Value, nil
-		}
-	}
-	return 0, errors.New("federation key purpose not found")
-}
-
-func federationDevelopmentRegistryPath() string {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		return filepath.Join(filepath.Dir(filename), "..", "..", "..", "..", "docs", "protocol", "registries", "federation-v0.1-development.json")
-	}
-	return filepath.Join("docs", "protocol", "registries", "federation-v0.1-development.json")
-}
-
-var (
-	cachedEnrollmentResultPurpose    uint16
-	cachedEnrollmentResultPurposeErr error
-	enrollmentResultPurposeReadOnce  sync.Once
-)
