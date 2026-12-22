@@ -69,7 +69,10 @@ func TestDesktopLinuxEnrollmentRootAndLock(t *testing.T) {
 }
 
 func TestDesktopLinuxEnrollmentAtomicLifecycle(t *testing.T) {
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "profile")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(root, enrollmentStateFileName)
 	if _, found, err := readEnrollmentStateBlob(path); err != nil || found {
 		t.Fatalf("missing state: %v %v", found, err)
@@ -116,8 +119,15 @@ func TestDesktopLinuxEnrollmentAtomicLifecycle(t *testing.T) {
 }
 
 func TestDesktopLinuxEnrollmentRejectsUnsafeFiles(t *testing.T) {
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "profile")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(root, enrollmentStateFileName)
+	// Prove the fixture root is accepted before testing rejection of unsafe entries.
+	if _, found, err := readEnrollmentStateBlob(path); err != nil || found {
+		t.Fatalf("private root rejected: %v %v", found, err)
+	}
 	sibling := filepath.Join(root, "sibling")
 	if err := os.WriteFile(sibling, []byte("safe"), 0600); err != nil {
 		t.Fatal(err)

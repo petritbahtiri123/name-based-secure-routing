@@ -29,7 +29,7 @@ func TestRoadmapDesktopDPAPIPairingAndRestart(t *testing.T) {
 	}
 	ctx := t.Context()
 	fixture := newSourceOperatorRuntimeFixture(t, filepath.Join(idempotencyTestRoot(t), "desktop-software.cbor"), nil)
-	root := filepath.Join(t.TempDir(), "owned-desktop-device")
+	root := filepath.Join(idempotencyTestRoot(t), "owned-desktop-device")
 	provisioned, err := ProvisionDesktopLabSoftwareIdentity(ctx, root, fixture.request.Key.SourceOperator, fixture.request.Key.Profile)
 	if err != nil {
 		t.Fatal(err)

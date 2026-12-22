@@ -20,7 +20,7 @@ func TestDesktopLabSoftwareIdentityExplicitLifecycle(t *testing.T) {
 		t.Skip("requires explicit user-scoped systemd-creds host")
 	}
 	ctx := t.Context()
-	root := filepath.Join(t.TempDir(), "owned-device")
+	root := filepath.Join(idempotencyTestRoot(t), "owned-device")
 	operator, profile := "source.operator", "profile"
 	if _, err := OpenDesktopLabSoftwareIdentity(ctx, root, operator, profile, acpTestNow); err == nil {
 		t.Fatal("missing root opened")

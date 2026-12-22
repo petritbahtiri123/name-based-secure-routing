@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"nbsr.local/client/nbsr-go-client/demo/internal/fixture"
+	"nbsr.local/client/nbsr-go-client/demo/internal/testfixture"
 	"nbsr.local/client/nbsr-go-client/internal/authority"
 	"nbsr.local/client/nbsr-go-client/internal/identity"
 )
@@ -139,7 +140,8 @@ func TestActualDesktopControlProfileOSRestart(t *testing.T) {
 		}
 		return out
 	}
-	first := run(desktopProcessEvidence{Directory: t.TempDir()})
+	root := testfixture.TempDir(t)
+	first := run(desktopProcessEvidence{Directory: root})
 	if first.PID == 0 || first.PID == os.Getpid() || first.Commissioning == nil || first.Device.ID == ([32]byte{}) || first.GrantDigest == (authority.RouteGrantDigest{}) || sha256.Sum256(first.ProofPin[:]) != [32]byte(first.Commissioning.Route.Key.ProofThumbprint) {
 		t.Fatal("invalid initial process")
 	}

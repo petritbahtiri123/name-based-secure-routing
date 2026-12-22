@@ -29,3 +29,15 @@ def test_go_native_evidence_rejects_skipped_missing_or_failed_test(actions, expe
     from scripts.ci.check_linux_protected import tests_completed
     events = [json.dumps({'Action': a, 'Test': 'TestNative'}) for a in actions]
     assert tests_completed('\n'.join(events), ('TestNative',)) is expected
+
+
+def test_native_result_reports_individual_failures_and_missing_tests():
+    from scripts.ci.check_linux_protected import test_results
+    names = ('Passed', 'Failed', 'Skipped', 'Missing', 'Incomplete')
+    events = [('Passed', 'run'), ('Passed', 'pass'), ('Failed', 'run'), ('Failed', 'fail'),
+              ('Skipped', 'run'), ('Skipped', 'skip'), ('Incomplete', 'run')]
+    output = '\n'.join(json.dumps({'Action': action, 'Test': name}) for name, action in events)
+    assert test_results(output, names) == {
+        'Passed': 'PASS', 'Failed': 'FAIL', 'Skipped': 'SKIP', 'Missing': 'NOT RUN', 'Incomplete': 'INCOMPLETE',
+    }
+    assert set(test_results(output + '\ninvalid', names).values()) == {'INVALID EVIDENCE'}

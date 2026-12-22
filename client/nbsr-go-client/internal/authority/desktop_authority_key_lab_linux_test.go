@@ -14,7 +14,10 @@ func TestDesktopLabProtectedKeyLinuxRoles(t *testing.T) {
 	if os.Getenv("NBSR_TEST_SYSTEMD_CREDENTIAL") != "1" {
 		t.Skip("requires explicitly authorized user-scoped systemd-creds host")
 	}
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "keys")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
 	names := []string{"anchor.key", "route.key", "acp.key", "enrollment.key", "tls.key", "transport-proof.key"}
 	pins := map[[32]byte]bool{}
 	for _, name := range names {
@@ -52,7 +55,10 @@ func TestDesktopLabProtectedKeyLinuxFailureClosed(t *testing.T) {
 	if os.Getenv("NBSR_TEST_SYSTEMD_CREDENTIAL") != "1" {
 		t.Skip("requires explicitly authorized user-scoped systemd-creds host")
 	}
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "keys")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
 	anchor := filepath.Join(root, "anchor.key")
 	pin, err := NewDesktopLabProtectedKey(anchor)
 	if err != nil {

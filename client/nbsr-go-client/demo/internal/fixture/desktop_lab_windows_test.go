@@ -7,11 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"nbsr.local/client/nbsr-go-client/demo/internal/testfixture"
 	"nbsr.local/client/nbsr-go-client/internal/authority"
 )
 
 func TestDesktopLabWindowsStartupProtectsAuthority(t *testing.T) {
-	root := t.TempDir()
+	root := testfixture.TempDir(t)
 	runtime, err := StartDesktopLab(root, authority.ProofKeyThumbprint{1})
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +33,7 @@ func TestDesktopLabWindowsStartupProtectsAuthority(t *testing.T) {
 }
 
 func TestDesktopLabReopenRejectsMissingIdempotencyStore(t *testing.T) {
-	root := t.TempDir()
+	root := testfixture.TempDir(t)
 	runtime, err := StartDesktopLab(root, authority.ProofKeyThumbprint{1})
 	if err != nil {
 		t.Fatal(err)

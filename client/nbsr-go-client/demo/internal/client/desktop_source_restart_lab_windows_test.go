@@ -12,11 +12,12 @@ import (
 	"testing"
 
 	"nbsr.local/client/nbsr-go-client/demo/internal/fixture"
+	"nbsr.local/client/nbsr-go-client/demo/internal/testfixture"
 	"nbsr.local/client/nbsr-go-client/internal/authority"
 )
 
 func TestActualDesktopSourceReopensCommissionedPolicy(t *testing.T) {
-	root := t.TempDir()
+	root := testfixture.TempDir(t)
 	deviceRoot := filepath.Join(root, "device")
 	server, err := fixture.StartDesktopLab(root, authority.ProofKeyThumbprint{1})
 	if err != nil {

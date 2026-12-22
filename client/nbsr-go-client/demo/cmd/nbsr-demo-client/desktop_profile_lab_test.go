@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"nbsr.local/client/nbsr-go-client/demo/internal/client"
+	"nbsr.local/client/nbsr-go-client/demo/internal/testfixture"
 )
 
 type protectedWorker struct {
@@ -123,7 +124,7 @@ func TestDesktopPrivateProtectedWorkerRestart(t *testing.T) {
 		return
 	}
 	t.Setenv("NBSR_DESKTOP_CONTROL_PRIVATE", "1")
-	root := filepath.Join(t.TempDir(), "owned-profile")
+	root := filepath.Join(testfixture.TempDir(t), "owned-profile")
 	startProtectedWorker(t, "open", root, nil).rejected(t)
 	first := startProtectedWorker(t, "provision", root, nil)
 	first.ready(t)
