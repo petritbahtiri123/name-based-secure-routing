@@ -255,15 +255,28 @@ def run_named_resolver_lab(name: str, app: str | None = None) -> int:
         return 130
 
 
-def run_split_admin(profile: str) -> int:
+def run_split_admin(profile: str, rbac_policy: str | None = None) -> int:
     launcher = Path(__file__).resolve().parents[1] / "scripts" / "lab" / "split_pair_shell.py"
     if not launcher.is_file():
         print("nbsrctl: isolated split lab files unavailable", file=sys.stderr)
         return 2
     try:
-        return subprocess.run([sys.executable, "-B", str(launcher), "admin-https", profile], check=False).returncode
+        command = ["admin-https", profile] if rbac_policy is None else ["admin-https-rbac", profile, rbac_policy]
+        return subprocess.run([sys.executable, "-B", str(launcher), *command], check=False).returncode
     except OSError:
         print("nbsrctl: could not start the isolated admin lab", file=sys.stderr)
+        return 2
+
+
+def run_operator_socket(path: str, expected_uid: int) -> int:
+    launcher = Path(__file__).resolve().parents[1] / "scripts" / "lab" / "operator_access.py"
+    if not launcher.is_file():
+        print("nbsrctl: isolated RBAC lab files unavailable", file=sys.stderr)
+        return 2
+    try:
+        return subprocess.run([sys.executable, "-B", str(launcher), path, str(expected_uid)], check=False).returncode
+    except OSError:
+        print("nbsrctl: operator service unavailable", file=sys.stderr)
         return 2
 
 
@@ -365,6 +378,9 @@ def main(argv: list[str] | None = None) -> int:
     get.add_argument("resource", choices=("components",))
     shell_parser = subs.add_parser("shell", allow_abbrev=False)
     shell_parser.add_argument("--lab-profile", help="Explicit private split-host admin lab profile (not production).")
+    shell_parser.add_argument("--rbac-policy", help="Explicit private Linux lab UID policy (service mode).")
+    shell_parser.add_argument("--operator-socket", help="Connect the local shell to an isolated Linux RBAC service.")
+    shell_parser.add_argument("--operator-uid", type=int, help="Independently provisioned service UID for the lab socket.")
     start = subs.add_parser("start", allow_abbrev=False, help="Validate offline or launch an explicitly configured local gateway.")
     start.add_argument("--config", required=True)
     start.add_argument("--profile", choices=("local",), help="Check the explicitly selected one-host loopback profile.")
@@ -416,9 +432,21 @@ def main(argv: list[str] | None = None) -> int:
             return run_fixture("lab-restart", *flags)
         return run_fixture("lab-access", args.step, "--config", args.config, "--session", args.session)
     if args.action == "shell":
+        if args.operator_socket:
+            if args.lab_profile or args.rbac_policy or args.project:
+                parser.error("operator socket cannot be combined with a profile or project")
+            if args.operator_uid is None or not 0 <= args.operator_uid <= 4294967294:
+                parser.error("operator socket requires its trusted service UID")
+            return run_operator_socket(args.operator_socket, args.operator_uid)
+        if args.operator_uid is not None:
+            parser.error("--operator-uid requires --operator-socket")
+        if args.rbac_policy and not args.lab_profile:
+            parser.error("RBAC service requires its private lab profile")
         if args.lab_profile:
             if args.project:
                 parser.error("isolated admin lab does not operate on a selected project")
+            if args.rbac_policy:
+                return run_split_admin(args.lab_profile, args.rbac_policy)
             return run_split_admin(args.lab_profile)
         return shell(args.project)
     if not args.project:

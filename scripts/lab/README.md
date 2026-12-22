@@ -69,7 +69,7 @@ user (only the intended interface and client source):
 
 In the prepared client folder, add `pairing_https.py` and
 `desktop_client.py`. The existing test worker must be the Windows `client.exe`
-or Linux `client` (Linux compatibility not yet verified), and the lab listen/dial
+or Linux `client` (headless fixture verified; desktop GUI still unverified), and the lab listen/dial
 environment still explicitly selects the existing synthetic QUIC path. Launch:
 
     python -B split_pair_shell.py desktop-https <private-dial-ip> <approved-tcp-port> <trusted-ca.pem>
@@ -127,6 +127,92 @@ admin shell must close both listeners.
 
 These are portable **development-lab packages** with a Python/Tk prerequisite,
 not product installers, Linux durable device enrollment, real service
-registration, or production ACP. A complete fresh split-host package rehearsal
-and independent pilot acceptance remain separate gates. The test workspace
-and real application must remain isolated.
+registration, or production ACP. The separate Windows/Ubuntu packaged lab
+has passed both automated and interactive GUI rehearsals. The Linux portable
+client also passed a same-host, isolated Docker test driving the packaged
+callbacks headlessly; no actual Linux GUI or independent pilot was tested.
+The test workspace and real application must remain isolated.
+
+### Optional local operator RBAC (Linux lab only)
+
+The owner-only console above remains available for earlier isolated fixtures.
+For a role-separated lab, use the updated admin package, an explicit private
+admin profile, and a separately provisioned operator policy. The existing
+worker and pairing listener remain unchanged; the new operator socket is
+Unix-domain only, never a TCP admin endpoint.
+
+For example, inside an isolated Linux container, an authorized lab owner
+provisions /lab/operator-rbac.json (mode 0600) in the same private directory
+as admin.json:
+
+```json
+{
+  "socket_dir": "/runtime",
+  "uids": {"31001": "admin", "31002": "auditor"}
+}
+```
+
+The socket directory must be a separate canonical directory owned by the
+service user, with mode 0711; it may not be group/world writable or nest
+inside the private state directory. The service refuses an existing socket
+and cleans up its own socket. UID values above are synthetic examples, not
+host user accounts. No host account or firewall setup is performed by NBSR.
+
+In the private admin package, the service owner starts:
+
+```sh
+./nbsrctl shell --rbac-policy /lab/operator-rbac.json
+```
+
+Separately, provision trusted public operator code (nbsrctl, operator_cli.py,
+operator_access.py and pairing_https.py) without the private profile, worker,
+TLS key or evidence. From this code, the intended operator connects:
+
+```sh
+./nbsrctl shell --operator-socket /runtime/operator.sock --operator-uid 1000
+```
+
+Here 1000 is an example of the separately verified service owner's UID,
+not the operator's UID. Verify this value and path through trusted deployment
+configuration. The client pins the service peer UID; the server obtains each
+operator peer's UID from the kernel (SO_PEERCRED), never a user-supplied role,
+environment variable, or JSON identity field.
+
+| Command | Admin | Auditor | Unlisted UID |
+| --- | --- | --- | --- |
+| help, status, receipts, logs | yes | yes | no |
+| pending | yes | no | no |
+| approve C CODE, grant C service.example, revoke C | yes | no | no |
+
+In RBAC service mode its private stdin only accepts lifecycle exit. Operator
+shell exit closes that session, not the service. The backend rechecks the
+role and exact command at each request. Audit is bounded and redacted; it
+records UID, command name, authorization decision, never pairing codes.
+The separate worker proof records actual grant/revoke effects. Audit
+exhaustion denies additional actions instead of allowing unrecorded changes.
+
+The final isolated Docker test used three synthetic UIDs, rejected the
+unknown shell and six unauthorized mutation attempts, verified auditor
+read commands and a wrong service UID, and allowed only the admin's
+approve/grant/revoke. The existing private client returned
+403/403/200/200/403/403 with two matching origin receipts, no denied
+receipt and cleanup of all task-owned containers, network and socket.
+This is not a production multi-tenant operator service, and the service
+owner or host root/full sudo remains within the host trust boundary.
+
+### ACP mTLS enrollment backend gate (separate from the desktop lab)
+
+The opt-in Go roadmap_fixture gate is documented in
+[desktop bootstrap mTLS](../../docs/superpowers/plans/2026-12-22-desktop-bootstrap-mtls.md).
+It implements the laboratory approval-to-enrollment binding without changing
+the ACP wire: a short-lived, purpose-separated client TLS certificate binds
+the approved signing identity and the exact signed request. Real loopback
+HTTP/2 tests verify wrong-request denial, one durable DPAPI enrollment,
+freshness after restart, no automatic grant, expiry and clock rollback.
+Only the enrollment transport uses the temporary certificate.
+
+This backend gate is not yet connected to the packaged pairing GUI or
+operator shell. The GUI/RBAC worker proof and ACP mTLS/DPAPI proof are
+separate test surfaces, not a claim of one integrated production flow.
+Linux durable device enrollment, real key provisioning, and standalone
+installers remain open.

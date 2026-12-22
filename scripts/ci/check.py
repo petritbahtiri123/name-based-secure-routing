@@ -56,6 +56,7 @@ def command_groups(profile: str) -> list[Command]:
                                        "scripts/lab/test_desktop_client.py",
                                        "scripts/lab/test_pairing_https.py",
                                        "scripts/lab/test_admin_profile.py",
+                                       "scripts/lab/test_operator_access.py",
                                        "scripts/lab/test_client_profile.py",
                                        "scripts/lab/test_package_desktop_lab.py",
                                        "deploy/single-instance/test_package.py",

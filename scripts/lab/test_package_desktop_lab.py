@@ -38,7 +38,7 @@ class PackageTest(unittest.TestCase):
             with zipfile.ZipFile(target) as archive:
                 self.assertEqual(set(archive.namelist()),
                     {"worker","nbsr/operator_cli.py","scripts/lab/split_pair_shell.py",
-                     "scripts/lab/pairing_https.py","nbsrctl","README.txt","manifest.json"})
+                     "scripts/lab/pairing_https.py","scripts/lab/operator_access.py","nbsrctl","README.txt","manifest.json"})
                 self.assertIn(b'operator_cli.py" shell --lab-profile', archive.read("nbsrctl"))
                 manifest=json.loads(archive.read("manifest.json"))
                 self.assertEqual(manifest["mode"],"isolated-admin-lab")

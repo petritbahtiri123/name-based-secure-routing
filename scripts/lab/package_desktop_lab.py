@@ -36,13 +36,20 @@ private client IPv4). Also provide the non-sensitive lab-index.html copy,
 the lab-tls.pem certificate and private lab-tls.key with mode 0600.
 The run directory is single use; do not share its key, profile or evidence.
 Only use on the approved private lab path. No firewall changes are made.
-Run ./nbsrctl shell; help, pending, approve C CODE, grant C service.example,
-receipts, revoke C, exit. Grant is distinct from approval. This is one
+Run ./nbsrctl shell for the legacy owner-only lab; help, pending,
+approve C CODE, grant C service.example, receipts, revoke C, exit.
+For explicit RBAC, provision private operator-rbac.json and a separate owned
+socket directory mode 0711; run ./nbsrctl shell --rbac-policy PATH as service
+owner. Authorized operator users use nbsrctl shell --operator-socket PATH --operator-uid UID
+from trusted public code (not the private admin bundle). Kernel peer UID
+is checked per command; service stdin only supports lifecycle exit. Grant is distinct from approval. This is one
 synthetic service; no production authority or service registration.
 The same operator_cli.py is used as the existing development shell.
 """
 ADMIN_LAUNCHER = ('#!/bin/sh\nset -eu\n'
     'base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\n'
+    'if [ "$#" -eq 5 ] && [ "$1" = shell ] && [ "$2" = --operator-socket ] && [ "$4" = --operator-uid ]; then exec python3 -B "$base/nbsr/operator_cli.py" shell --operator-socket "$3" --operator-uid "$5"; fi\n'
+    'if [ "$#" -eq 3 ] && [ "$1" = shell ] && [ "$2" = --rbac-policy ]; then exec python3 -B "$base/nbsr/operator_cli.py" shell --lab-profile "$base/admin.json" --rbac-policy "$3"; fi\n'
     'if [ "$#" -ne 1 ] || [ "$1" != shell ]; then echo "Usage: nbsrctl shell" >&2; exit 2; fi\n'
     'exec python3 -B "$base/nbsr/operator_cli.py" shell --lab-profile "$base/admin.json"\n')
 LAUNCHERS = {
@@ -79,6 +86,7 @@ def build_package(platform, binary, expected_sha256, output, *, role="client"):
             "nbsr/operator_cli.py": (SOURCE.parents[1] / "nbsr/operator_cli.py").read_bytes(),
             "scripts/lab/split_pair_shell.py": (SOURCE / "split_pair_shell.py").read_bytes(),
             "scripts/lab/pairing_https.py": (SOURCE / "pairing_https.py").read_bytes(),
+            "scripts/lab/operator_access.py": (SOURCE / "operator_access.py").read_bytes(),
             worker: data, launcher: ADMIN_LAUNCHER.encode(), "README.txt": ADMIN_README.encode(),
         }
         # The same nbsrctl entry point loads the explicitly provisioned lab profile.

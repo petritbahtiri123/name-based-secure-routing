@@ -163,7 +163,7 @@ class Worker:
             if self.p.returncode:
                 raise RuntimeError("Worker failed to shut down cleanly.")
 
-def admin(profile=None):
+def admin(profile=None, operator_policy=None):
     root = ROOT if profile is None else profile.root
     if os.name!="posix" or root.stat().st_uid!=os.getuid() or root.stat().st_mode & 0o077:
         raise RuntimeError("Run only from the owned private Ubuntu lab directory.")
@@ -178,6 +178,7 @@ def admin(profile=None):
     origin=[]
     artifact=root/"manual-shell-proof.json"
     events=[]
+    operator_audit = []
     try:
         ready=worker.read()
         if ready.get("Op")!="ready" or not re.fullmatch(r"[0-9a-f]{64}",ready.get("PageDigest","")):
@@ -218,32 +219,68 @@ def admin(profile=None):
             thread.start()
             try:
                 with (admin_https(profile, bridge, lock) if profile is not None else nullcontext()):
-                    print("NBSR isolated Ubuntu admin shell. Type help.",flush=True)
-                    while True:
-                        try: words=input("nbsr> ").split()
-                        except EOFError: break
-                        if not words: continue
-                        if words==["exit"]: break
+                    def dispatch(words):
+                        nonlocal phase, grant, receipts, origin
                         with lock:
-                            if words==["help"]:
-                                print("pending | approve C CODE | grant C service.example | revoke C | receipts | exit")
-                            elif words==["pending"]:
-                                print("Device C: "+phase)
-                            elif len(words)==3 and words[:2]==["approve","C"] and re.fullmatch(r"[0-9]{8}",words[2]):
-                                if worker.call("approve",Code=words[2])["Op"]=="enrolled_no_access":
-                                    phase="enrolled";events.append("operator_approved");print("C enrolled. No application access yet.")
-                                else: print("Pairing rejected.")
-                            elif words==["grant","C","service.example"]:
-                                g=worker.call("grant",Service=words[2])
-                                if g["Op"]=="grant": grant=g;phase="granted";events.append(dict(action="grant_applied",utc=g["At"],revision=g["Revision"]));print("C: gateway applied grant for service.example.")
-                                else: print("Grant rejected.")
-                            elif words==["revoke","C"] and phase=="granted":
-                                rev=worker.call("revoke")
-                                if rev["Op"]=="revoked":
-                                    grant=None;phase="revoked";events.append(dict(action="revoke_applied",utc=rev["At"],revision=rev["Revision"]));print("C revoked. Active stream cancelled.")
-                            elif words==["receipts"]:
-                                audit=worker.call("receipts");receipts=audit["Receipts"];origin=audit["Audit"] or [];print(f"private index index receipts: {receipts}")
-                            else: print("Command not available. Type help.")
+                            if words == ["help"]:
+                                return "pending | status | approve C CODE | grant C service.example | revoke C | receipts | logs | exit"
+                            if words in (["pending"], ["status"]):
+                                return "Device C: " + phase
+                            if len(words) == 3 and words[:2] == ["approve", "C"] and re.fullmatch(r"[0-9]{8}", words[2]):
+                                if worker.call("approve", Code=words[2])["Op"] == "enrolled_no_access":
+                                    phase = "enrolled"
+                                    events.append("operator_approved")
+                                    return "C enrolled. No application access yet."
+                                return "Pairing rejected."
+                            if words == ["grant", "C", "service.example"]:
+                                g = worker.call("grant", Service=words[2])
+                                if g["Op"] == "grant":
+                                    grant = g
+                                    phase = "granted"
+                                    events.append(dict(action="grant_applied", utc=g["At"], revision=g["Revision"]))
+                                    return "C: gateway applied grant for service.example."
+                                return "Grant rejected."
+                            if words == ["revoke", "C"] and phase == "granted":
+                                rev = worker.call("revoke")
+                                if rev["Op"] == "revoked":
+                                    grant = None
+                                    phase = "revoked"
+                                    events.append(dict(action="revoke_applied", utc=rev["At"], revision=rev["Revision"]))
+                                    return "C revoked. Active stream cancelled."
+                                return "Revoke rejected."
+                            if words == ["receipts"]:
+                                audit = worker.call("receipts")
+                                receipts = audit["Receipts"]
+                                origin = audit["Audit"] or []
+                                return f"private index index receipts: {receipts}"
+                            if words == ["logs"]:
+                                return f"Lab lifecycle events: {len(events)}"
+                            return "Command not available. Type help."
+                    if operator_policy is not None:
+                        from operator_access import serve_operator
+                        with serve_operator(operator_policy, dispatch) as access:
+                            print("NBSR isolated RBAC operator service. Owner lifecycle: exit.", flush=True)
+                            while True:
+                                try:
+                                    words = input("service> ").split()
+                                except EOFError:
+                                    break
+                                if words == ["exit"]:
+                                    break
+                                if words:
+                                    print("Use the authenticated operator socket for shell commands.")
+                        operator_audit = access.audit
+                    else:
+                        print("NBSR isolated Ubuntu admin shell. Type help.", flush=True)
+                        while True:
+                            try:
+                                words = input("nbsr> ").split()
+                            except EOFError:
+                                break
+                            if words == ["exit"]:
+                                break
+                            if words:
+                                print(dispatch(words))
             finally:
                 stopping.set()
                 thread.join(timeout=12)
@@ -255,7 +292,11 @@ def admin(profile=None):
             audit=worker.call("receipts");receipts=audit["Receipts"];origin=audit["Audit"] or []
         finally:
             worker.finish()
-        artifact.write_text(json.dumps(dict(mode="isolated-private-index-ubuntu-shell",events=events,last_receipts=receipts,origin=origin),indent=2)+"\n",encoding="utf-8")
+        proof = dict(mode="isolated-private-index-ubuntu-shell", events=events, last_receipts=receipts, origin=origin)
+        if operator_policy is not None:
+            proof["mode"] = "isolated-private-index-ubuntu-rbac"
+            proof["operator_audit"] = operator_audit
+        artifact.write_text(json.dumps(proof, indent=2)+"\n", encoding="utf-8")
 
 def bridge():
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
@@ -407,6 +448,12 @@ if __name__=="__main__":
         elif role=="admin-https":
             if len(sys.argv)!=3: raise RuntimeError("Use admin-https PROFILE.")
             admin(load_admin_profile(sys.argv[2]))
+        elif role == "admin-https-rbac":
+            if len(sys.argv) != 4:
+                raise RuntimeError("Use admin-https-rbac PROFILE POLICY.")
+            from operator_access import load_policy
+            profile = load_admin_profile(sys.argv[2])
+            admin(profile, load_policy(sys.argv[3], profile.root))
         elif role=="bridge": bridge()
         elif role in {"client","desktop"}: client(sys.argv[2],sys.argv[3:],desktop=role=="desktop")
         elif role=="desktop-https":
