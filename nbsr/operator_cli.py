@@ -255,6 +255,18 @@ def run_named_resolver_lab(name: str, app: str | None = None) -> int:
         return 130
 
 
+def run_split_admin(profile: str) -> int:
+    launcher = Path(__file__).resolve().parents[1] / "scripts" / "lab" / "split_pair_shell.py"
+    if not launcher.is_file():
+        print("nbsrctl: isolated split lab files unavailable", file=sys.stderr)
+        return 2
+    try:
+        return subprocess.run([sys.executable, "-B", str(launcher), "admin-https", profile], check=False).returncode
+    except OSError:
+        print("nbsrctl: could not start the isolated admin lab", file=sys.stderr)
+        return 2
+
+
 def shell(project: str | None) -> int:
     print(f"NBSR local development terminal ({project or 'no project selected'}). Type help for commands.")
     if project is None and _WINDOWS_LAB:
@@ -351,7 +363,8 @@ def main(argv: list[str] | None = None) -> int:
     subs = parser.add_subparsers(dest="action", required=True)
     get = subs.add_parser("get", allow_abbrev=False)
     get.add_argument("resource", choices=("components",))
-    subs.add_parser("shell", allow_abbrev=False)
+    shell_parser = subs.add_parser("shell", allow_abbrev=False)
+    shell_parser.add_argument("--lab-profile", help="Explicit private split-host admin lab profile (not production).")
     start = subs.add_parser("start", allow_abbrev=False, help="Validate offline or launch an explicitly configured local gateway.")
     start.add_argument("--config", required=True)
     start.add_argument("--profile", choices=("local",), help="Check the explicitly selected one-host loopback profile.")
@@ -403,6 +416,10 @@ def main(argv: list[str] | None = None) -> int:
             return run_fixture("lab-restart", *flags)
         return run_fixture("lab-access", args.step, "--config", args.config, "--session", args.session)
     if args.action == "shell":
+        if args.lab_profile:
+            if args.project:
+                parser.error("isolated admin lab does not operate on a selected project")
+            return run_split_admin(args.lab_profile)
         return shell(args.project)
     if not args.project:
         parser.error("get components requires --project")
