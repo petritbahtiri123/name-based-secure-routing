@@ -84,6 +84,10 @@ func Dial(ctx context.Context, ready Readiness) (*Peer, error) {
 	roots := x509.NewCertPool()
 	roots.AddCert(ca)
 	tlsConfig := &tls.Config{RootCAs: roots, Certificates: []tls.Certificate{{Certificate: [][]byte{cert.Raw}, PrivateKey: key, Leaf: cert}}, ServerName: ready.ServerName, NextProtos: []string{ready.ALPN}, MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, SessionTicketsDisabled: true, KeyLogWriter: nil}
+	return dialTLS(ctx, ready, tlsConfig)
+}
+
+func dialTLS(ctx context.Context, ready Readiness, tlsConfig *tls.Config) (*Peer, error) {
 	connection, err := quic.DialAddr(ctx, ready.Endpoint, tlsConfig, &quic.Config{Versions: []quic.Version{quic.Version1}, Allow0RTT: false})
 	if err != nil {
 		return nil, err

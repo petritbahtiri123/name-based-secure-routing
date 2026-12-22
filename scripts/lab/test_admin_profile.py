@@ -67,3 +67,57 @@ class ShellEntryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class MultiAdminControlTest(unittest.TestCase):
+    def test_explicit_profile_scope_and_capacity(self):
+        from split_pair_shell import parse_multi_admin_config
+        cfg={'mode':'multi-client-lab','listen':'10.234.10.5:44333','dial':'10.234.20.6:44333','peers':['10.234.20.7','10.234.20.8'],'capacity':4,'pending_limit':2}
+        parsed=parse_multi_admin_config(cfg)
+        self.assertEqual(parsed.peers,('10.234.20.7','10.234.20.8'))
+        self.assertEqual(parsed.capacity,4)
+        for overrides in ({'peers':['0.0.0.0']},{'peers':['10.234.20.7']*2},{'capacity':17},{'pending_limit':5},{'mode':'production'},{'peer':'10.234.20.7'},{'dial':'10.234.20.6:44334'}):
+            with self.assertRaises(ValueError):
+                parse_multi_admin_config(dict(cfg,**overrides))
+
+    def test_shell_and_pairing_bridge_are_separate_authorization_paths(self):
+        from multi_pair_shell import MultiAdminController
+        calls=[]
+        def worker(message):
+            calls.append(message)
+            if message['Op']=='list':
+                return {'Op':'clients','Clients':[{'Label':'B','Fingerprint':'a'*16,'State':'granted'},{'Label':'C','Fingerprint':'b'*16,'State':'pending'}]}
+            if message['Op']=='grant':
+                return {'Op':'grant_applied','Device':message['Device'],'Revision':2,'Grant':None}
+            if message['Op']=='revoke':
+                return {'Op':'revoked','Device':message['Device'],'Revision':3}
+            if message['Op']=='submit':
+                return {'Op':'pending','Device':'C'}
+            return {'Op':'unavailable'}
+        ready={'Op':'ready','Server':'public-fixture','Issuer':'issuer','Installation':[1]*16,'PageDigest':'c'*64,'Instance':'d'*64,'Endpoint':'10.234.20.6:44333'}
+        ctrl=MultiAdminController(worker,ready)
+        self.assertEqual(ctrl.remote({'Op':'grant','Device':'B'})['Op'],'unavailable')
+        self.assertEqual(calls,[])
+        self.assertIn('B',ctrl.dispatch(['get','clients']))
+        self.assertIn('C',ctrl.dispatch(['get','clients']))
+        self.assertIn('2',ctrl.dispatch(['grant','B','service.example']))
+        self.assertIn('3',ctrl.dispatch(['revoke','C']))
+        self.assertEqual(ctrl.remote({'Op':'submit','Pair':{},'Capability':'a'*64})['Device'],'C')
+        with self.assertRaises(ValueError):
+            ctrl.dispatch(['grant','B','wrong.example'])
+        self.assertEqual([m['Op'] for m in calls],['list','list','grant','revoke','submit'])
+
+    def test_synthetic_pulse_is_admin_only_and_not_remote(self):
+        from multi_pair_shell import MultiAdminController
+        from operator_access import OperatorAccess
+        calls=[]
+        def worker(message):
+            calls.append(message)
+            return {'Op':'pulsed','Digest':'d'*64,'Revision':4}
+        ctrl=MultiAdminController(worker,{'Op':'ready'})
+        access=OperatorAccess({1001:'admin',1002:'auditor'},ctrl.dispatch,multi_client=True)
+        req=['pulse','0'*31+'1']
+        self.assertEqual(ctrl.remote({'Op':'pulse','RequestID':req[1]})['Op'],'unavailable')
+        self.assertEqual(access.handle(1002,{'command':req})['status'],'denied')
+        self.assertEqual(access.handle(1001,{'command':req})['status'],'ok')
+        self.assertEqual(calls,[{'Op':'pulse','RequestID':req[1]}])
+        self.assertNotIn(req[1],json.dumps(access.audit))

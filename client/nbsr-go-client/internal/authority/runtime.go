@@ -3,6 +3,7 @@ package authority
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -40,11 +41,19 @@ type ClientRuntime struct {
 	restartGate     *RestartGate
 	nowUnix         func() uint64
 
-	identity   identity.DeviceIdentity
-	provider   AuthorityProvider
-	readyUntil atomic.Uint64
-	checkpoint *VerifiedCheckpoint
-	closed     bool
+	identity  identity.DeviceIdentity
+	provider  AuthorityProvider
+	readiness atomic.Pointer[runtimeReadiness]
+	closed    bool
+}
+
+// Immutable snapshot of the one enrolled identity and verified checkpoint.
+// An atomic snapshot avoids holding Manager.mu while waiting for a network
+// refresh that owns runtime.mu, and ensures that refresh invalidates admission.
+type runtimeReadiness struct {
+	device     identity.DeviceIdentity
+	checkpoint VerifiedCheckpoint
+	until      uint64
 }
 
 func NewClientRuntime(config ClientRuntimeConfig) (*ClientRuntime, error) {
@@ -85,16 +94,40 @@ func (runtime *ClientRuntime) StartInitial(ctx context.Context, request Enrollme
 	if err := runtime.resetLocked(); err != nil {
 		return err
 	}
+	device, err := runtime.enrollInitialLocked(ctx, request)
+	if err != nil {
+		return err
+	}
+	return runtime.activateLocked(ctx, device, freshness)
+}
+
+// EnrollInitialOnly commits the verified device identity without activating
+// authority-dependent work. A newly installed client need not predict the
+// identity assigned by the operator; it must subsequently call StartPersisted
+// with a freshness request scoped to that verified identity.
+func (runtime *ClientRuntime) EnrollInitialOnly(ctx context.Context, request EnrollmentRequestPayload) (identity.DeviceIdentity, error) {
+	if runtime == nil || ctx == nil {
+		return identity.DeviceIdentity{}, ErrInvalidAuthority
+	}
+	runtime.mu.Lock()
+	defer runtime.mu.Unlock()
+	if err := runtime.resetLocked(); err != nil {
+		return identity.DeviceIdentity{}, err
+	}
+	return runtime.enrollInitialLocked(ctx, request)
+}
+
+func (runtime *ClientRuntime) enrollInitialLocked(ctx context.Context, request EnrollmentRequestPayload) (identity.DeviceIdentity, error) {
 	if isNilDependency(runtime.enrollment) {
-		return ErrInvalidAuthority
+		return identity.DeviceIdentity{}, ErrInvalidAuthority
 	}
 	initializer, ok := runtime.enrollmentStore.(InitialEnrollmentStateStore)
 	if !ok || isNilDependency(initializer) {
-		return ErrInvalidAuthority
+		return identity.DeviceIdentity{}, ErrInvalidAuthority
 	}
 	payload, err := EncodeEnrollmentRequestPayload(request)
 	if err != nil {
-		return err
+		return identity.DeviceIdentity{}, err
 	}
 	digest := EnrollmentRequestDigest(payload)
 	device, err := initializer.Initialize(ctx, digest, func() (identity.DeviceIdentity, error) {
@@ -108,9 +141,9 @@ func (runtime *ClientRuntime) StartInitial(ctx context.Context, request Enrollme
 		return verifiedEnrollmentIdentity(request, result, runtime.nowUnix())
 	})
 	if err != nil {
-		return err
+		return identity.DeviceIdentity{}, err
 	}
-	return runtime.activateLocked(ctx, device, freshness)
+	return copyDeviceIdentity(device), nil
 }
 
 func (runtime *ClientRuntime) Restart(ctx context.Context, freshness FreshnessRequest) error {
@@ -118,16 +151,24 @@ func (runtime *ClientRuntime) Restart(ctx context.Context, freshness FreshnessRe
 }
 
 func (runtime *ClientRuntime) Refresh(ctx context.Context, freshness FreshnessRequest) error {
+	_, err := runtime.Freshness(ctx, freshness)
+	return err
+}
+
+// Freshness exposes evidence only after this enrolled runtime has verified it.
+// It allows the route Manager to use the same provider and identity lifecycle.
+// Initial enrollment and startup activation remain explicit separate steps.
+func (runtime *ClientRuntime) Freshness(ctx context.Context, freshness FreshnessRequest) (ProviderFreshness, error) {
 	if runtime == nil || ctx == nil {
-		return ErrInvalidAuthority
+		return ProviderFreshness{}, ErrInvalidAuthority
 	}
 	runtime.mu.Lock()
 	defer runtime.mu.Unlock()
 	if runtime.closed || isNilDependency(runtime.provider) || runtime.identity == (identity.DeviceIdentity{}) {
-		runtime.readyUntil.Store(0)
-		return ErrNotReady
+		runtime.readiness.Store(nil)
+		return ProviderFreshness{}, ErrNotReady
 	}
-	runtime.readyUntil.Store(0)
+	runtime.readiness.Store(nil)
 	return runtime.verifyFreshnessLocked(ctx, runtime.identity, runtime.provider, freshness)
 }
 
@@ -163,18 +204,26 @@ func (runtime *ClientRuntime) Renew(ctx context.Context, request RenewRequest) (
 	return runtime.provider.Renew(ctx, request)
 }
 
-// Readers share mu across provider calls. Any reader can latch expiration,
-// but only a verified refresh under the write lock can publish a new deadline.
-func (runtime *ClientRuntime) readyLocked() bool {
-	if runtime.closed || runtime.readyUntil.Load() == 0 {
-		return false
+// A stale snapshot is latched closed; only a verified refresh can publish a
+// new one. CAS prevents an older reader from erasing a newly published epoch.
+func (runtime *ClientRuntime) currentReadiness() *runtimeReadiness {
+	state := runtime.readiness.Load()
+	if state == nil {
+		return nil
 	}
 	now := runtime.nowUnix()
-	if runtime.checkpoint == nil || now < runtime.checkpoint.issuedAt() || now >= runtime.readyUntil.Load() || validateEnrollmentDeviceIdentityTemporal(runtime.identity, now) != nil {
-		runtime.readyUntil.Store(0)
-		return false
+	if now < state.checkpoint.issuedAt() || now >= state.until || validateEnrollmentDeviceIdentityTemporal(state.device, now) != nil {
+		runtime.readiness.CompareAndSwap(state, nil)
+		return nil
 	}
-	return true
+	if runtime.readiness.Load() != state {
+		return nil
+	}
+	return state
+}
+
+func (runtime *ClientRuntime) readyLocked() bool {
+	return !runtime.closed && runtime.currentReadiness() != nil
 }
 
 // Ready reports control-plane freshness only. Route admission remains independent.
@@ -209,8 +258,7 @@ func (runtime *ClientRuntime) Close() error {
 	if runtime.closed {
 		return ErrClosed
 	}
-	runtime.readyUntil.Store(0)
-	runtime.checkpoint = nil
+	runtime.readiness.Store(nil)
 	runtime.closed = true
 	var first error
 	if !isNilDependency(runtime.provider) {
@@ -229,8 +277,7 @@ func (runtime *ClientRuntime) resetLocked() error {
 	if runtime.closed {
 		return ErrClosed
 	}
-	runtime.readyUntil.Store(0)
-	runtime.checkpoint = nil
+	runtime.readiness.Store(nil)
 	runtime.identity = identity.DeviceIdentity{}
 	if !isNilDependency(runtime.provider) {
 		err := runtime.provider.Close()
@@ -254,7 +301,7 @@ func (runtime *ClientRuntime) activateLocked(ctx context.Context, device identit
 	}
 	runtime.identity = copyDeviceIdentity(device)
 	runtime.provider = provider
-	if err := runtime.verifyFreshnessLocked(ctx, device, provider, freshness); err != nil {
+	if _, err := runtime.verifyFreshnessLocked(ctx, device, provider, freshness); err != nil {
 		_ = provider.Close()
 		runtime.provider = nil
 		runtime.identity = identity.DeviceIdentity{}
@@ -263,35 +310,56 @@ func (runtime *ClientRuntime) activateLocked(ctx context.Context, device identit
 	return nil
 }
 
-func (runtime *ClientRuntime) verifyFreshnessLocked(ctx context.Context, device identity.DeviceIdentity, provider AuthorityProvider, request FreshnessRequest) error {
-	runtime.readyUntil.Store(0)
+func (runtime *ClientRuntime) verifyFreshnessLocked(ctx context.Context, device identity.DeviceIdentity, provider AuthorityProvider, request FreshnessRequest) (ProviderFreshness, error) {
+	runtime.readiness.Store(nil)
 	if request.SourceOperator != runtime.sourceOperator || request.Profile != runtime.profile ||
 		request.DeviceID != device.ID || request.DeviceGeneration != device.CredentialGeneration {
-		return ErrBindingMismatch
+		return ProviderFreshness{}, ErrBindingMismatch
 	}
 	if err := validateEnrollmentDeviceIdentityTemporal(device, runtime.nowUnix()); err != nil {
-		return err
+		return ProviderFreshness{}, err
 	}
 	if err := runtime.restartGate.Load(ctx, runtime.sourceOperator, runtime.profile); err != nil {
-		return err
+		return ProviderFreshness{}, err
 	}
 	freshness, err := provider.Freshness(ctx, request)
 	if err != nil {
-		return err
+		return ProviderFreshness{}, err
+	}
+	freshness, err = copyRestartFreshness(freshness)
+	if err != nil {
+		return ProviderFreshness{}, err
 	}
 	checkpoint, err := runtime.restartGate.AcceptFresh(ctx, request, freshness)
 	if err != nil {
-		return err
+		return ProviderFreshness{}, err
 	}
 	now := runtime.nowUnix()
 	if err := validateEnrollmentDeviceIdentityTemporal(device, now); err != nil {
-		return err
+		return ProviderFreshness{}, err
 	}
 	if now < checkpoint.issuedAt() || now >= checkpoint.FreshUntil() {
+		return ProviderFreshness{}, ErrStaleFreshness
+	}
+	runtime.readiness.Store(&runtimeReadiness{device: copyDeviceIdentity(device), checkpoint: checkpoint, until: min(checkpoint.FreshUntil(), device.CredentialExpiresAt)})
+	return freshness, nil
+}
+
+// matchManagerCheckpoint is called under Manager.mu. The independently
+// verified manager checkpoint must match the same live runtime snapshot,
+// including its revocation set. No runtime or network lock is taken.
+func (runtime *ClientRuntime) matchManagerCheckpoint(candidate VerifiedCheckpoint, request *FreshnessRequest) error {
+	state := runtime.currentReadiness()
+	if state == nil {
+		return ErrNotReady
+	}
+	if request != nil && (request.SourceOperator != runtime.sourceOperator || request.Profile != runtime.profile || request.DeviceID != state.device.ID || request.DeviceGeneration != state.device.CredentialGeneration) {
+		return ErrBindingMismatch
+	}
+	current := state.checkpoint
+	if candidate.Generation() != current.Generation() || candidate.Digest() != current.Digest() || candidate.sourceOperator() != current.sourceOperator() || candidate.profile() != current.profile() || candidate.issuedAt() != current.issuedAt() || candidate.FreshUntil() != current.FreshUntil() || !slices.Equal(candidate.revokedDigests(), current.revokedDigests()) {
 		return ErrStaleFreshness
 	}
-	runtime.checkpoint = &checkpoint
-	runtime.readyUntil.Store(min(checkpoint.FreshUntil(), device.CredentialExpiresAt))
 	return nil
 }
 

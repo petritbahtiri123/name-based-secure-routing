@@ -2,12 +2,14 @@ import json
 import os
 from pathlib import Path
 import socket
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from nbsr import operator_cli
-from operator_access import OperatorAccess, load_policy, serve_operator, request_operator
+from operator_access import OperatorAccess, DurableOperatorAudit, load_policy, open_operator_audit, serve_operator, request_operator
 
 
 class OperatorAccessTest(unittest.TestCase):
@@ -46,6 +48,20 @@ class OperatorAccessTest(unittest.TestCase):
         self.assertEqual(self.access.handle(0, {"command": ["grant", "C", "service.example"]})["status"], "denied")
         self.assertEqual(self.calls, [])
 
+    def test_fingerprint_operator_path_does_not_fall_back_to_code_only(self):
+        access = OperatorAccess({1001: "admin", 1002: "auditor"}, self.dispatch,
+                                fingerprint_service="service.internal")
+        code, fp = "12345678", "a" * 64
+        for words in (["approve", "C", code], ["approve", "C", code, "bad"],
+                      ["grant", "C", "service.example"]):
+            self.assertEqual(access.handle(1001, {"command": words})["status"], "denied")
+        self.assertEqual(access.handle(1002, {"command": ["approve", "C", code, fp]})["status"], "denied")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(access.handle(1001, {"command": ["approve", "C", code, fp]})["status"], "ok")
+        self.assertEqual(access.handle(1001, {"command": ["grant", "C", "service.internal"]})["status"], "ok")
+        self.assertNotIn(code, str(access.audit))
+        self.assertNotIn(fp, str(access.audit))
+
     def test_bounded_audit_does_not_dispatch_when_full(self):
         access = OperatorAccess({1001: "admin"}, self.dispatch, max_audit=1)
         self.assertEqual(access.handle(1001, {"command": ["grant", "C", "service.example"]})["status"], "ok")
@@ -63,6 +79,156 @@ class OperatorAccessTest(unittest.TestCase):
         self.assertNotIn("12345678", json.dumps(access.audit))
 
 
+class DurableOperatorAuditTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "operator-audit.jsonl"
+        self.path.write_bytes(b"")
+
+    def test_backup_admin_audit_precedes_same_dispatch_and_survives_reopen(self):
+        calls = []
+
+        def dispatch(words):
+            records = [json.loads(line) for line in self.path.read_bytes().splitlines()]
+            self.assertEqual(records[-1]["decision"], "allowed")
+            self.assertEqual(records[-1]["uid"], 1003)
+            self.assertEqual(records[-1]["action"], words[0])
+            calls.append(words)
+            return "verified fixture response"
+
+        roles = {1001: "admin", 1002: "auditor", 1003: "admin"}
+        with self.path.open("r+b") as f:
+            access = OperatorAccess(roles, dispatch, journal=DurableOperatorAudit(f))
+            # The primary admin is absent. The second independently configured
+            # UID uses exactly the same policy dispatch, not a bypass.
+            code, fp = "12345678", "a" * 64
+            access.fingerprint_service = "service.example"
+            for command in (["approve", "C", code, fp], ["grant", "C", "service.example"], ["revoke", "C"]):
+                self.assertEqual(access.handle(1002, {"command": command})["status"], "denied")
+                self.assertEqual(access.handle(1003, {"command": command})["status"], "ok")
+            self.assertEqual(len(calls), 3)
+            self.assertNotIn(code, self.path.read_text())
+            self.assertNotIn(fp, self.path.read_text())
+        with self.path.open("r+b") as f:
+            reopened = OperatorAccess(roles, dispatch, journal=DurableOperatorAudit(f))
+            self.assertEqual(len(reopened.audit), 6)
+            self.assertEqual([r["uid"] for r in reopened.audit if r["decision"] == "allowed"], [1003] * 3)
+            # A revoked/reprovisioned-away backup UID cannot dispatch on restart.
+            revoked = OperatorAccess({1001: "admin", 1002: "auditor"}, dispatch, journal=DurableOperatorAudit(f))
+            self.assertEqual(revoked.handle(1003, {"command": ["grant", "C", "service.example"]})["status"], "denied")
+            self.assertEqual(len(calls), 3)
+
+    def test_audit_write_failure_never_dispatches(self):
+        calls = []
+        with self.path.open("r+b") as f:
+            access = OperatorAccess({1001: "admin"}, lambda words: calls.append(words), journal=DurableOperatorAudit(f))
+            with patch("operator_access.os.fsync", side_effect=OSError("fixture disk failure")):
+                self.assertEqual(access.handle(1001, {"command": ["grant", "C", "service.example"]})["status"], "error")
+            self.assertEqual(access.handle(1001, {"command": ["grant", "C", "service.example"]})["status"], "denied")
+            self.assertEqual(calls, [])
+
+    def test_audit_failure_after_dispatch_is_ambiguous_and_blocks_further_actions(self):
+        calls = []
+        with self.path.open("r+b") as f:
+            access = OperatorAccess({1001: "admin"}, lambda words: calls.append(words) or "ok", journal=DurableOperatorAudit(f))
+            with patch("operator_access.os.fsync", side_effect=[None, OSError("fixture disk failure")]):
+                self.assertEqual(access.handle(1001, {"command": ["grant", "C", "service.example"]})["status"], "error")
+            self.assertEqual(access.handle(1001, {"command": ["grant", "C", "service.example"]})["status"], "denied")
+            self.assertEqual(calls, [["grant", "C", "service.example"]])
+
+    def test_pending_intent_on_restart_is_terminal_until_reconciliation(self):
+        with self.path.open("r+b") as f:
+            journal = DurableOperatorAudit(f)
+            journal.begin({"uid": 1001, "action": "grant", "decision": "allowed"})
+        with self.path.open("r+b") as f:
+            with self.assertRaises(ValueError):
+                DurableOperatorAudit(f)
+        self.assertIn('"decision":"allowed"', self.path.read_text())
+
+    def test_corrupt_audit_refuses_startup(self):
+        self.path.write_bytes(b'{"sequence":1,"uid":1,"action":"grant","decision":"allowed"}\n{bad')
+        with self.path.open("r+b") as f:
+            with self.assertRaises(ValueError):
+                DurableOperatorAudit(f)
+
+
+class RecoveryOperatorTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "operator-audit.jsonl"
+        self.path.write_bytes(b"")
+        self.file = self.path.open("r+b")
+        self.addCleanup(self.file.close)
+        self.now = 100
+        self.calls = []
+        self.roles = {1001: "admin", 1002: "auditor", 1003: "admin", 1004: "recovery", 1005: "recovery"}
+        self.access = OperatorAccess(self.roles, self.dispatch, journal=DurableOperatorAudit(self.file), recovery_clock=lambda: self.now)
+
+    def dispatch(self, words):
+        records = [json.loads(line) for line in self.path.read_bytes().splitlines()]
+        self.assertEqual(records[-1]["action"], "recovery_execute")
+        self.assertEqual(records[-1]["decision"], "allowed")
+        self.calls.append(words)
+        return "authority accepted scoped operation"
+
+    def action(self, uid, words):
+        return self.access.handle(uid, {"command": words})
+
+    def request(self, *words):
+        result = self.action(1004, ["recover", "request", *words])
+        self.assertEqual(result["status"], "ok")
+        return result["message"].split()[2]
+
+    def test_two_recovery_uids_same_policy_dispatch_no_replay(self):
+        for uid in (1002, 1004, 1005, 9999):
+            self.assertEqual(self.action(uid, ["grant", "C", "service.example"])["status"], "denied")
+        self.assertEqual(self.action(1004, ["recover", "request", "grant", "C", "other.example"])["status"], "denied")
+        self.assertEqual(self.action(1002, ["recover", "request", "grant", "C", "service.example"])["status"], "denied")
+        token = self.request("grant", "C", "service.example")
+        self.assertEqual(self.action(1004, ["recover", "execute", token])["status"], "denied")
+        self.assertEqual(self.action(1004, ["recover", "approve", token])["status"], "denied")
+        self.assertEqual(self.action(1002, ["recover", "approve", token])["status"], "denied")
+        self.assertEqual(self.action(1005, ["recover", "approve", token])["status"], "ok")
+        self.assertEqual(self.action(1005, ["recover", "approve", token])["status"], "denied")
+        self.assertEqual(self.action(1005, ["recover", "execute", token])["status"], "denied")
+        self.assertEqual(self.action(1004, ["recover", "execute", token])["status"], "ok")
+        self.assertEqual(self.action(1004, ["recover", "execute", token])["status"], "denied")
+        self.assertEqual(self.calls, [["grant", "C", "service.example"]])
+        self.assertNotIn(token, self.path.read_text())
+        records = [json.loads(line) for line in self.path.read_bytes().splitlines()]
+        allowed = [r for r in records if r.get("decision") == "allowed" and r.get("action", "").startswith("recovery_")]
+        self.assertEqual(len({r["recovery_id_sha256"] for r in allowed}), 1)
+
+    def test_expired_or_restarted_recovery_cannot_execute(self):
+        token = self.request("revoke", "C")
+        self.assertEqual(self.action(1005, ["recover", "approve", token])["status"], "ok")
+        self.now = 161
+        self.assertEqual(self.action(1004, ["recover", "execute", token])["status"], "denied")
+        token = self.request("revoke", "C")
+        self.assertEqual(self.action(1005, ["recover", "approve", token])["status"], "ok")
+        self.now = 160  # clock rollback must not extend the grant
+        self.assertEqual(self.action(1004, ["recover", "execute", token])["status"], "denied")
+        self.access = OperatorAccess(self.roles, self.dispatch, journal=DurableOperatorAudit(self.file), recovery_clock=lambda: self.now)
+        self.assertEqual(self.action(1004, ["recover", "execute", token])["status"], "denied")
+        self.assertEqual(self.calls, [])
+
+    def test_recovery_requires_durable_audit_and_two_distinct_uids(self):
+        with self.assertRaises(ValueError):
+            OperatorAccess(self.roles, self.dispatch)
+        with self.assertRaises(ValueError):
+            OperatorAccess({1001: "admin", 1004: "recovery"}, self.dispatch, journal=DurableOperatorAudit(self.file))
+
+    def test_failed_dispatch_consumes_recovery(self):
+        token = self.request("grant", "C", "service.example")
+        self.assertEqual(self.action(1005, ["recover", "approve", token])["status"], "ok")
+        self.access.dispatch = lambda _: (_ for _ in ()).throw(RuntimeError("private"))
+        self.assertEqual(self.action(1004, ["recover", "execute", token])["status"], "error")
+        self.assertEqual(self.action(1004, ["recover", "execute", token])["status"], "denied")
+        self.assertNotIn("private", self.path.read_text())
+
+
 @unittest.skipUnless(hasattr(socket, "SO_PEERCRED") and hasattr(os, "getuid"), "Linux peer credentials required")
 class OperatorSocketTest(unittest.TestCase):
     def setUp(self):
@@ -76,8 +242,11 @@ class OperatorSocketTest(unittest.TestCase):
         self.sockdir.chmod(0o711)
         self.path = self.state / "operator-rbac.json"
 
-    def write_policy(self, roles):
-        self.path.write_text(json.dumps({"socket_dir": str(self.sockdir), "uids": roles}))
+    def write_policy(self, roles, *, durable=False):
+        data = {"socket_dir": str(self.sockdir), "uids": roles}
+        if durable:
+            data["durable_audit"] = True
+        self.path.write_text(json.dumps(data))
         self.path.chmod(0o600)
 
     def test_explicit_uid_and_socket_cleanup(self):
@@ -111,6 +280,80 @@ class OperatorSocketTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_policy(self.path, self.state)
 
+    def test_owned_audit_lock_reopen_without_socket(self):
+        self.write_policy({str(os.getuid()): "admin"}, durable=True)
+        path = self.state / "operator-audit.jsonl"
+        path.touch(mode=0o600)
+        policy = load_policy(self.path, self.state)
+        calls = []
+        with open_operator_audit(policy.audit_path) as journal:
+            with self.assertRaises(BlockingIOError):
+                with open_operator_audit(policy.audit_path):
+                    pass
+            op = OperatorAccess(policy.roles, lambda words: calls.append(words) or "ok", journal=journal)
+            self.assertEqual(op.handle(os.getuid(), {"command": ["grant", "C", "service.example"]})["status"], "ok")
+        with open_operator_audit(policy.audit_path) as journal:
+            self.assertEqual(len(journal.records), 1)
+            op = OperatorAccess(policy.roles, lambda words: calls.append(words) or "ok", journal=journal)
+            self.assertEqual(op.handle(os.getuid(), {"command": ["revoke", "C"]})["status"], "ok")
+            replacement = self.state / "replacement"
+            replacement.touch(mode=0o600)
+            os.replace(replacement, path)
+            self.assertEqual(op.handle(os.getuid(), {"command": ["grant", "C", "service.example"]})["status"], "error")
+            self.assertEqual(len(calls), 2)
+
+    def test_existing_durable_audit_and_live_peer_reopen(self):
+        self.write_policy({str(os.getuid()): "admin"}, durable=True)
+        audit = self.state / "operator-audit.jsonl"
+        with self.assertRaises(OSError):
+            load_policy(self.path, self.state)
+        audit.touch(mode=0o600)
+        audit.chmod(0o644)
+        with self.assertRaises(ValueError):
+            load_policy(self.path, self.state)
+        audit.chmod(0o600)
+        policy = load_policy(self.path, self.state)
+        calls = []
+        with serve_operator(policy, lambda words: calls.append(words) or "ok") as access:
+            self.assertEqual(request_operator(policy.socket_path, ["grant", "C", "service.example"], expected_uid=os.getuid())["status"], "ok")
+            self.assertEqual(access.audit[0]["uid"], os.getuid())
+        with serve_operator(policy, lambda words: calls.append(words) or "ok") as access:
+            self.assertEqual(len(access.audit), 1)
+            self.assertEqual(request_operator(policy.socket_path, ["revoke", "C"], expected_uid=os.getuid())["status"], "ok")
+            # Replacing the audit pathname cannot move future authorized actions
+            # onto an unlinked journal unnoticed.
+            replacement = self.state / "replacement"
+            replacement.touch(mode=0o600)
+            os.replace(replacement, audit)
+            self.assertEqual(request_operator(policy.socket_path, ["grant", "C", "service.example"], expected_uid=os.getuid())["status"], "error")
+            self.assertEqual(len(calls), 2)
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0, "isolated root test can drop child privileges to distinct numeric UIDs")
+    def test_two_distinct_kernel_peer_uids_recovery(self):
+        # No users/groups or host privileges are changed: only fresh children
+        # run with distinct numeric UIDs and no supplementary groups.
+        self.root.chmod(0o711)
+        self.write_policy({str(os.getuid()): "admin", "65533": "recovery", "65534": "recovery"}, durable=True)
+        audit = self.state / "operator-audit.jsonl"
+        audit.touch(mode=0o600)
+        policy = load_policy(self.path, self.state)
+        calls = []
+        code = "import sys,socket; s=socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect(sys.argv[1]); s.sendall(sys.stdin.buffer.read()); print(s.makefile('rb').readline().decode(),end='')"
+        def child(uid, words):
+            completed = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(policy.socket_path)],
+                                       input=(json.dumps({"command": words}) + "\n").encode(), capture_output=True,
+                                       user=uid, group=uid, extra_groups=(), cwd="/tmp", timeout=8, check=True)
+            return json.loads(completed.stdout)
+        with serve_operator(policy, lambda words: calls.append(words) or "verified") as access:
+            requested = child(65533, ["recover", "request", "grant", "C", "service.example"])
+            self.assertEqual(requested["status"], "ok")
+            token = requested["message"].split()[2]
+            self.assertEqual(child(65533, ["recover", "approve", token])["status"], "denied")
+            self.assertEqual(child(65534, ["recover", "approve", token])["status"], "ok")
+            self.assertEqual(child(65533, ["recover", "execute", token])["status"], "ok")
+            self.assertEqual(calls, [["grant", "C", "service.example"]])
+            self.assertEqual({r["uid"] for r in access.audit}, {65533, 65534})
+
     def test_no_implicit_owner_role_and_existing_socket_refused(self):
         self.write_policy({str(os.getuid() + 1): "admin"})
         policy = load_policy(self.path, self.state)
@@ -135,3 +378,42 @@ class OperatorShellEntryTest(unittest.TestCase):
             operator_cli.main(["shell", "--rbac-policy", "operator-rbac.json"])
         with self.assertRaises(SystemExit):
             operator_cli.main(["shell", "--lab-profile", "admin.json", "--operator-socket", "/tmp/lab/operator.sock"])
+
+class MultiOperatorAccessTest(unittest.TestCase):
+    def test_multidevice_commands_keep_backend_role_enforcement(self):
+        calls=[]
+        access=OperatorAccess({1001:'admin',1002:'auditor'},lambda words:calls.append(words) or 'verified',multi_client=True)
+        for words in (['get','clients'],['status','B'],['status','C']):
+            self.assertEqual(access.handle(1002,{'command':words})['status'],'ok')
+        for words in (['approve','B','12345678'],['grant','C','service.example'],['revoke','B']):
+            self.assertEqual(access.handle(1002,{'command':words})['status'],'denied')
+            self.assertEqual(access.handle(1001,{'command':words})['status'],'ok')
+        for words in (['grant','X','service.example'],['grant','B','other.example'],['status','../../'],['get','anything'],['revoke','B','C']):
+            self.assertEqual(access.handle(1001,{'command':words})['status'],'denied')
+        self.assertEqual(len(calls),6)
+        self.assertEqual([r['device'] for r in access.audit if r['action']=='revoke'],['B','B'])
+        self.assertNotIn('12345678',json.dumps(access.audit))
+        legacy=OperatorAccess({1001:'admin'},lambda _: 'verified')
+        self.assertEqual(legacy.handle(1001,{'command':['grant','B','service.example']})['status'],'denied')
+        self.assertEqual(legacy.handle(1001,{'command':['get','clients']})['status'],'denied')
+
+    def test_multidevice_recovery_remains_bound_to_requested_label(self):
+        calls=[]
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)/'audit.jsonl'
+            with path.open('w+b') as f:
+                journal=DurableOperatorAudit(f)
+                access=OperatorAccess({1001:'admin',1002:'auditor',1004:'recovery',1005:'recovery'},lambda words:calls.append(words) or 'verified',journal=journal,multi_client=True)
+                result=access.handle(1004,{'command':['recover','request','revoke','B']})
+                self.assertEqual(result['status'],'ok')
+                token=result['message'].split()[2]
+                self.assertEqual(access.handle(1004,{'command':['recover','approve',token]})['status'],'denied')
+                self.assertEqual(access.handle(1005,{'command':['recover','approve',token]})['status'],'ok')
+                self.assertEqual(access.handle(1004,{'command':['recover','execute',token,'C']})['status'],'denied')
+                self.assertEqual(access.handle(1004,{'command':['recover','execute',token]})['status'],'ok')
+                self.assertEqual(calls,[['revoke','B']])
+                self.assertEqual(access.handle(1004,{'command':['recover','execute',token]})['status'],'denied')
+                self.assertNotIn(token,path.read_text())
+            with path.open('r+b') as f:
+                records=DurableOperatorAudit(f).records
+                self.assertEqual([r['device'] for r in records if r['action']=='recovery_execute' and r['decision']=='allowed'],['B'])

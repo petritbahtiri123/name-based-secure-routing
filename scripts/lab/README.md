@@ -216,3 +216,96 @@ operator shell. The GUI/RBAC worker proof and ACP mTLS/DPAPI proof are
 separate test surfaces, not a claim of one integrated production flow.
 Linux durable device enrollment, real key provisioning, and standalone
 installers remain open.
+
+### Durable audit and optional scoped emergency recovery (Linux lab)
+
+Provision at least two independently authenticated ordinary admin UIDs where
+possible. Each already uses the existing approval, grant and revoke dispatcher;
+no special account identifier, IP address or shared master password is trusted.
+For an explicit emergency recovery rehearsal, separately authorize at least two
+`recovery` UIDs. An example private operator policy (synthetic UID values only):
+
+```json
+{"socket_dir":"/runtime/operator","uids":{"1001":"admin","1002":"admin","1003":"auditor","1004":"recovery","1005":"recovery"},"durable_audit":true}
+```
+
+The trusted service owner must explicitly provision an empty private regular
+`operator-audit.jsonl` file beside `operator-rbac.json`, mode 0600, no additional
+hardlinks; private state directory mode 0700. Do not reuse or truncate an existing
+journal. The service opens it without creation, takes an exclusive lock, validates
+ownership, bounds, complete records and the live pathname, and syncs a redacted
+attempt before dispatch and outcome before reporting success. It refuses to
+restart with an incomplete attempt; reconciliation is an explicit trusted admin
+task. If capacity or audit write fails, further actions are denied; this bounded
+lab does not implement safe audit rotation or storage rollback anchoring.
+
+The recovery principal requests only the commissioned grant/revoke operation:
+
+```
+nbsr> recover request grant C service.example
+nbsr> recover approve <request-id>
+nbsr> recover execute <request-id>
+```
+
+Use the exact commissioned service name in the desktop variant. The second
+command must be issued by a *different* recovery UID; the original requester
+executes it once within 60 seconds. Recovery principals cannot directly grant,
+revoke, enroll or approve a device. Expired/used/unknown requests and self-approval
+are denied; restarting discards pending recovery authorizations. At execution the
+same existing backend policy checks run, including enrollment and grant scope.
+Only the request ID hash, operation kind, UID, decision and outcome are recorded;
+no pairing code, fingerprint, grant, key or raw recovery ID. Role changes require
+trusted policy reprovisioning and service restart in this lab, not claimed live
+identity revocation. An ordinary admin remains separate from recovery UIDs. No
+production recovery, hardware-backed authentication or independent human quorum
+claim is made. Confirm active stream revocation separately from a control receipt.
+
+### Protected Windows and Linux private-worker rehearsal (not packaged remote pilot)
+
+The opt-in `roadmap_fixture` demo worker now has a separate, explicit private
+`--internal-desktop-profile provision|open <owned-directory>` mode. It is
+explicitly available on Windows and Linux with supported OS custody, and requires
+the already authenticated private parent; it does
+not start an admin network listener. The existing disposable local GUI/shell
+worker and packaged split-host client entrypoints are unchanged. The protected
+mode is for an isolated synthetic control rehearsal only; no gateway binary or
+application proof is accepted in that mode.
+
+Provision creates a fresh protected directory and never replaces old keys.
+Windows uses the current-user DPAPI with private ACLs. Linux requires non-root
+user-scoped named systemd credentials (systemd >=256), a private 0700 local
+profile and independently pinned keys; no raw-key fallback or implicit migration.
+After verified enrollment, the private parent's `profile` command exports only
+public commissioning (exact route, TLS cert/pins, endpoint, device identity,
+transport proof public pin). Retain that trusted material independently from
+the profile directory; do not create trust from files restored alongside it.
+On `open`, the parent supplies that public object as the first bounded JSON
+line on its inherited private pipe. The worker verifies protected keys, device,
+commissioned route, exact TLS/issuer pins, exclusive source installation lock,
+retained policy and fresh ACP before readiness. No enrollment or previous
+session/grant is automatically restored. A competing reopen must not modify
+the active installation. The `profile` command is denied by the existing
+disposable worker. The owner controls cleanup of the explicitly created lab
+profile; the protected mode never recursively removes it.
+
+The independent-process tests cover
+explicit provision, authorized grant, concurrent-open denial without affecting
+the original process, wrong/missing commissioning rejection, protected reopen,
+new-use denial, no re-pair, and cleanup. An authority's pending revocation does
+not prove active-use termination at a live destination gateway. Linux ordinary disposable mode stays ephemeral, and explicit protected mode
+refuses unsupported custody. Actual synthetic Linux evidence covers named
+credential purpose/tamper denial, private storage, separate issuer/TLS/proof
+keys and same-identity private worker restart. The new Ubuntu 26.04 hosted
+lab lane requires a non-root native credential test, all named authority tests
+and the actual worker restart; missing or skipped tests fail the lane. Hosted
+results are not yet verified. Two independent Linux UIDs/recovery, verified
+clean installation and remote multi-client GUI acceptance remain separate
+prerequisites.
+
+The existing portable split-host package still uses its single-client C
+legacy HTTPS enrollment shell. Its manifest, checksums and verified worker
+format do not prove a trusted signed release or the new private worker profile.
+Reuse the clean-install rehearsal prepared against baseline 8e2a93034418,
+regenerate from the eventual reviewed source and worker hashes, and rerun
+Windows/Linux native acceptance only with the operator's authorization.
+No packaged remote protected profile or production/pilot authorization is claimed.

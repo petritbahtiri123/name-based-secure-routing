@@ -59,9 +59,12 @@ func (owner *TSProofOwner) Sign(ctx context.Context, message []byte) ([]byte, er
 	return ed25519.Sign(owner.private, message), nil
 }
 
+type transportSessionDialer func(context.Context, wirepeer.Readiness, wirepeer.TransportSessionConfig) (*wirepeer.TransportSession, error)
+
 type wireConnector struct {
 	proof     *TSProofOwner
 	readiness wirepeer.Readiness
+	dial      transportSessionDialer
 	now       uint64
 }
 
@@ -74,7 +77,11 @@ func (connector *wireConnector) Connect(ctx context.Context, attempt session.Tra
 	}
 	var public [ed25519.PublicKeySize]byte
 	copy(public[:], connector.proof.PublicKey())
-	transport, err := wirepeer.DialTransportSession(ctx, connector.readiness, wirepeer.TransportSessionConfig{
+	dial := connector.dial
+	if dial == nil {
+		dial = wirepeer.DialTransportSession
+	}
+	transport, err := dial(ctx, connector.readiness, wirepeer.TransportSessionConfig{
 		SessionID: sequence16(0x10), HelloRequestID: sequence16(0), SourceOperator: attempt.ReuseKey.SourceOperator,
 		SourceEdge: "source.edge", DestinationOperator: "destination.operator", DestinationEdge: "destination.edge",
 		ClientNonce: sequence32(0x60), ProofPublicKey: public, NowUnix: connector.now,

@@ -2,8 +2,8 @@ package client
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
-	"sync/atomic"
 	"time"
 
 	"nbsr.local/client/nbsr-go-client/demo/internal/fixture"
@@ -27,7 +27,7 @@ func WithTransportDiagnostics(ch chan<- authority.TransportDiagnostic) Option {
 
 type AuthorityClient struct {
 	manager  *authority.Manager
-	provider *authority.HTTPProvider
+	provider authority.AuthorityProvider
 	now      uint64
 }
 
@@ -68,27 +68,49 @@ func NewAuthorityClientFromConfig(config AuthorityClientConfig) (*AuthorityClien
 	if err != nil {
 		return nil, err
 	}
-	verifier, err := authority.NewVerifier(config.Issuers)
-	if err != nil {
-		_ = provider.Close()
-		return nil, err
-	}
-	manager, err := authority.NewManager(authority.Limits{MaxCacheEntries: 8, MaxPending: 4, MaxWaitersPerPending: 4, MaxRequestRecords: 64, MaxCacheBytes: 1 << 20, MaxPendingBytes: 1 << 20, MaxRequestBytes: 1 << 20, MaxGrantBytes: 128 << 10, MaxCheckpointEvidenceBytes: 1024, MaxServiceIdentityBytes: 128}, fixedClock{config.NowUnix}, provider, verifier, checkpointVerifier{claims: config.Checkpoint}, authority.NewMemoryGenerationFloorStore(1024), discardObserver{})
-	if err != nil {
-		_ = provider.Close()
-		return nil, err
-	}
 	freshness := authority.FreshnessRequest{SourceOperator: config.SourceOperator, Profile: config.Profile, DeviceID: config.DeviceID, DeviceGeneration: config.DeviceGeneration, DeadlineUnix: config.NowUnix + 30}
-	supplied, err := provider.Freshness(context.Background(), freshness)
+	return newAuthorityClient(context.Background(), provider, freshness, config.Issuers, checkpointVerifier{claims: config.Checkpoint}, fixedClock{config.NowUnix})
+}
+
+// NewAuthorityClientFromRuntime uses the actual enrolled and activated runtime
+// as the sole authority provider. The route client cannot accept a raw private
+// key or construct an independent HTTP provider on this path. A successful
+// constructor transfers lifecycle ownership to AuthorityClient.Close.
+func NewAuthorityClientFromRuntime(ctx context.Context, runtime *authority.ClientRuntime, freshness authority.FreshnessRequest, issuers authority.IssuerResolver, checkpoints authority.CheckpointEvidenceVerifier, clock authority.Clock) (*AuthorityClient, error) {
+	if ctx == nil || runtime == nil || !runtime.Ready() {
+		return nil, authority.ErrNotReady
+	}
+	device, err := runtime.Identity()
+	if err != nil {
+		return nil, err
+	}
+	if device.ID != freshness.DeviceID || device.CredentialGeneration != freshness.DeviceGeneration || device.SourceOperatorID != freshness.SourceOperator {
+		return nil, authority.ErrBindingMismatch
+	}
+	return newAuthorityClient(ctx, runtime, freshness, issuers, checkpoints, clock)
+}
+
+func newAuthorityClient(ctx context.Context, provider authority.AuthorityProvider, freshness authority.FreshnessRequest, issuers authority.IssuerResolver, checkpoints authority.CheckpointEvidenceVerifier, clock authority.Clock) (*AuthorityClient, error) {
+	verifier, err := authority.NewVerifier(issuers)
+	if err != nil {
+		_ = provider.Close()
+		return nil, err
+	}
+	manager, err := authority.NewManager(authority.Limits{MaxCacheEntries: 8, MaxPending: 4, MaxWaitersPerPending: 4, MaxRequestRecords: 64, MaxCacheBytes: 1 << 20, MaxPendingBytes: 1 << 20, MaxRequestBytes: 1 << 20, MaxGrantBytes: 128 << 10, MaxCheckpointEvidenceBytes: 1024, MaxServiceIdentityBytes: 128}, clock, provider, verifier, checkpoints, authority.NewMemoryGenerationFloorStore(1024), discardObserver{})
+	if err != nil {
+		_ = provider.Close()
+		return nil, err
+	}
+	supplied, err := provider.Freshness(ctx, freshness)
 	if err != nil {
 		_ = manager.Close()
 		return nil, err
 	}
-	if _, err = manager.PublishFreshness(context.Background(), freshness, supplied); err != nil {
+	if _, err = manager.PublishFreshness(ctx, freshness, supplied); err != nil {
 		_ = manager.Close()
 		return nil, err
 	}
-	return &AuthorityClient{manager: manager, provider: provider, now: config.NowUnix}, nil
+	return &AuthorityClient{manager: manager, provider: provider, now: clock.NowUnix()}, nil
 }
 
 func (c *AuthorityClient) AcquireRoute(ctx context.Context, request authority.AcquireRequest) (authority.Reservation, error) {
@@ -106,11 +128,18 @@ type fixedClock struct{ now uint64 }
 
 func (c fixedClock) NowUnix() uint64 { return c.now }
 
-type requestIDs struct{ next atomic.Uint64 }
+// Request IDs must not repeat after process restart or a byte-counter wrap.
+type requestIDs struct{}
 
-func (r *requestIDs) NewRequestID() (authority.RequestID, error) {
-	n := r.next.Add(1)
-	return authority.RequestID{byte(n), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, nil
+func (*requestIDs) NewRequestID() (authority.RequestID, error) {
+	var id authority.RequestID
+	if _, err := rand.Read(id[:]); err != nil {
+		return authority.RequestID{}, err
+	}
+	if id == (authority.RequestID{}) {
+		return authority.RequestID{}, authority.ErrInvalidAuthority
+	}
+	return id, nil
 }
 
 type checkpointVerifier struct{ claims authority.CheckpointClaims }

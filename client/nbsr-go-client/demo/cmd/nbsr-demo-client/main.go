@@ -18,6 +18,12 @@ import (
 type commandOptions struct{ config, bootstrap, ready, runtimeRoot, buildRoot string }
 
 func main() {
+	if handled, err := maybeDesktopControl(os.Args[1:]); handled {
+		if err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	options, err := parseArgs(os.Args[1:])
 	if err != nil {
 		os.Exit(2)

@@ -13,6 +13,28 @@ class DesktopStateTest(unittest.TestCase):
         self.assertEqual(s.code, "")
         self.assertFalse(s.may_open)
 
+    def test_fingerprint_mode_requires_complete_receipt_and_redacts(self):
+        s = ViewState(require_fingerprint=True)
+        code, fp = "95778274", "a" * 64
+        s.pair_result(code, now=100)
+        self.assertEqual(s.code, "")
+        for bad in ({"code": code, "fingerprint": "bad", "ttl_seconds": 25},
+                    {"code": code, "fingerprint": fp, "ttl_seconds": 121},
+                    {"code": code, "fingerprint": fp, "ttl_seconds": 25, "private": "no"}):
+            s.pair_result(bad, now=100)
+            self.assertEqual(s.code, "")
+        s.pair_result({"code": code, "fingerprint": fp, "ttl_seconds": 25}, now=100)
+        self.assertEqual(s.code, code)
+        self.assertEqual(s.fingerprint, fp)
+        self.assertFalse(s.may_open)
+        self.assertNotIn(code, str(s.diagnostics()))
+        self.assertNotIn(fp, str(s.diagnostics()))
+        s.expire_code(now=125)
+        self.assertEqual((s.code, s.fingerprint), ("", ""))
+        s.pair_result({"code": code, "fingerprint": fp, "ttl_seconds": 25}, now=200)
+        s.checked(200)
+        self.assertEqual((s.code, s.fingerprint), ("", ""))
+
     def test_last_verified_result_and_fail_closed(self):
         s = ViewState()
         s.pair_result("95778274")
@@ -152,3 +174,73 @@ class ExistingWorkerBoundaryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class MultiDesktopStateTest(unittest.TestCase):
+    def test_verified_pairing_label_and_redacted_stream_state(self):
+        state=ViewState(require_fingerprint=True,multi_client=True)
+        code='12345678'
+        fp='a'*64
+        state.pair_result({'code':code,'fingerprint':fp,'ttl_seconds':120,'label':'B'},now=100)
+        self.assertEqual(state.device,'B')
+        self.assertFalse(state.may_open)
+        state.checked(200)
+        self.assertTrue(state.may_open)
+        self.assertEqual(state.fingerprint,fp)
+        state.stream_result('hold',{'request_id':'0'*31+'1','stream_proof':'b'*64})
+        self.assertTrue(state.stream_active)
+        state.stream_result('progress',{'stream_proof':'b'*64,'digest':'c'*64})
+        self.assertFalse(state.stream_active)
+        self.assertIn('verified',state.stream_status.lower())
+        self.assertNotIn(code,str(state.diagnostics()))
+        self.assertNotIn(fp,str(state.diagnostics()))
+        state.checked(403)
+        self.assertFalse(state.may_open)
+
+    def test_controller_uses_fresh_worker_checks_and_independent_label(self):
+        import base64
+        import hashlib
+        from multi_pair_shell import MultiClientController
+        body=b'synthetic fixture'
+        digest=hashlib.sha256(body).hexdigest()
+        calls=[]
+        granted=False
+        revoked=False
+        def worker(msg):
+            nonlocal granted
+            calls.append(msg['Op'])
+            if msg['Op']=='ready':
+                self.assertEqual(msg['Endpoint'],'10.0.0.2:44333')
+                return {'Op':'client_ready'}
+            if msg['Op']=='pair':
+                return {'Op':'pair','Code':'12345678','Pair':{'Leaf':base64.b64encode(b'device').decode()}}
+            if msg['Op']=='grant':
+                granted=True
+                return {'Op':'grant_loaded'}
+            if msg['Op']=='fetch':
+                if not granted or revoked:
+                    return {'Op':'denied'}
+                return {'Op':'page','Digest':digest,'Body':base64.b64encode(body).decode()}
+            if msg['Op']=='hold':
+                return {'Op':'held','StreamProof':'c'*64}
+            if msg['Op']=='progress':
+                return {'Op':'progress','StreamProof':'c'*64,'Digest':'d'*64}
+            return {'Op':'unavailable'}
+        def remote(**msg):
+            if msg['op']=='ready':
+                return {'Op':'ready','PageDigest':digest,'Instance':'e'*64,'Server':'fixture','Issuer':'fixture','Installation':[1]*16}
+            if msg['op']=='submit':
+                return {'Op':'pending','Device':'B'}
+            if msg['op']=='take':
+                return {'Op':'grant','Device':'B','Service':'service.example','Grant':'fixture','Epoch':1}
+            return {'Op':'unavailable'}
+        ctrl=MultiClientController(worker,remote,'10.0.0.2:44333')
+        self.assertEqual(ctrl.check(),403)
+        self.assertEqual(ctrl.pair()['label'],'B')
+        self.assertEqual(ctrl.fetch(),(200,body))
+        held=ctrl.hold()
+        self.assertEqual(held['stream_proof'],'c'*64)
+        self.assertEqual(ctrl.progress()['digest'],'d'*64)
+        revoked=True
+        self.assertEqual(ctrl.check(),403)
+        self.assertEqual(calls.count('grant'),1)
+        self.assertEqual(calls.count('fetch'),3)

@@ -21,13 +21,11 @@ func (runtime *ClientRuntime) AcquireRoute(ctx context.Context, verifier *Verifi
 	if runtime == nil || ctx == nil || verifier == nil {
 		return RouteBinding{}, ErrInvalidAuthority
 	}
-	runtime.mu.RLock()
-	prior := runtime.checkpoint
-	ready := runtime.readyLocked()
-	runtime.mu.RUnlock()
-	if !ready || prior == nil {
+	state := runtime.currentReadiness()
+	if state == nil {
 		return RouteBinding{}, ErrNotReady
 	}
+	prior := &state.checkpoint
 	if request.Key.AuthorityGeneration != prior.Generation() {
 		return RouteBinding{}, ErrStaleGeneration
 	}
@@ -56,15 +54,13 @@ func (runtime *ClientRuntime) bindRoute(ctx context.Context, verifier *Verifier,
 	if runtime == nil || ctx == nil || verifier == nil {
 		return RouteBinding{}, ErrInvalidAuthority
 	}
-	runtime.mu.RLock()
-	if !runtime.readyLocked() || runtime.checkpoint == nil {
-		runtime.mu.RUnlock()
+	state := runtime.currentReadiness()
+	if state == nil {
 		return RouteBinding{}, ErrNotReady
 	}
-	checkpoint := runtime.checkpoint
-	device := runtime.identity
+	checkpoint := &state.checkpoint
+	device := state.device
 	now := runtime.nowUnix()
-	runtime.mu.RUnlock()
 	if key.DeviceID != device.ID || key.DeviceGeneration != device.CredentialGeneration {
 		return RouteBinding{}, ErrBindingMismatch
 	}
@@ -93,9 +89,8 @@ func (b RouteBinding) Ready() bool {
 	if b.runtime == nil || b.checkpoint == nil {
 		return false
 	}
-	b.runtime.mu.RLock()
-	defer b.runtime.mu.RUnlock()
-	if b.runtime.checkpoint != b.checkpoint || !b.runtime.readyLocked() {
+	state := b.runtime.currentReadiness()
+	if state == nil || &state.checkpoint != b.checkpoint {
 		return false
 	}
 	if b.runtime.nowUnix() >= b.grant.ExpiresAt() {

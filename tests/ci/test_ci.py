@@ -58,6 +58,11 @@ def test_quick_profiles_are_bounded_and_do_not_run_ignored_soak():
         "go", "test", "-mod=readonly", "-p=2", "-count=1",
         "-tags=connector_development,stage6_quic,stage11_quic", "-timeout=60s", "./wirepeer",
     )
+    https_multi = go_tests.pop("go-multi-client-https-lab-test")
+    assert https_multi.argv[1:] == ("-B", "scripts/ci/check_multi_pairing.py")
+    multi = go_tests.pop("go-multi-client-desktop-lab-test")
+    assert multi.cwd == "interop/nbsr-go-peer"
+    assert "-run=^TestSplitMulti" in multi.argv
     restart = go_tests.pop("go-roadmap-lab-restart-test")
     assert restart.cwd == "interop/nbsr-go-peer"
     assert restart.argv == (
@@ -72,6 +77,10 @@ def test_quick_profiles_are_bounded_and_do_not_run_ignored_soak():
         "-timeout=60s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic",
         "-run=^TestRoadmap", "./internal/authority",
     )
+    anchored = go_tests.pop("go-desktop-anchored-authority-test")
+    assert anchored.cwd == "client/nbsr-go-client"
+    desktop = go_tests.pop("go-desktop-private-worker-test")
+    assert desktop.argv[1:] == ("-B", "scripts/ci/check_desktop_control.py")
     resolver = go_tests.pop("go-local-resolver-origin-test")
     assert resolver.argv[1:] == ("-B", "scripts/ci/check_local_operator.py", "--resolver",
                                  "--service", "inventory.nbsr.test", "--app", "inventory")
@@ -550,3 +559,54 @@ def test_connector_explicit_bind_profile_is_separate_from_benchmark():
     assert command.argv[command.argv.index("--features") + 1] == "connector-conformance"
     assert command.argv[-4:] == ("--test", "connector_connect", "--", "--test-threads=1")
     assert "benchmark-harness" not in command.argv
+
+
+def test_protected_desktop_ci_selects_native_worker_and_authority_restarts():
+    commands = {cmd.name: cmd for cmd in command_groups("go")}
+    authority = commands["go-desktop-anchored-authority-test"]
+    assert authority.cwd == "client/nbsr-go-client"
+    assert "-modfile=roadmap-join.mod" in authority.argv
+    assert "-run=^Test(DesktopPolicyStore|DurableDesktopAuthority|DesktopLabSoftwareIdentity|DesktopSystemdCredential|DesktopLinuxEnrollment|DesktopLabProtectedKey)" in authority.argv
+    worker = commands["go-desktop-private-worker-test"]
+    assert worker.argv[1:] == ("-B", "scripts/ci/check_desktop_control.py")
+    python = next(cmd for cmd in command_groups("python-core") if cmd.name == "python-core")
+    assert "scripts/lab/test_desktop_control.py" in python.argv
+
+
+def test_rust_push_ci_selects_authorization_and_sibling_isolation():
+    commands = command_groups("rust")
+    targets = {target for command in commands for index, target in enumerate(command.argv) if index and command.argv[index - 1] == "--test" and "--ignored" not in command.argv}
+    assert {"admission", "channel_lifecycle", "channel_binding", "route_context", "multi_channel", "multi_stream", "datagram", "stream_gate", "federation", "core_v02_vectors", "stream_credit_vectors", "exporter_vectors", "application_stream", "control"} <= targets
+
+
+def test_push_ci_selects_offline_operator_enrollment_and_signed_dns():
+    core = next(cmd for cmd in command_groups("python-core") if cmd.name == "python-core")
+    assert "tests/test_operator_live_enrollment.py" in core.argv
+    assert "tests/test_stage11_dns.py" in core.argv
+    assert "tests/test_operator_cli_integration.py" not in core.argv
+
+
+def test_push_ci_selects_windows_agent_ownership_controls_without_fixed_port():
+    core = next(cmd for cmd in command_groups("python-core") if cmd.name == "python-core")
+    selected = {arg for arg in core.argv if arg.startswith("tests/test_windows_agent.py::")}
+    assert len(selected) == 11
+    assert "tests/test_windows_agent.py" not in core.argv
+    assert "tests/test_windows_agent.py::test_opt_in_adapter_never_removes_an_existing_or_unavailable_address" in selected
+    assert "tests/test_windows_agent.py::test_recovery_never_executes_invalid_or_out_of_range_journal_entries" in selected
+
+
+def test_multi_client_lab_ci_selects_only_synthetic_backend():
+    commands = {cmd.name: cmd for cmd in command_groups('go')}
+    command = commands['go-multi-client-desktop-lab-test']
+    assert command.cwd == 'interop/nbsr-go-peer'
+    assert command.argv == (
+        'go', 'test', '-mod=readonly', '-p=2', '-count=1', '-parallel=1',
+        '-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab',
+        '-run=^TestSplitMulti', '-timeout=90s', './wirepeer',
+    )
+
+
+def test_multi_desktop_https_ci_requires_native_binary():
+    commands={cmd.name:cmd for cmd in command_groups('go')}
+    command=commands['go-multi-client-https-lab-test']
+    assert command.argv[1:] == ('-B','scripts/ci/check_multi_pairing.py')

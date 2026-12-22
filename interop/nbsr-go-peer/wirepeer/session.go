@@ -65,12 +65,16 @@ type ServiceChannel struct {
 }
 
 func DialTransportSession(ctx context.Context, readiness Readiness, config TransportSessionConfig) (*TransportSession, error) {
+	return dialTransportSession(ctx, config, func() (*Client, error) { return Dial(ctx, readiness) })
+}
+
+func dialTransportSession(ctx context.Context, config TransportSessionConfig, dial func() (*Client, error)) (*TransportSession, error) {
 	if config.SessionID == ([16]byte{}) || config.HelloRequestID == ([16]byte{}) ||
 		config.SourceOperator == "" || config.SourceEdge == "" || config.DestinationOperator == "" || config.DestinationEdge == "" ||
 		config.ClientNonce == ([32]byte{}) || config.ProofPublicKey == ([32]byte{}) || config.NowUnix == 0 {
 		return nil, ErrInvalidSessionConfig
 	}
-	client, err := Dial(ctx, readiness)
+	client, err := dial()
 	if err != nil {
 		return nil, err
 	}

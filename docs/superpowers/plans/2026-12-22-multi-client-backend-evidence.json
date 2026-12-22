@@ -1,0 +1,293 @@
+{
+  "backend": {
+    "authority_tests": "PASS 2/2 including both directions",
+    "control_dispatch": "PASS 1/1 (0.011s)",
+    "control_dispatch_source_verified_file_count": 389,
+    "control_https_integration": "PASS two directions 1.131s; actual localhost HTTPS, operator policy checks, binary worker",
+    "extracted_linux_package_controller": "PASS two directions 1.199s; exact extracted Windows-style package source + Linux worker, no repository/toolchain on runtime PATH",
+    "gate_tests": "PASS 3/3",
+    "local_python_tests": "PASS 52 named focused checks, Ruff and git diff --check",
+    "native_green_suite": "PASS 11 named tests including legacy 2; 2.118s",
+    "native_source_verified_file_count": 400,
+    "private_placement_parser": "PASS 9 cases; no private bind",
+    "registry_tests": "PASS 3/3",
+    "separate_worker_process_tests": "PASS both directions; actual separate binary-only processes, no source checkout or Go at runtime",
+    "source_unchanged": true,
+    "source_verified_file_count": 387
+  },
+  "base_commit": "8e2a93034418568061571555dc099f325e901084",
+  "continuity": {
+    "additional_sibling_stream_separate_connection": true,
+    "applied_revision": 4,
+    "cleanup_confirmed": true,
+    "first_green_both_directions": "PASS",
+    "fresh_post_barrier_ordered_data": true,
+    "fresh_use_denied_typed_tls_alert": true,
+    "gateway_instance_continuity": true,
+    "independent_pairing_grant": true,
+    "origin_receipts_per_direction": 3,
+    "repeat_direction_rows_passed": 10,
+    "repeat_duration_seconds": 0.21,
+    "repeat_runs": 5,
+    "target_remote_stream_reset": true,
+    "unaffected_original_logical_connection_channel_stream": true,
+    "unauthorized_origin_receipts": 0
+  },
+  "delayed_progress_regression": {
+    "delay_seconds": 4,
+    "green": "Both directions passed after bounded completed-peer lifetime correction; full TestSplitMulti suite passed (9.855 seconds)",
+    "red": "Both revoke-first/revoke-second expected progress, got unavailable (8.121 seconds)",
+    "root_cause": "The multi-client success path closed the connection at a fixed two-second timer, masking already-transmitted data if GUI reads later. The corrected completion path waits only until peer closes or original authorization context ends, with existing QUIC idle timeout and per-device connection quota. No new authorization or streams admitted.",
+    "status": "PASS"
+  },
+  "final_regressions": {
+    "ci_selection": "PASS 12 focused newly added selection and Linux protected runner contracts",
+    "current_branch_head": "8e2a93034418568061571555dc099f325e901084",
+    "focused_go": "PASS TestSplitMulti, 9.855s",
+    "full_local_ci_contract_suite": "55 PASS / 22 FAIL in sparse Windows checkout. Missing skip-worktree workflows/vector fixtures account for most failures; existing Windows timeout test returned 125 instead of 124. Hosted CI required; no claim full local suite passed.",
+    "hosted_ci": "NOT RUN, no push",
+    "https_native": "PASS both directions, 1.303s",
+    "race": "PASS four named targeted Go race tests, 15.735s"
+  },
+  "live_preflight": {
+    "application_requests": 0,
+    "cleanup_listeners_and_operator_socket_removed": true,
+    "configuration_changed": false,
+    "fresh_round_required": true,
+    "operator_audit_bytes": 0,
+    "private_tcp_and_udp_listeners_verified": true,
+    "service_exit": 0,
+    "status": "BLOCKED",
+    "ubuntu_packaged_gateway_started": true,
+    "windows_tcp_connect_timeout_before_tls": true
+  },
+  "mode": "isolated-native-synthetic-shared-gateway-loopback",
+  "observed_failures": [
+    {
+      "cause": "Initial probe used client-side QUIC Dial alone, which may complete before server rejects client authentication; replaced with complete NBSR handshake/old grant attempt and typed remote TLS alert.",
+      "status": "FAIL"
+    },
+    {
+      "cause": "One direction returned generic remote application connection close instead of explicit stream reset; fixed multi-profile cleanup ordering to let peer observe RESET_STREAM before bounded connection close. Corrected both directions passed.",
+      "status": "FAIL"
+    }
+  ],
+  "package_sha256": {
+    "admin-linux": "3efba6180226aa6717dfadec482a62ae27ea02d3ee7d7427edfcd7d3a53dbd9d",
+    "client-linux": "88455e4d39ece8ef9901bd5c6d7021a9fd463b8e00bb983a57727e8c17d41709",
+    "client-windows": "4cda8996121ebeb3ead6d43f12e1d0ada66989828b82e2d84c5f8c535f08a987"
+  },
+  "packaged_gui_acceptance": "PASS limited synthetic real Windows GUI / Ubuntu gateway, both selective revocation directions, exported original-stream cryptographic proof and matching fresh data digest, no restart or replacement grant",
+  "physical_gui_attempts": [
+    {
+      "cleanup_confirmed": true,
+      "stage": "TCP preflight before TLS",
+      "status": "BLOCKED"
+    },
+    {
+      "authorization": "PASS",
+      "both_active_streams": "PASS",
+      "cleanup_confirmed": true,
+      "gateway_continuity": "single lifecycle, no restart",
+      "origin_receipts_before_any_grant": 0,
+      "origin_receipts_before_revocation": 4,
+      "origin_receipts_before_second_grant": 1,
+      "origin_receipts_final": 5,
+      "package_sha256": {
+        "admin-linux": "f6e8a52e522de651bf8b54107544ce8edecf88a6e3ed0286fa5dcac6613cd71b",
+        "client-linux": "059c3a3af1b5ff4bb28a8bf4ff7c5e3edef13ac47ad0c8edea7bcdfbfd6cde6d",
+        "client-windows": "3415e1d05b326c0da01ae0ea4efdf9fb6b0f764b039580fc005bd52bc3d3fdeb"
+      },
+      "pairing": "PASS",
+      "policy_revisions": [
+        2,
+        3,
+        4
+      ],
+      "redacted_device_fingerprints": {
+        "B": "47fbed65192495e4",
+        "C": "8f55dda2d241f7e2"
+      },
+      "revoke_target": "C",
+      "stage": "real packaged Windows GUI x2, Ubuntu gateway x1",
+      "status": "FAIL",
+      "survivor_fresh_authorization": "PASS",
+      "survivor_original_stream": "FAIL: GUI reported Stream result not verified",
+      "synthetic_pulse_sha256": "126fc9e228141e425927e3fd7dc250be5650711a0ace35732b975440a3ff1344f",
+      "target_fresh_denial": "PASS",
+      "target_remote_reset": "PASS",
+      "worker_sha256": {
+        "linux-amd64": "62bc3b0e630f2b874ad2b5fb440295a54f40dfa9f5aee05536e8d172d64a1082",
+        "windows-amd64": "a89797a78989f252fd32579f36385b5c7335dfb66df7bf707f66a378d634116e"
+      }
+    },
+    {
+      "approval_grant_order": [
+        "B",
+        "C"
+      ],
+      "approval_only_denial": true,
+      "both_streams_held": true,
+      "cleanup_confirmed": true,
+      "gateway_restarted_during_round": false,
+      "independent_authorization": true,
+      "operator_mutations": 5,
+      "origin_receipt_counts": [
+        0,
+        1,
+        4,
+        5
+      ],
+      "package_sha256": {
+        "admin-linux": "3efba6180226aa6717dfadec482a62ae27ea02d3ee7d7427edfcd7d3a53dbd9d",
+        "client-linux": "88455e4d39ece8ef9901bd5c6d7021a9fd463b8e00bb983a57727e8c17d41709",
+        "client-windows": "4cda8996121ebeb3ead6d43f12e1d0ada66989828b82e2d84c5f8c535f08a987"
+      },
+      "policy_revisions": [
+        2,
+        3,
+        4
+      ],
+      "pre_enrollment_denial_both": true,
+      "redacted_device_fingerprints": {
+        "B": "b16c48957b5ef47f",
+        "C": "91583e95fecf0ac5"
+      },
+      "scenario": "real packaged Windows GUI x2; one shared Ubuntu gateway; synthetic service only",
+      "status": "PASS",
+      "survivor": "B",
+      "survivor_exported_diagnostics": {
+        "application_receipt": null,
+        "device": "B",
+        "fingerprint": "b16c48957b5ef47f",
+        "last_check_utc": "2026-12-22T16:20:16.667045+00:00",
+        "mode": "isolated-lab-desktop-view",
+        "pilot_authorized": false,
+        "ready": false,
+        "status": "Access verified (last check)",
+        "stream_digest": "4b530917f4a1ae9ed0784c9bb236b80d65ea796eddecd0f7283079e158832e9c",
+        "stream_proof": "73d98b14856bc132eb94aa04d0b992be1476c3a4f8e92501fae750d91dc0f141",
+        "stream_status": "Verified progress on original stream",
+        "synthetic_request_id": "00366a460c025d972a670959f4c1dc67"
+      },
+      "survivor_gateway_pulse_sha256": "4b530917f4a1ae9ed0784c9bb236b80d65ea796eddecd0f7283079e158832e9c",
+      "survivor_new_request_pass": true,
+      "survivor_original_stream_proof_verified_by_gui": true,
+      "survivor_reissued_grant": false,
+      "target": "C",
+      "target_fresh_denial_with_original_grant": true,
+      "target_remote_reset": true,
+      "target_synthetic_request_id": "01c6f55fd27763053a6b4e22bf4b07ce",
+      "worker_sha256": {
+        "linux-amd64": "718a97501b2443624999466ffba09d73e1710b16d71518410a24f6ab67919da9",
+        "windows-amd64": "c2e41f0f7cb4964ad0c71f1d8f901d9237afd68548e11297ff860bb8839b7786"
+      }
+    },
+    {
+      "approval_grant_order": [
+        "C",
+        "B"
+      ],
+      "approval_only_denial": true,
+      "both_streams_held": true,
+      "cleanup_confirmed": true,
+      "gateway_restarted_during_round": false,
+      "independent_authorization": true,
+      "operator_mutations": 5,
+      "origin_receipt_counts": [
+        0,
+        1,
+        4,
+        5
+      ],
+      "package_sha256": {
+        "admin-linux": "3efba6180226aa6717dfadec482a62ae27ea02d3ee7d7427edfcd7d3a53dbd9d",
+        "client-linux": "88455e4d39ece8ef9901bd5c6d7021a9fd463b8e00bb983a57727e8c17d41709",
+        "client-windows": "4cda8996121ebeb3ead6d43f12e1d0ada66989828b82e2d84c5f8c535f08a987"
+      },
+      "policy_revisions": [
+        2,
+        3,
+        4
+      ],
+      "pre_enrollment_denial_both": true,
+      "redacted_device_fingerprints": {
+        "B": "da5dcd3201dc395b",
+        "C": "d0c14261584c59c8"
+      },
+      "scenario": "real packaged Windows GUI x2; one shared Ubuntu gateway; synthetic service only",
+      "status": "PASS",
+      "survivor": "C",
+      "survivor_exported_diagnostics": {
+        "application_receipt": null,
+        "device": "C",
+        "fingerprint": "d0c14261584c59c8",
+        "last_check_utc": "2026-12-22T16:23:14.707240+00:00",
+        "mode": "isolated-lab-desktop-view",
+        "pilot_authorized": false,
+        "ready": false,
+        "status": "Access verified (last check)",
+        "stream_digest": "0fec7191e6e136e71754440baa6aad079d0af231729f56ad123023cd14cd478b",
+        "stream_proof": "aa7a5fbf6234f913cb884755292ad4cdc216fe8d4bfe81f352db63387249539c",
+        "stream_status": "Verified progress on original stream",
+        "synthetic_request_id": "0ff4ed70e7199bfb207d36a6f7915b69"
+      },
+      "survivor_gateway_pulse_sha256": "0fec7191e6e136e71754440baa6aad079d0af231729f56ad123023cd14cd478b",
+      "survivor_new_request_pass": true,
+      "survivor_original_stream_proof_verified_by_gui": true,
+      "survivor_reissued_grant": false,
+      "target": "B",
+      "target_fresh_denial_with_original_grant": true,
+      "target_remote_reset": true,
+      "target_synthetic_request_id": "03b653514952363d1b97de22af209703",
+      "worker_sha256": {
+        "linux-amd64": "718a97501b2443624999466ffba09d73e1710b16d71518410a24f6ab67919da9",
+        "windows-amd64": "c2e41f0f7cb4964ad0c71f1d8f901d9237afd68548e11297ff860bb8839b7786"
+      }
+    }
+  ],
+  "pilot_authorized": false,
+  "production_ready": false,
+  "race": {
+    "duration_seconds": 1.29,
+    "go_exit_success": true,
+    "source_integrity_followup_exit": 0,
+    "status": "PASS",
+    "tests": 3
+  },
+  "source_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_live_enrollment_lab.go": "02f5e27cc3e85bb603e2bffa1ddda336627ed2b1693d1f02aea946ddf449764b",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_authority_lab.go": "235925c2966993c35ea08245560a28ecafa5639208143469be4edc3671c753d3",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_authority_lab_test.go": "adc3c81a1b06c3023708a8b2d2d9f4c3b32e5f91e805d91c24110e489b39a450",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_control_lab.go": "abeb17fa01423fe4f1349428c53aa7f010e4cf0a1843ea1e5a4a882f884b6bdd",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_control_lab_test.go": "9e25f3561167b725a0167e8b153d0671d3c64e395c20cda6f9d742056c4ee5d9",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_enrollment_lab.go": "b025833da5f5c0de67196b4f08e4a1b2c3dfe154cc8d24d1e0e16516db8a16c0",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_enrollment_lab_test.go": "afd8855d38acec1578484505e918186c2ddc43112ad556832df264ab43af1782",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_gateway_lab_test.go": "83478caaffb2aaaf221d0c99e90d500f449c08bb450b83fe953cd7093f0640c1",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_loopback_lab_test.go": "99834f9c60e46833cf942e02b72f881a9cf4331d63b828cca9780ba241af92da",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_worker_lab_test.go": "e9fc980606e26b6da5765f96d19e286d5320fe337d53d8dfa407eec88286b46e",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_worker_process_lab_test.go": "af86089ce6708014ff874c71011c65ad2ac91870cc097434d74cedd521a23b65",
+    "scripts/ci/check_multi_pairing.py": "2c9bd61ba9b6d3f56f250f30570193e8af092c725d0ae2189bf16b9a9cd4bc58",
+    "scripts/lab/desktop_client.py": "46cb5bc2d219e52fae411c00c763ecdf19247b99c08f1fb894fc406b43b5a78d",
+    "scripts/lab/multi_pair_shell.py": "c56ee049bf8b777db1558fcc488e423d777fc7323cf1be7113cf6edce24586ce",
+    "scripts/lab/operator_access.py": "4de9a7ec79d01f890bed909e2c68203389825c4a2424cbe948f47f94359b8bb7",
+    "scripts/lab/package_desktop_lab.py": "dff1955bfb723c103176ae1467a7acf79df050607fb6ac7f31e8ef1edee8d88e",
+    "scripts/lab/pairing_https.py": "93e280da62361ff3ee07d222373e014109c35e63716dd4ff8a5fc3035283e7fb",
+    "scripts/lab/split_pair_shell.py": "52255dee2fdeb76ad5ad47add57c6ae2647f16b5d1ad3c9c236a27f336bf565c",
+    "scripts/lab/test_multi_pair_shell.py": "4d005e06442942e4a66f98da9767ca906923ecbdb61e8e827f296235fbd1d34d"
+  },
+  "uncommitted_candidate": true,
+  "unverified": [
+    "independent real operator UIDs in multi-client profile",
+    "multiple application streams on the same QUIC connection; tested extra sibling new connection while original remains open",
+    "hosted CI execution",
+    "production/pilot authorization",
+    "native Linux desktop GUI (Linux clean packaged controller and workers previously passed; not a graphical acceptance)",
+    "sustained multi-client application traffic beyond bounded one-shot held-stream probe",
+    "distinct physical client devices (both GUIs ran independently on one Windows laptop)"
+  ],
+  "worker_sha256": {
+    "linux-amd64": "718a97501b2443624999466ffba09d73e1710b16d71518410a24f6ab67919da9",
+    "windows-amd64": "c2e41f0f7cb4964ad0c71f1d8f901d9237afd68548e11297ff860bb8839b7786"
+  }
+}

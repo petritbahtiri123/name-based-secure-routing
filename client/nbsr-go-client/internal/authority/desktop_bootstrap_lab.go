@@ -173,6 +173,10 @@ func (g *desktopBootstrapLab) approve(code string, fingerprint [32]byte) error {
 func (g *desktopBootstrapLab) issue(wire, csrRaw []byte) ([]byte, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	return g.issueLocked(wire, csrRaw)
+}
+
+func (g *desktopBootstrapLab) issueLocked(wire, csrRaw []byte) ([]byte, error) {
 	n, clockOK := g.readNowLocked()
 	if !clockOK || !g.approved || g.issued || g.withdrawn || n >= g.expires {
 		return nil, ErrBootstrapUnauthorized

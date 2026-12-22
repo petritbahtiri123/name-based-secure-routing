@@ -125,3 +125,68 @@ class TLSLoopbackTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class MultiBridgeTest(unittest.TestCase):
+    def test_multi_submit_pickup_and_cross_owner(self):
+        import hashlib
+        from pairing_https import MultiPairingBridge
+        calls, pending = [], {}
+        grants = {}
+        def backend(message):
+            calls.append(message)
+            if message['Op'] == 'submit':
+                label = chr(ord('B') + len(pending))
+                pending[message['Capability']] = label
+                return {'Op':'pending','Device':label}
+            if message['Op'] == 'take':
+                label = pending.get(message['Capability'])
+                if label != message['Device'] or label not in grants:
+                    return {'Op':'unavailable'}
+                return {'Op':'grant','Device':label,'Service':'service.example','Grant':grants.pop(label),'Epoch':7}
+            return {'Op':'unavailable'}
+        bridge = MultiPairingBridge(backend, capacity=4)
+        for token, expected in ((TOKEN_A,'B'),(TOKEN_B,'C')):
+            self.assertEqual(bridge.handle({'op':'submit','token':token,'pair':PAIR}),{'Op':'pending','Device':expected})
+        self.assertEqual(bridge.handle({'op':'submit','token':TOKEN_A,'pair':PAIR})['Op'],'unavailable')
+        self.assertEqual(bridge.handle({'op':'take','token':TOKEN_B})['Op'],'unavailable')
+        grants['B']='synthetic-b'
+        grants['C']='synthetic-c'
+        self.assertEqual(bridge.handle({'op':'take','token':TOKEN_B,'device':'B'})['Op'],'unavailable')
+        self.assertEqual(bridge.handle({'op':'take','token':TOKEN_B})['Grant'],'synthetic-c')
+        self.assertEqual(bridge.handle({'op':'take','token':TOKEN_B})['Op'],'unavailable')
+        self.assertEqual(bridge.handle({'op':'take','token':TOKEN_A})['Grant'],'synthetic-b')
+        self.assertEqual(calls[0]['Capability'],hashlib.sha256(bytes.fromhex(TOKEN_A)).hexdigest())
+        self.assertNotIn(TOKEN_A,str(calls))
+        for op in ('approve','grant','revoke','pulse','receipts','exit'):
+            self.assertEqual(bridge.handle({'op':op,'token':TOKEN_A})['Op'],'unavailable')
+
+    def test_multi_capacity_concurrent_reservation_and_ambiguous_pickup(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Lock
+        from pairing_https import MultiPairingBridge
+        calls, lock = [], Lock()
+        def backend(message):
+            with lock:
+                calls.append(message)
+                if message['Op']=='submit':
+                    count=sum(x['Op']=='submit' for x in calls)
+                    return {'Op':'pending','Device':chr(ord('B')+count-1)}
+                raise OSError('ambiguous delivery')
+        bridge=MultiPairingBridge(backend,capacity=2)
+        tokens=[f'{i:064x}' for i in range(1,5)]
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            results=list(executor.map(lambda token:bridge.handle({'op':'submit','token':token,'pair':PAIR}),tokens))
+        admitted=[t for t,r in zip(tokens,results) if r['Op']=='pending']
+        self.assertEqual(len(admitted),2)
+        self.assertEqual(sum(x['Op']=='submit' for x in calls),2)
+        for _ in range(2):
+            self.assertEqual(bridge.handle({'op':'take','token':admitted[0]})['Op'],'unavailable')
+        self.assertEqual(sum(x['Op']=='take' for x in calls),1)
+
+    def test_multi_explicit_private_allowlist(self):
+        from pairing_https import private_peer_allowlist
+        self.assertEqual(private_peer_allowlist('10.0.0.1',['10.0.0.2','10.0.0.3']),frozenset({'10.0.0.2','10.0.0.3'}))
+        self.assertEqual(private_peer_allowlist('127.0.0.1',['127.0.0.1']),frozenset({'127.0.0.1'}))
+        for peers in ([],['10.0.0.2','10.0.0.2'],['10.0.0.0/24'],['8.8.8.8'],['127.0.0.1'],'10.0.0.2', ['10.0.0.2']*17):
+            with self.assertRaises(ValueError):
+                private_peer_allowlist('10.0.0.1',peers)

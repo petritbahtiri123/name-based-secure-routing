@@ -32,6 +32,7 @@ type Manager struct {
 	requests        map[requestKey]*requestRecord
 	requestBytes    uint64
 
+	runtimeFreshness FreshnessRequest
 	checkpoint       VerifiedCheckpoint
 	generation       AuthorityGeneration
 	hasCheckpoint    bool

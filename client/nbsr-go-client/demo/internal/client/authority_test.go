@@ -246,3 +246,82 @@ func testAuthorityClient(t *testing.T, options ...fixture.Option) (*fixture.Serv
 	t.Cleanup(func() { _ = client.Close(); server.Close() })
 	return server, client
 }
+
+// Exercise the demo route client using the actual already-enrolled runtime,
+// without exporting a private key to the demo assembly or creating a second provider.
+func TestAuthorityClientUsesEnrolledRuntimeForAllAdmissions(t *testing.T) {
+	server, err := fixture.Start(testfixture.TempDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	request := server.AcquireRequest()
+	r, fresh, checkpoint, clock := runtimeFromFixtureIdentity(t, server)
+	defer r.Close()
+	if _, err = NewAuthorityClientFromRuntime(t.Context(), r, fresh, server.Issuers(), checkpoint, clock); !errors.Is(err, authority.ErrNotReady) {
+		t.Fatal("unactivated runtime accepted", err)
+	}
+	if err = r.StartPersisted(t.Context(), fresh); err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewAuthorityClientFromRuntime(t.Context(), r, fresh, server.Issuers(), checkpoint, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	reservation, err := client.AcquireRoute(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := client.Manager().CaptureGeneration()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = client.Manager().ValidateForNewWork(reservation, snapshot, server.NowUnix()); err != nil {
+		t.Fatal(err)
+	}
+	bad := fresh
+	bad.DeviceID[0] ^= 1
+	if err = r.Refresh(t.Context(), bad); err == nil {
+		t.Fatal("invalid refresh accepted")
+	}
+	if err = client.Manager().ValidateForNewWork(reservation, snapshot, server.NowUnix()); err == nil {
+		t.Fatal("old authority survived failed runtime refresh")
+	}
+}
+
+func runtimeFromFixtureIdentity(t *testing.T, server *fixture.Server) (*authority.ClientRuntime, authority.FreshnessRequest, checkpointVerifier, fixedClock) {
+	t.Helper()
+	request := server.AcquireRequest()
+	fresh := authority.FreshnessRequest{SourceOperator: request.Key.SourceOperator, Profile: request.Key.Profile, DeviceID: request.Device.ID, DeviceGeneration: request.Device.CredentialGeneration, DeadlineUnix: server.NowUnix() + 30}
+	store := authority.NewMemoryEnrollmentStateStore()
+	// This test fixture models a pre-existing verified enrollment. The joined
+	// controller tests separately exercise the actual approval and mTLS enrollment.
+	if err := store.Store(t.Context(), request.Device); err != nil {
+		t.Fatal(err)
+	}
+	clock := fixedClock{server.NowUnix()}
+	checkpoint := checkpointVerifier{claims: server.CheckpointClaims()}
+	r, err := authority.NewHTTPClientRuntime(authority.HTTPRuntimeConfig{
+		Provider:          authority.HTTPProviderConfig{Endpoint: server.Endpoint(), TLSConfig: server.ClientTLSConfig(), SourceOperator: fresh.SourceOperator, Profile: fresh.Profile, Signer: server.DeviceSigner(), ResultIssuers: server.Issuers(), RequestIDs: &requestIDs{}, Options: authority.HTTPProviderOptions{MaxAttempts: 1}, NowUnix: clock.NowUnix},
+		EnrollmentIssuers: server.Issuers(), EnrollmentStore: store, Floors: authority.NewMemoryGenerationFloorStore(1024), Checkpoints: checkpoint, Observer: discardObserver{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, fresh, checkpoint, clock
+}
+
+func TestRequestIDsAcrossFreshSourcesAndByteBoundary(t *testing.T) {
+	seen := make(map[authority.RequestID]bool, 1024)
+	for i := 0; i < 2; i++ {
+		source := &requestIDs{}
+		for j := 0; j < 512; j++ {
+			id, err := source.NewRequestID()
+			if err != nil || id == (authority.RequestID{}) || seen[id] {
+				t.Fatal("request ID repeated across generator or byte boundary", err)
+			}
+			seen[id] = true
+		}
+	}
+}

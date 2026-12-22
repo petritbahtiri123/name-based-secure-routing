@@ -24,6 +24,40 @@ class AdminProfile(NamedTuple):
     port: int
 
 
+class MultiAdminConfig(NamedTuple):
+    listen: str
+    dial: str
+    peers: tuple[str, ...]
+    capacity: int
+    pending_limit: int
+    host: str
+    port: int
+
+
+class MultiAdminProfile(NamedTuple):
+    root: Path
+    listen: str
+    dial: str
+    peers: tuple[str, ...]
+    capacity: int
+    pending_limit: int
+    host: str
+    port: int
+
+
+def parse_multi_admin_config(cfg):
+    from pairing_https import private_peer_allowlist
+    if (type(cfg) is not dict or set(cfg) != {"mode", "listen", "dial", "peers", "capacity", "pending_limit"}
+            or cfg["mode"] != "multi-client-lab" or type(cfg["listen"]) is not str or type(cfg["dial"]) is not str
+            or type(cfg["capacity"]) is not int or type(cfg["pending_limit"]) is not int
+            or not 2 <= cfg["pending_limit"] <= cfg["capacity"] <= 16 or type(cfg["peers"]) is not list):
+        raise ValueError("explicit bounded multi-client lab profile required")
+    _, port = private_endpoints(cfg["listen"], cfg["dial"])
+    host = cfg["listen"].rpartition(":")[0]
+    private_peer_allowlist(host, cfg["peers"])
+    return MultiAdminConfig(cfg["listen"], cfg["dial"], tuple(cfg["peers"]), cfg["capacity"], cfg["pending_limit"], host, port)
+
+
 def load_admin_profile(path):
     """Explicit, single-use, private lab placement; no production configuration."""
     from pairing_https import private_v4, unique_json
@@ -34,7 +68,7 @@ def load_admin_profile(path):
     root = path.parent.resolve(strict=True)
     if root != path.parent or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
         raise ValueError("owned private lab directory required")
-    for name in ("admin.json", "worker", "lab-index.html", "lab-tls.pem", "lab-tls.key"):
+    for name in ("admin.json", "worker", "lab-tls.pem", "lab-tls.key"):
         info = (root / name).lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
             raise ValueError("owned regular lab files required")
@@ -43,6 +77,13 @@ def load_admin_profile(path):
     if path.stat().st_size > 2048 or any(os.path.lexists(root / name) for name in ("control.sock", "manual-shell-proof.json")):
         raise ValueError("fresh single-use lab directory required")
     cfg = unique_json(path.read_bytes())
+    if type(cfg) is dict and cfg.get("mode") == "multi-client-lab":
+        if os.path.lexists(root / "multi-run.lock"):
+            raise ValueError("fresh single-use multi-client profile required")
+        return MultiAdminProfile(root, *parse_multi_admin_config(cfg))
+    index_info = (root / "lab-index.html").lstat()
+    if not stat.S_ISREG(index_info.st_mode) or index_info.st_uid != os.getuid() or index_info.st_mode & 0o022:
+        raise ValueError("owned regular lab index required")
     if not isinstance(cfg, dict) or set(cfg) != {"listen", "dial", "peer"} or not all(isinstance(v, str) for v in cfg.values()):
         raise ValueError("exact private lab placement required")
 
@@ -55,6 +96,14 @@ def load_admin_profile(path):
 
 
 class ClientProfile(NamedTuple):
+    root: Path
+    listen: str
+    dial: str
+    host: str
+    port: int
+
+
+class MultiClientProfile(NamedTuple):
     root: Path
     listen: str
     dial: str
@@ -94,6 +143,9 @@ def load_client_profile(path):
     if cert.is_symlink() or not cert.is_file():
         raise ValueError("provisioned public lab certificate required")
     cfg = unique_json(path.read_bytes())
+    if type(cfg) is dict and set(cfg) == {"mode", "listen", "dial"} and cfg["mode"] == "multi-client-lab" and all(type(cfg[k]) is str for k in ("listen", "dial")):
+        host, port = private_endpoints(cfg["listen"], cfg["dial"])
+        return MultiClientProfile(root, cfg["listen"], cfg["dial"], host, port)
     if not isinstance(cfg, dict) or set(cfg) != {"listen", "dial"} or not all(isinstance(v, str) for v in cfg.values()):
         raise ValueError("exact client lab placement required")
     host, port = private_endpoints(cfg["listen"], cfg["dial"])
@@ -164,6 +216,9 @@ class Worker:
                 raise RuntimeError("Worker failed to shut down cleanly.")
 
 def admin(profile=None, operator_policy=None):
+    if isinstance(profile, MultiAdminProfile):
+        from multi_pair_shell import admin_multi
+        return admin_multi(profile, operator_policy)
     root = ROOT if profile is None else profile.root
     if os.name!="posix" or root.stat().st_uid!=os.getuid() or root.stat().st_mode & 0o077:
         raise RuntimeError("Run only from the owned private Ubuntu lab directory.")
@@ -464,7 +519,11 @@ if __name__=="__main__":
             if len(sys.argv)!=3: raise RuntimeError("Use desktop-https-profile CLIENT_JSON.")
             from pairing_https import HttpsBridgeClient
             profile=load_client_profile(sys.argv[2])
-            client(desktop=True,transport=HttpsBridgeClient(profile.host,profile.port,profile.root/"lab-tls.pem"),profile=profile)
+            if isinstance(profile, MultiClientProfile):
+                from multi_pair_shell import desktop_multi
+                desktop_multi(profile)
+            else:
+                client(desktop=True,transport=HttpsBridgeClient(profile.host,profile.port,profile.root/"lab-tls.pem"),profile=profile)
         else: raise RuntimeError("Use admin, client, desktop, desktop-https or desktop-https-profile.")
     except (RuntimeError,OSError,ValueError,queue.Empty,subprocess.SubprocessError) as e:
         print("NBSR lab: "+str(e),file=sys.stderr)

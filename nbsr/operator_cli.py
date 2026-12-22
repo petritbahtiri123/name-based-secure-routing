@@ -268,6 +268,23 @@ def run_split_admin(profile: str, rbac_policy: str | None = None) -> int:
         return 2
 
 
+def run_desktop_control(binary: str, rbac_policy: str | None = None, gateway_binary: str | None = None) -> int:
+    launcher = Path(__file__).resolve().parents[1] / "scripts" / "lab" / "desktop_control.py"
+    if not launcher.is_file():
+        print("nbsrctl: isolated desktop control lab files unavailable", file=sys.stderr)
+        return 2
+    try:
+        command = [binary]
+        if rbac_policy:
+            command.extend(["--rbac-policy", rbac_policy])
+        if gateway_binary:
+            command.extend(["--gateway-binary", gateway_binary])
+        return subprocess.run([sys.executable, "-B", str(launcher), *command], check=False).returncode
+    except OSError:
+        print("nbsrctl: isolated desktop control lab unavailable", file=sys.stderr)
+        return 2
+
+
 def run_operator_socket(path: str, expected_uid: int) -> int:
     launcher = Path(__file__).resolve().parents[1] / "scripts" / "lab" / "operator_access.py"
     if not launcher.is_file():
@@ -377,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
     get = subs.add_parser("get", allow_abbrev=False)
     get.add_argument("resource", choices=("components",))
     shell_parser = subs.add_parser("shell", allow_abbrev=False)
+    shell_parser.add_argument("--desktop-gateway-binary", help="Explicit signed local gateway executable for one application proof.")
+    shell_parser.add_argument("--desktop-control-binary", help="Explicit private, control-only desktop lab executable (not production).")
     shell_parser.add_argument("--lab-profile", help="Explicit private split-host admin lab profile (not production).")
     shell_parser.add_argument("--rbac-policy", help="Explicit private Linux lab UID policy (service mode).")
     shell_parser.add_argument("--operator-socket", help="Connect the local shell to an isolated Linux RBAC service.")
@@ -433,13 +452,21 @@ def main(argv: list[str] | None = None) -> int:
         return run_fixture("lab-access", args.step, "--config", args.config, "--session", args.session)
     if args.action == "shell":
         if args.operator_socket:
-            if args.lab_profile or args.rbac_policy or args.project:
+            if args.lab_profile or args.desktop_control_binary or args.desktop_gateway_binary or args.rbac_policy or args.project:
                 parser.error("operator socket cannot be combined with a profile or project")
             if args.operator_uid is None or not 0 <= args.operator_uid <= 4294967294:
                 parser.error("operator socket requires its trusted service UID")
             return run_operator_socket(args.operator_socket, args.operator_uid)
         if args.operator_uid is not None:
             parser.error("--operator-uid requires --operator-socket")
+        if args.desktop_gateway_binary and not args.desktop_control_binary:
+            parser.error("desktop gateway requires the private desktop control binary")
+        if args.desktop_control_binary:
+            if args.project or args.lab_profile:
+                parser.error("desktop control lab cannot be combined with another lab profile or project")
+            if args.desktop_gateway_binary:
+                return run_desktop_control(args.desktop_control_binary, args.rbac_policy, args.desktop_gateway_binary)
+            return run_desktop_control(args.desktop_control_binary, args.rbac_policy)
         if args.rbac_policy and not args.lab_profile:
             parser.error("RBAC service requires its private lab profile")
         if args.lab_profile:

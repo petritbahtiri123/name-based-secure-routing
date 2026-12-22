@@ -38,6 +38,14 @@ class ClientProfileTest(unittest.TestCase):
         with self.assertRaises((ValueError, OSError)):
             load_client_profile(self.profile)
 
+    def test_multi_client_profile_is_explicit(self):
+        from split_pair_shell import MultiClientProfile
+        self.write(dict(self.fields,mode='multi-client-lab'))
+        self.assertIsInstance(load_client_profile(self.profile),MultiClientProfile)
+        self.write(dict(self.fields,mode='production'))
+        with self.assertRaises(ValueError):
+            load_client_profile(self.profile)
+
 
 if __name__ == "__main__":
     unittest.main()

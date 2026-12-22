@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import secrets
 import socket
+from socketserver import ThreadingMixIn
 import ssl
 import stat
 import threading
@@ -93,6 +94,105 @@ class PairingBridge:
             return dict(UNAVAILABLE)
 
 
+class MultiPairingBridge:
+    """Bounded opt-in bridge. The Go authority owns verified device state.
+
+    Tokens convey pickup ownership only; the signed identity and grant are
+    verified by the existing backend. A caller cannot supply a device label.
+    """
+
+    def __init__(self, local, *, capacity=4, loopback=False):
+        if type(capacity) is not int or not 2 <= capacity <= 16:
+            raise ValueError("bounded multi-client capacity required")
+        self._local = local
+        self._capacity = capacity
+        self._loopback = loopback is True
+        self._lock = threading.Lock()
+        # Each digest is reserved, pending (label), busy, or spent. Never
+        # reuse an ambiguous reservation within this bounded installation.
+        self._owners = {}
+        self._labels = set()
+        self._busy = set()
+
+    def handle(self, request):
+        if type(request) is not dict:
+            return dict(UNAVAILABLE)
+        op = request.get("op")
+        if op == "ready" and set(request) == {"op"}:
+            try:
+                result = self._local({"Op": "ready"})
+                required = {"Op", "Server", "Issuer", "Installation", "PageDigest", "Instance"}
+                if type(result) is not dict or result.get("Op") != "ready" or not required <= set(result):
+                    return dict(UNAVAILABLE)
+                if self._loopback:
+                    required.add("Endpoint")
+                return {key: result[key] for key in required}
+            except Exception:
+                return dict(UNAVAILABLE)
+        if op not in ("submit", "take"):
+            return dict(UNAVAILABLE)
+        keys = {"op", "token", "pair"} if op == "submit" else {"op", "token"}
+        token = request.get("token")
+        if set(request) != keys or type(token) is not str or not re.fullmatch(r"[0-9a-f]{64}", token):
+            return dict(UNAVAILABLE)
+        digest = hashlib.sha256(bytes.fromhex(token)).hexdigest()
+        if op == "submit":
+            if type(request["pair"]) is not dict:
+                return dict(UNAVAILABLE)
+            with self._lock:
+                if digest in self._owners or len(self._owners) >= self._capacity:
+                    return dict(UNAVAILABLE)
+                self._owners[digest] = None
+            # Local IPC may block. Only reserve state under the bridge lock.
+            try:
+                result = self._local({"Op": "submit", "Pair": request["pair"], "Capability": digest})
+            except Exception:
+                return dict(UNAVAILABLE)
+            with self._lock:
+                if type(result) is dict and result.get("Op") == "unavailable":
+                    self._owners.pop(digest, None)
+                    return dict(UNAVAILABLE)
+                label = result.get("Device") if type(result) is dict and result.get("Op") == "pending" else None
+                if type(label) is not str or not re.fullmatch(r"[B-Q]", label) or label in self._labels:
+                    return dict(UNAVAILABLE)
+                self._labels.add(label)
+                self._owners[digest] = label
+                return {"Op": "pending", "Device": label}
+        with self._lock:
+            label = self._owners.get(digest)
+            if label is None or digest in self._busy:
+                return dict(UNAVAILABLE)
+            self._busy.add(digest)
+        try:
+            result = self._local({"Op": "take", "Device": label, "Capability": digest})
+        except Exception:
+            result = None
+        with self._lock:
+            self._busy.discard(digest)
+            if type(result) is dict and result.get("Op") == "unavailable":
+                return dict(UNAVAILABLE)  # operator may not have granted yet
+            self._owners[digest] = None  # possible delivery: never retry
+            if (type(result) is dict and result.get("Op") == "grant" and result.get("Device") == label
+                    and result.get("Service") == "service.example" and type(result.get("Grant")) is str
+                    and 0 < len(result["Grant"]) <= 8192 and type(result.get("Epoch")) is int and result["Epoch"] > 0):
+                allowed = {"Op", "Device", "Service", "Grant", "Epoch", "Revision", "At"}
+                return {key: value for key, value in result.items() if key in allowed}
+            return dict(UNAVAILABLE)
+
+
+def private_peer_allowlist(host, peers):
+    """Explicit private addresses only; no wildcard, CIDR, or loopback mixing."""
+    host = private_v4(host)
+    if type(peers) not in (list, tuple) or not 1 <= len(peers) <= 16:
+        raise ValueError("bounded explicit peer list required")
+    if any(type(peer) is not str for peer in peers):
+        raise ValueError("private IPv4 peer required")
+    allowed = frozenset(private_v4(peer) for peer in peers)
+    if len(allowed) != len(peers) or any(ipaddress.IPv4Address(peer).is_loopback != ipaddress.IPv4Address(host).is_loopback for peer in allowed):
+        raise ValueError("duplicate or mixed peer scope")
+    return allowed
+
+
 def private_v4(value):
     address = ipaddress.IPv4Address(value)
     private = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")
@@ -133,6 +233,54 @@ class PrivateServer(HTTPServer):
         except (OSError, ValueError):
             raw.close()
             raise
+
+
+class MultiPrivateServer(ThreadingMixIn, HTTPServer):
+    """Bounded concurrent private TLS pairing; source filter before TLS."""
+    daemon_threads = False
+    block_on_close = True
+
+    def __init__(self, address, allowed_peers, context, bridge, *, worker_limit=4):
+        host, port = address
+        host = private_v4(host)
+        self.allowed_peers = private_peer_allowlist(host, allowed_peers)
+        if not 0 <= port <= 65535 or (port and port < 1024):
+            raise ValueError("nonprivileged lab port required")
+        if type(worker_limit) is not int or not 2 <= worker_limit <= 16:
+            raise ValueError("bounded pairing worker limit required")
+        self.context, self.bridge = context, bridge
+        self._slots = threading.BoundedSemaphore(worker_limit)
+        super().__init__((host, port), Handler)
+
+    def get_request(self):
+        raw, peer = super().get_request()
+        if peer[0] not in self.allowed_peers:
+            raw.close()
+            raise OSError("peer outside lab")
+        raw.settimeout(5)
+        return raw, peer
+
+    def process_request(self, request, address):
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            self._slots.release()
+            self.shutdown_request(request)
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            try:
+                verified = self.context.wrap_socket(request, server_side=True)
+            except (OSError, ValueError):
+                request.close()
+                return
+            super().process_request_thread(verified, address)
+        finally:
+            self._slots.release()
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -1,0 +1,22 @@
+{
+  "name": "Linux protected desktop (lab)",
+  "on": {"push": {"branches": ["codex/nbsr-v3-wp0-wp1"]}, "pull_request": {}, "workflow_dispatch": {}},
+  "permissions": {"contents": "read"},
+  "concurrency": {"group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}", "cancel-in-progress": true},
+  "jobs": {
+    "linux-protected-desktop": {
+      "runs-on": "ubuntu-26.04",
+      "timeout-minutes": 20,
+      "env": {"GOMAXPROCS": "2", "GOTOOLCHAIN": "local", "GOENV": "off", "GOTELEMETRY": "off", "GOWORK": "off"},
+      "steps": [
+        {"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "with": {"persist-credentials": false}},
+        {"uses": "actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97", "with": {"python-version": "3.13.14"}},
+        {"uses": "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e", "with": {"go-version": "1.26.5", "cache": false}},
+        {"name": "Prepare locked authority dependencies", "working-directory": "client/nbsr-go-client", "run": "go mod download -modfile=roadmap-join.mod\ngo mod verify -modfile=roadmap-join.mod"},
+        {"name": "Prepare locked demo dependencies", "working-directory": "client/nbsr-go-client/demo", "run": "go mod download\ngo mod verify"},
+        {"name": "Require native protected identity and restart", "run": "python -B scripts/ci/check_linux_protected.py"},
+        {"name": "Verify lock files unchanged", "run": "git diff --exit-code -- '**/go.mod' '**/go.sum' '**/roadmap-join.mod' '**/roadmap-join.sum'"}
+      ]
+    }
+  }
+}

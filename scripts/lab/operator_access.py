@@ -1,91 +1,308 @@
 """Linux-only, explicitly provisioned operator RBAC for the isolated lab."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import socket
 import stat
 import struct
 import sys
 import threading
+import time
 from types import MappingProxyType
 
 from pairing_https import unique_json
 
 MAX_REQUEST = 1024
 MAX_REPLY = 2048
+MAX_AUDIT_RECORDS = 256
+MAX_AUDIT_BYTES = 256 * 1024
 
 DENIED = {"status": "denied", "message": "Operator access denied."}
 ERROR = {"status": "error", "message": "Operator action could not be verified."}
-READ = frozenset({"help", "status", "receipts", "logs"})
-ADMIN = READ | {"pending", "approve", "grant", "revoke"}
+READ = frozenset({"help", "status", "receipts", "logs", "clients"})
+ADMIN = READ | {"pending", "approve", "grant", "revoke", "pulse"}
+RECOVERY = frozenset({"recovery_request", "recovery_approve", "recovery_execute"})
+ROLES = frozenset({"admin", "auditor", "recovery"})
+RECOVERY_SECONDS = 60
 
 
-def command_action(words):
-    if type(words) is not list or not words or len(words) > 3:
+def device_label(label, multi_client=False):
+    return type(label) is str and (re.fullmatch(r"[B-Q]", label) is not None if multi_client else label == "C")
+
+
+def command_action(words, *, fingerprint_service=None, multi_client=False):
+    if type(words) is not list or not words or len(words) > (4 if fingerprint_service is not None else 3):
         return None
     if any(type(w) is not str or len(w) > 80 for w in words):
         return None
-    if words[0] in READ | {"pending"} and len(words) == 1:
+    if words[0] in (READ - {"clients"}) | {"pending"} and len(words) == 1:
         return words[0]
-    if len(words) == 3 and words[:2] == ["approve", "C"] and re.fullmatch("[0-9]{8}", words[2]):
-        return "approve"
-    if words == ["grant", "C", "service.example"]:
-        return "grant"
-    if words == ["revoke", "C"]:
+    if multi_client and words == ["get", "clients"]:
+        return "clients"
+    if multi_client and len(words) == 2 and words[0] == "pulse" and re.fullmatch(r"0[0-9a-f]{31}", words[1]):
+        return "pulse"
+    if len(words) < 2 or not device_label(words[1], multi_client):
+        return None
+    if multi_client and words[0] == "status" and len(words) == 2:
+        return "status"
+    if fingerprint_service is not None:
+        if len(words) == 4 and words[0] == "approve" and re.fullmatch("[0-9]{8}", words[2]) and re.fullmatch("[0-9a-f]{64}", words[3]):
+            return "approve"
+        if len(words) == 3 and words[0] == "grant" and words[2] == fingerprint_service:
+            return "grant"
+    else:
+        if len(words) == 3 and words[0] == "approve" and re.fullmatch("[0-9]{8}", words[2]):
+            return "approve"
+        if len(words) == 3 and words[0] == "grant" and words[2] == "service.example":
+            return "grant"
+    if len(words) == 2 and words[0] == "revoke":
         return "revoke"
     return None
+
+
+def recovery_action(words, service, multi_client=False):
+    if type(words) is not list or any(type(w) is not str or len(w) > 80 for w in words):
+        return None
+    if len(words) in (4, 5) and words[:2] == ["recover", "request"] and device_label(words[3], multi_client):
+        if (len(words) == 5 and words[2] == "grant" and words[4] == service) or (len(words) == 4 and words[2] == "revoke"):
+            return "recovery_request"
+    if len(words) == 3 and words[0] == "recover" and words[1] in ("approve", "execute") and re.fullmatch("[0-9a-f]{32}", words[2]):
+        return "recovery_" + words[1]
+    return None
+
+
+@dataclass
+class RecoveryIntent:
+    token: str
+    requester: int
+    command: tuple
+    issued: float
+    expires: float
+    approved_by: int | None = None
+
+
+class DurableOperatorAudit:
+    """Bounded, write-ahead audit using an exclusively owned open file.
+
+    An allowed attempt is synced before dispatch; an outcome is synced before
+    success is returned. An unfinished record after restart requires explicit
+    reconciliation, not automatic replay. The caller owns the file/OS lock.
+    """
+
+    def __init__(self, file, validate=None):
+        self.file = file
+        self.validate = validate
+        self.records = []
+        self.pending = None
+        self.file.seek(0)
+        raw = self.file.read(MAX_AUDIT_BYTES + 1)
+        if len(raw) > MAX_AUDIT_BYTES or (raw and not raw.endswith(b"\n")):
+            raise ValueError("incomplete or oversized operator audit")
+        for line in raw.splitlines():
+            record = unique_json(line)
+            if self.pending is None:
+                if type(record) is not dict or "sequence" not in record:
+                    raise ValueError("invalid audit attempt")
+                sequence = record.pop("sequence")
+                if type(sequence) is not int or sequence != len(self.records) + 1:
+                    raise ValueError("invalid audit sequence")
+                self._check_attempt(record)
+                if len(self.records) >= MAX_AUDIT_RECORDS:
+                    raise ValueError("audit capacity exceeded")
+                self.records.append(record)
+                if record["decision"] == "allowed":
+                    self.pending = sequence
+            else:
+                if type(record) is not dict or set(record) != {"sequence", "outcome"} or type(record["sequence"]) is not int or record["sequence"] != self.pending or record["outcome"] not in ("ok", "error"):
+                    raise ValueError("invalid audit outcome")
+                if record["outcome"] == "error":
+                    self.records[-1]["decision"] = "error"
+                self.pending = None
+        if self.pending is not None:
+            raise ValueError("unreconciled operator audit attempt")
+        self.size = len(raw)
+
+    @staticmethod
+    def _check_attempt(record):
+        if type(record) is not dict or type(record.get("action")) is not str:
+            raise ValueError("invalid redacted audit attempt")
+        fields = {"uid", "action", "decision"}
+        if "device" in record:
+            if record["action"] not in {"status", "approve", "grant", "revoke"} | RECOVERY or not device_label(record["device"], True):
+                raise ValueError("invalid redacted device label")
+            fields.add("device")
+        if record["action"] in RECOVERY:
+            fields |= {"recovery_id_sha256", "scope"}
+        if (set(record) != fields
+                or (record["uid"] is not None and (type(record["uid"]) is not int or not 0 <= record["uid"] <= 4294967294))
+                or record["action"] not in ADMIN | RECOVERY | {"invalid"}
+                or record["decision"] not in ("allowed", "denied")
+                or (record["decision"] == "allowed" and (record["uid"] is None or record["action"] == "invalid"))):
+            raise ValueError("invalid redacted audit attempt")
+        if record["action"] in RECOVERY and (type(record["recovery_id_sha256"]) is not str
+                or not re.fullmatch("[0-9a-f]{64}", record["recovery_id_sha256"])
+                or record["scope"] not in ("grant", "revoke", "unknown")
+                or (record["decision"] == "allowed" and record["scope"] == "unknown")):
+            raise ValueError("invalid recovery audit scope")
+
+    def _append(self, record):
+        if self.validate is not None:
+            self.validate()
+        data = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+        end = self.file.seek(0, os.SEEK_END)
+        if end != self.size or end + len(data) > MAX_AUDIT_BYTES or self.file.write(data) != len(data):
+            raise OSError("operator audit storage unavailable")
+        self.file.flush()
+        os.fsync(self.file.fileno())
+        self.size += len(data)
+
+    def begin(self, record):
+        self._check_attempt(record)
+        if self.pending is not None or len(self.records) >= MAX_AUDIT_RECORDS:
+            raise ValueError("operator audit unavailable")
+        sequence = len(self.records) + 1
+        self._append(dict(sequence=sequence, **record))
+        self.records.append(dict(record))
+        if record["decision"] == "allowed":
+            self.pending = sequence
+
+    def finish(self, outcome):
+        if self.pending is None or outcome not in ("ok", "error"):
+            raise ValueError("operator audit outcome unavailable")
+        self._append({"sequence": self.pending, "outcome": outcome})
+        if outcome == "error":
+            self.records[-1]["decision"] = "error"
+        self.pending = None
 
 
 class OperatorAccess:
     """Authorize at the backend on every request, never from shell input."""
 
-    def __init__(self, roles, dispatch, *, max_audit=256):
+    def __init__(self, roles, dispatch, *, max_audit=256, fingerprint_service=None, journal=None, recovery_clock=time.monotonic, multi_client=False):
         if (
             not roles
             or len(roles) > 32
-            or any(type(uid) is not int or not 0 <= uid <= 4294967294 or role not in ("admin", "auditor") for uid, role in roles.items())
+            or any(type(uid) is not int or not 0 <= uid <= 4294967294 or type(role) is not str or role not in ROLES for uid, role in roles.items())
             or not 1 <= max_audit <= 256
+            or type(multi_client) is not bool
+            or (fingerprint_service is not None and (type(fingerprint_service) is not str or not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{0,79}", fingerprint_service)))
         ):
             raise ValueError("bounded explicit operator policy required")
+        if "recovery" in roles.values() and (journal is None or list(roles.values()).count("recovery") < 2 or "admin" not in roles.values()):
+            raise ValueError("recovery requires durable audit and two independently configured recovery UIDs")
         self.roles = MappingProxyType(dict(roles))
         self.dispatch = dispatch
+        self.fingerprint_service = fingerprint_service
+        self.multi_client = multi_client
         self.max_audit = max_audit
-        self.audit = []
+        self.journal = journal
+        self.audit = journal.records if journal is not None else []
+        self.failed = False
+        self.recovery = None
+        self.recovery_clock = recovery_clock
         self.lock = threading.Lock()
 
     def handle(self, uid, message):
         with self.lock:
-            if len(self.audit) >= self.max_audit:
+            if self.failed or len(self.audit) >= self.max_audit:
                 return dict(DENIED)
-            action = command_action(message["command"]) if type(message) is dict and set(message) == {"command"} else None
+            words = message["command"] if type(message) is dict and set(message) == {"command"} else None
+            action = command_action(words, fingerprint_service=self.fingerprint_service, multi_client=self.multi_client)
+            if action is None:
+                action = recovery_action(words, self.fingerprint_service or "service.example", self.multi_client)
             role = self.roles.get(uid) if type(uid) is int else None
-            allowed = action in (ADMIN if role == "admin" else READ if role == "auditor" else ())
+            allowed = action in (ADMIN if role == "admin" else READ if role in ("auditor", "recovery") else ())
+            recovery_token, recovery_scope, now = None, "unknown", None
+            if action in RECOVERY:
+                now = self.recovery_clock()
+                pending = self.recovery
+                if pending is not None and not pending.issued <= now < pending.expires:
+                    self.recovery = pending = None
+                if action == "recovery_request":
+                    recovery_token, recovery_scope = secrets.token_hex(16), words[2]
+                    allowed = role == "recovery" and pending is None
+                else:
+                    recovery_token = words[2]
+                    matches = pending is not None and hmac.compare_digest(pending.token, recovery_token)
+                    if matches:
+                        recovery_scope = pending.command[0]
+                    if action == "recovery_approve":
+                        allowed = role == "recovery" and matches and pending.requester != uid and pending.approved_by is None
+                    else:
+                        allowed = (role == "recovery" and matches and pending.requester == uid and pending.approved_by is not None
+                                   and pending.approved_by != uid and self.roles.get(pending.approved_by) == "recovery")
             record = {
-                "uid": uid if type(uid) is int else None,
+                "uid": uid if type(uid) is int and 0 <= uid <= 4294967294 else None,
                 "action": action or "invalid",
                 "decision": "allowed" if allowed else "denied",
             }
-            self.audit.append(record)
+            if self.multi_client:
+                if action in {"status", "approve", "grant", "revoke"} and len(words) >= 2:
+                    record["device"] = words[1]
+                elif action == "recovery_request":
+                    record["device"] = words[3]
+                elif action in {"recovery_approve", "recovery_execute"} and matches:
+                    record["device"] = pending.command[1]
+            if action in RECOVERY:
+                record.update(recovery_id_sha256=hashlib.sha256(recovery_token.encode("ascii")).hexdigest(), scope=recovery_scope)
+            if self.journal is None:
+                self.audit.append(record)
+            else:
+                try:
+                    self.journal.begin(record)
+                except (OSError, ValueError):
+                    self.failed = True
+                    return dict(ERROR)
             if not allowed:
                 return dict(DENIED)
             try:
-                text = self.dispatch(message["command"])
+                if action == "recovery_request":
+                    self.recovery = RecoveryIntent(recovery_token, uid, tuple(words[2:]), now, now + RECOVERY_SECONDS)
+                    text = f"Recovery request {recovery_token} expires in {RECOVERY_SECONDS}s. Independent approval required."
+                elif action == "recovery_approve":
+                    self.recovery.approved_by = uid
+                    text = "Recovery approved; request owner must execute once before expiry."
+                elif action == "recovery_execute":
+                    # Consume even if the ordinary authority dispatch fails.
+                    command = list(self.recovery.command)
+                    self.recovery = None
+                    text = self.dispatch(command)
+                else:
+                    text = self.dispatch(words)
+                    if action == "help" and role == "recovery" and isinstance(text, str):
+                        service = self.fingerprint_service or "service.example"
+                        label = "DEVICE" if self.multi_client else "C"
+                        text += f" | recover request grant {label} {service} | recover request revoke {label} | recover approve ID | recover execute ID"
                 if not isinstance(text, str) or len(text.encode("utf-8")) > 1024:
                     raise ValueError("unexpected operator response")
-                return {"status": "ok", "message": text}
+                result = {"status": "ok", "message": text}
             except Exception:
+                result = dict(ERROR)
+            if self.journal is not None:
+                try:
+                    self.journal.finish(result["status"])
+                except (OSError, ValueError):
+                    # The action may have happened. Do not report success or
+                    # accept more commands until the audit is reconciled.
+                    self.failed = True
+                    return dict(ERROR)
+            elif result["status"] == "error":
                 record["decision"] = "error"
-                return dict(ERROR)
+            return result
 
 
 @dataclass(frozen=True)
 class OperatorPolicy:
     socket_path: Path
     roles: MappingProxyType
+    audit_path: Path | None = None
 
 
 def owned_directory(path, mode):
@@ -109,7 +326,7 @@ def load_policy(path, private_root):
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 4096:
         raise ValueError("private operator policy required")
     value = unique_json(path.read_bytes())
-    if not isinstance(value, dict) or set(value) != {"socket_dir", "uids"} or not isinstance(value["socket_dir"], str):
+    if not isinstance(value, dict) or set(value) not in ({"socket_dir", "uids"}, {"socket_dir", "uids", "durable_audit"}) or not isinstance(value["socket_dir"], str):
         raise ValueError("invalid operator policy")
     directory = owned_directory(Path(value["socket_dir"]), 0o711)
     if directory == root or root in directory.parents or directory in root.parents:
@@ -119,10 +336,50 @@ def load_policy(path, private_root):
         raise ValueError("bounded explicit UID policy required")
     roles = {}
     for uid, role in raw.items():
-        if not re.fullmatch(r"0|[1-9][0-9]{0,9}", uid) or int(uid) > 4294967294 or role not in ("admin", "auditor"):
+        if not re.fullmatch(r"0|[1-9][0-9]{0,9}", uid) or int(uid) > 4294967294 or type(role) is not str or role not in ROLES:
             raise ValueError("invalid UID role")
         roles[int(uid)] = role
-    return OperatorPolicy(directory / "operator.sock", MappingProxyType(roles))
+    audit_path = None
+    if "durable_audit" in value:
+        if value["durable_audit"] is not True:
+            raise ValueError("explicit durable audit opt-in required")
+        audit_path = root / "operator-audit.jsonl"
+        validate_audit_file(audit_path.lstat())
+    if "recovery" in roles.values() and (audit_path is None or list(roles.values()).count("recovery") < 2 or "admin" not in roles.values()):
+        raise ValueError("recovery requires durable audit and two independent UIDs")
+    return OperatorPolicy(directory / "operator.sock", MappingProxyType(roles), audit_path)
+
+
+def validate_audit_file(info):
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1
+            or info.st_size > MAX_AUDIT_BYTES):
+        raise ValueError("private existing operator audit required")
+
+
+@contextmanager
+def open_operator_audit(path):
+    """Linux open without creation, symlink following or concurrent writers."""
+    import fcntl
+
+    owned_directory(path.parent, 0o700)
+    fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        with os.fdopen(fd, "r+b") as file:
+            fd = None
+            def validate_live():
+                owned_directory(path.parent, 0o700)
+                info = os.fstat(file.fileno())
+                validate_audit_file(info)
+                current = path.lstat()
+                if (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino):
+                    raise ValueError("operator audit file changed")
+            fcntl.flock(file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            validate_live()
+            yield DurableOperatorAudit(file, validate_live)
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 def peer_uid(conn):
@@ -142,12 +399,19 @@ def read_message(conn, limit):
 
 
 @contextmanager
-def serve_operator(policy, dispatch):
+def serve_operator(policy, dispatch, *, fingerprint_service=None, multi_client=False):
+    with (open_operator_audit(policy.audit_path) if policy.audit_path is not None else nullcontext(None)) as journal:
+        with _serve_operator(policy, dispatch, fingerprint_service=fingerprint_service, journal=journal, multi_client=multi_client) as access:
+            yield access
+
+
+@contextmanager
+def _serve_operator(policy, dispatch, *, fingerprint_service=None, journal=None, multi_client=False):
     owned_directory(policy.socket_path.parent, 0o711)
     path = policy.socket_path
     if os.path.lexists(path):
         raise ValueError("operator socket already exists")
-    access = OperatorAccess(policy.roles, dispatch)
+    access = OperatorAccess(policy.roles, dispatch, fingerprint_service=fingerprint_service, journal=journal, multi_client=multi_client)
     stop = threading.Event()
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         listener.bind(str(path))

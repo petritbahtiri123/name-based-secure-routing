@@ -343,20 +343,32 @@ func makeRequest() (authority.AcquireRequest, identity.Signer, ed25519.PrivateKe
 	if err != nil {
 		return authority.AcquireRequest{}, nil, nil, authority.DeviceACPRequestKey{}, err
 	}
-	canonical := []byte("demo route intent for service-a.nbsr.test")
-	intent := authority.RouteIntent{Canonical: canonical, Digest: authority.RouteIntentDigest(sha256.Sum256(canonical)), ServiceIdentity: "nbsr-demo-service-a-v1", SourceOperator: "source.operator", SourceEdge: "source.edge", TargetOperator: "destination.operator", TargetEdges: []string{"destination.edge"}, Transport: "tcp", Port: 8080, RecordSequence: 1, PolicyHash: authority.PolicyDigest(sha256.Sum256([]byte("demo-policy-v1"))), RouteID: [16]byte{1}, LeaseID: [16]byte{2}, ExpiresAt: fixedNow + 300}
-	name, err := resolution.CanonicalizePresentationName("service-a.nbsr.test")
+	request, err := demoRouteTemplate(fixedNow)
 	if err != nil {
 		return authority.AcquireRequest{}, nil, nil, authority.DeviceACPRequestKey{}, err
 	}
-	serviceDigest := authority.ServiceDigest(resolution.DigestCanonicalName(name))
-	key := authority.AuthorityKey{IntentDigest: intent.Digest, ServiceDigest: serviceDigest, SourceOperator: intent.SourceOperator, SourceEdge: intent.SourceEdge, TargetOperator: intent.TargetOperator, TargetEdgeSetDigest: authority.TargetEdgeSetDigest(intent.TargetEdges), Profile: "nbsr-federation-dev-v1", Transport: "tcp", Port: 8080, DeviceID: id, DeviceGeneration: 1, TSGeneration: 2, ProofThumbprint: authority.ProofKeyThumbprint(sha256.Sum256([]byte("demo-proof-v1"))), PolicyHash: intent.PolicyHash, PolicyGeneration: 1, AuthorityGeneration: 7}
+	request.Key.DeviceID, request.Key.DeviceGeneration = id, 1
+	key := request.Key
 	device := identity.DeviceIdentity{ID: id, SourceOperatorID: key.SourceOperator, CredentialGeneration: 1, CredentialNotBefore: fixedNow - 10, CredentialExpiresAt: fixedNow + 600, SigningKey: ref}
-	request := authority.AcquireRequest{Key: key, Intent: intent, Device: device, RequestID: authority.RequestID{1}, DeadlineUnix: fixedNow + 30}
+	request.Device = device
 	var pub [32]byte
 	copy(pub[:], public)
 	record := authority.DeviceACPRequestKey{KID: keyID, PublicKey: pub, Purpose: identity.PurposeDeviceACPRequest, KeyGeneration: 1, DeviceID: id, CredentialGeneration: 1, CredentialNotBefore: device.CredentialNotBefore, CredentialExpiresAt: device.CredentialExpiresAt, SourceOperator: key.SourceOperator, Thumbprint: thumb, NotBefore: fixedNow - 10, ExpiresAt: fixedNow + 600}
 	return request, signer, append(ed25519.PrivateKey(nil), private...), record, nil
+}
+
+// demoRouteTemplate contains only commissioned public service/route inputs.
+// A caller supplies its actual enrolled identity and locally generated proof.
+func demoRouteTemplate(now uint64) (authority.AcquireRequest, error) {
+	canonical := []byte("demo route intent for service-a.nbsr.test")
+	intent := authority.RouteIntent{Canonical: canonical, Digest: authority.RouteIntentDigest(sha256.Sum256(canonical)), ServiceIdentity: "nbsr-demo-service-a-v1", SourceOperator: "source.operator", SourceEdge: "source.edge", TargetOperator: "destination.operator", TargetEdges: []string{"destination.edge"}, Transport: "tcp", Port: 8080, RecordSequence: 1, PolicyHash: authority.PolicyDigest(sha256.Sum256([]byte("demo-policy-v1"))), RouteID: [16]byte{1}, LeaseID: [16]byte{2}, ExpiresAt: now + 300}
+	name, err := resolution.CanonicalizePresentationName("service-a.nbsr.test")
+	if err != nil {
+		return authority.AcquireRequest{}, err
+	}
+	serviceDigest := authority.ServiceDigest(resolution.DigestCanonicalName(name))
+	key := authority.AuthorityKey{IntentDigest: intent.Digest, ServiceDigest: serviceDigest, SourceOperator: intent.SourceOperator, SourceEdge: intent.SourceEdge, TargetOperator: intent.TargetOperator, TargetEdgeSetDigest: authority.TargetEdgeSetDigest(intent.TargetEdges), Profile: "nbsr-federation-dev-v1", Transport: "tcp", Port: 8080, TSGeneration: 2, ProofThumbprint: authority.ProofKeyThumbprint(sha256.Sum256([]byte("demo-proof-v1"))), PolicyHash: intent.PolicyHash, PolicyGeneration: 1, AuthorityGeneration: 7}
+	return authority.AcquireRequest{Key: key, Intent: intent, RequestID: authority.RequestID{1}, DeadlineUnix: now + 30}, nil
 }
 
 type staticDeviceResolver struct{ record authority.DeviceACPRequestKey }

@@ -55,7 +55,23 @@ func (m *Manager) PublishFreshness(ctx context.Context, request FreshnessRequest
 		m.notify([]Event{{Kind: EventFreshnessRejected, Result: CodeBindingMismatch}})
 		return VerifiedCheckpoint{}, ErrBindingMismatch
 	}
+	if runtime, ok := m.provider.(*ClientRuntime); ok {
+		// A Manager cache belongs to a single assigned runtime identity. Recreate
+		// the manager if the runtime ever changes identity or credential generation.
+		if m.hasCheckpoint && (m.runtimeFreshness.DeviceID != request.DeviceID || m.runtimeFreshness.DeviceGeneration != request.DeviceGeneration) {
+			m.mu.Unlock()
+			return VerifiedCheckpoint{}, ErrBindingMismatch
+		}
+		if err := runtime.matchManagerCheckpoint(checkpoint, &request); err != nil {
+			m.mu.Unlock()
+			m.notify([]Event{{Kind: EventFreshnessRejected, Result: errorCode(err)}})
+			return VerifiedCheckpoint{}, err
+		}
+	}
 	events, publishErr := m.publishCheckpointLocked(checkpoint)
+	if _, ok := m.provider.(*ClientRuntime); ok && publishErr == nil {
+		m.runtimeFreshness = request
+	}
 	m.mu.Unlock()
 	m.notify(events)
 	if publishErr != nil {
@@ -148,6 +164,11 @@ func (m *Manager) requireFreshLocked(now uint64) ([]Event, error) {
 			return []Event{{Kind: EventFreshnessExpired, Result: CodeStaleFreshness}}, ErrStaleFreshness
 		}
 		return nil, ErrStaleFreshness
+	}
+	if runtime, ok := m.provider.(*ClientRuntime); ok {
+		if err := runtime.matchManagerCheckpoint(m.checkpoint, &m.runtimeFreshness); err != nil {
+			return nil, err
+		}
 	}
 	return nil, nil
 }

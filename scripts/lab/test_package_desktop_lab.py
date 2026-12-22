@@ -71,3 +71,26 @@ class PackageTest(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+class MultiPackageTest(unittest.TestCase):
+    def test_multi_packages_have_explicit_role_scope_and_no_credentials(self):
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            binary=root/'worker'
+            binary.write_bytes(b'\x7fELF\x02\x01'+bytes(12)+b'\x3e\x00'+bytes(80))
+            sha=hashlib.sha256(binary.read_bytes()).hexdigest()
+            for role in ('admin','client'):
+                target=root/(role+'.zip')
+                build_package('linux-amd64',binary,sha,target,role=role,multi_client=True)
+                with zipfile.ZipFile(target) as z:
+                    manifest=json.loads(z.read('manifest.json'))
+                    self.assertEqual(manifest['mode'],f'isolated-multi-{role}-lab')
+                    self.assertFalse(manifest['pilot_authorized'])
+                    self.assertIn('multi-client-lab',z.read('README.txt').decode())
+                    files=set(z.namelist())
+                    self.assertFalse(files & {'admin.json','client.json','lab-tls.key','lab-tls.pem','operator-rbac.json'})
+                    if role=='admin':
+                        self.assertIn('scripts/lab/multi_pair_shell.py',files)
+                    else:
+                        self.assertIn('multi_pair_shell.py',files)
+                        self.assertNotIn('operator_access.py',files)

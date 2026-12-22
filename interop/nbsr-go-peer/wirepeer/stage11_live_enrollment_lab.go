@@ -43,6 +43,8 @@ var errLiveLab = errors.New("isolated enrollment check failed")
 type liveBinding struct {
 	Leaf          []byte
 	Proof, Digest [32]byte
+	// Optional only for the explicit multi-client lab profile. Legacy signed JSON stays unchanged.
+	Expires int64 `json:",omitempty"`
 }
 type liveSnapshot struct {
 	Installation [16]byte
@@ -61,12 +63,21 @@ type liveLabGate struct {
 	pins         map[[32]byte]liveBinding
 	active       map[[32]byte]map[*context.CancelFunc]bool
 	floor        string
+	capacity     int // zero retains the legacy two-route profile
+	retired      map[[32]byte]bool
 }
 
 func readLiveLabFloor(dir string) (uint64, [32]byte, error) {
+	return readLiveLabFloorBounded(dir, 4)
+}
+
+const splitMultiMaxRevisions = 256
+const splitMultiActivePerDevice = 4
+
+func readLiveLabFloorBounded(dir string, limit int) (uint64, [32]byte, error) {
 	var digest [32]byte
 	rows, err := os.ReadDir(dir)
-	if err != nil || len(rows) == 0 || len(rows) > 4 {
+	if err != nil || limit < 1 || limit > splitMultiMaxRevisions || len(rows) == 0 || len(rows) > limit {
 		return 0, digest, errLiveLab
 	}
 	var highest uint64
@@ -90,14 +101,25 @@ func readLiveLabFloor(dir string) (uint64, [32]byte, error) {
 }
 
 func (g *liveLabGate) apply(s liveSnapshot, signature []byte) error {
+	capacity := 2
+	multi := g.capacity != 0
+	if multi {
+		if g.capacity < 2 || g.capacity > splitMultiMaxDevices || s.Revision > splitMultiMaxRevisions {
+			return errLiveLab
+		}
+		capacity = g.capacity
+	}
+	now := time.Now()
 	raw, err := json.Marshal(s)
 	if err != nil || !ed25519.Verify(g.operator, append([]byte(liveLabTag), raw...), signature) ||
-		s.Installation != g.installation || s.Service != serviceName || len(s.Routes) > 2 ||
-		s.Revision == 0 || s.Expires <= time.Now().Unix() || s.Expires > time.Now().Add(4*time.Minute).Unix() {
+		s.Installation != g.installation || s.Service != serviceName || len(s.Routes) > capacity ||
+		s.Revision == 0 || s.Expires <= now.Unix() || s.Expires > now.Add(4*time.Minute).Unix() {
 		return errLiveLab
 	}
 	next := make(map[[32]byte]liveBinding, len(s.Routes))
-	var seen = make(map[[32]byte]bool)
+	seen := make(map[[32]byte]bool, len(s.Routes))
+	proofs := make(map[[32]byte]bool, len(s.Routes))
+	byDigest := make(map[[32]byte]liveBinding, len(s.Routes))
 	for _, b := range s.Routes {
 		leaf, e := x509.ParseCertificate(b.Leaf)
 		key := sha256.Sum256(b.Leaf)
@@ -105,15 +127,38 @@ func (g *liveLabGate) apply(s liveSnapshot, signature []byte) error {
 			b.Proof == ([32]byte{}) || b.Digest == ([32]byte{}) || next[key].Leaf != nil || seen[b.Digest] {
 			return errLiveLab
 		}
-		seen[b.Digest] = true
+		if multi && (proofs[b.Proof] || b.Expires <= now.Unix() || b.Expires > s.Expires || b.Expires > leaf.NotAfter.Unix()) {
+			return errLiveLab
+		}
+		if !multi && b.Expires != 0 {
+			return errLiveLab
+		}
+		seen[b.Digest], proofs[b.Proof] = true, true
 		b.Leaf = append([]byte(nil), b.Leaf...)
-		next[key] = b
+		next[key], byDigest[b.Digest] = b, b
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	sum := sha256.Sum256(raw)
 	if s.Revision < g.revision || (s.Revision == g.revision && sum != g.checksum) {
 		return errLiveLab
+	}
+	// A grant digest remains bound to exactly the original verified identity/expiry.
+	// Retired grants cannot be revived even by a higher signed lab policy revision.
+	if multi {
+		if s.Revision > g.revision+1 {
+			return errLiveLab
+		}
+		for _, row := range next {
+			if g.retired[row.Digest] || row.Expires <= time.Now().Unix() {
+				return errLiveLab
+			}
+		}
+		for _, old := range g.pins {
+			if row, ok := byDigest[old.Digest]; ok && (row.Proof != old.Proof || !bytes.Equal(row.Leaf, old.Leaf) || row.Expires != old.Expires) {
+				return errLiveLab
+			}
+		}
 	}
 	if s.Revision > g.revision {
 		// Keep the floor separate from policy snapshots, inside the owned test directory.
@@ -128,6 +173,16 @@ func (g *liveLabGate) apply(s liveSnapshot, signature []byte) error {
 		}
 		g.revision, g.checksum = s.Revision, sum
 	}
+	if multi {
+		if g.retired == nil {
+			g.retired = make(map[[32]byte]bool)
+		}
+		for _, old := range g.pins {
+			if !seen[old.Digest] {
+				g.retired[old.Digest] = true
+			}
+		}
+	}
 	g.pins, g.expiry = next, time.Unix(s.Expires, 0)
 	for digest, active := range g.active {
 		if !seen[digest] {
@@ -140,13 +195,21 @@ func (g *liveLabGate) apply(s liveSnapshot, signature []byte) error {
 	return nil
 }
 
+// bindingDeadlineLocked never extends a device's existing grant expiry.
+func (g *liveLabGate) bindingDeadlineLocked(row liveBinding) time.Time {
+	if g.capacity != 0 {
+		return time.Unix(row.Expires, 0)
+	}
+	return g.expiry
+}
+
 func (g *liveLabGate) pool() *x509.CertPool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	p := x509.NewCertPool()
 	if time.Now().Before(g.expiry) {
 		for _, row := range g.pins {
-			if cert, err := x509.ParseCertificate(row.Leaf); err == nil {
+			if cert, err := x509.ParseCertificate(row.Leaf); err == nil && time.Now().Before(g.bindingDeadlineLocked(row)) {
 				p.AddCert(cert)
 			}
 		}
@@ -157,10 +220,13 @@ func (g *liveLabGate) authorize(ctx context.Context, der []byte) (liveBinding, c
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	pin, ok := g.pins[sha256.Sum256(der)]
-	if !ok || !time.Now().Before(g.expiry) {
+	if !ok || !time.Now().Before(g.expiry) || !time.Now().Before(g.bindingDeadlineLocked(pin)) || (g.capacity != 0 && len(g.active[pin.Digest]) >= splitMultiActivePerDevice) {
 		return liveBinding{}, nil, nil, false
 	}
-	bound, cancel := context.WithDeadline(ctx, g.expiry)
+	if g.active == nil {
+		g.active = make(map[[32]byte]map[*context.CancelFunc]bool)
+	}
+	bound, cancel := context.WithDeadline(ctx, g.bindingDeadlineLocked(pin))
 	token := &cancel
 	if g.active[pin.Digest] == nil {
 		g.active[pin.Digest] = make(map[*context.CancelFunc]bool)
@@ -170,6 +236,9 @@ func (g *liveLabGate) authorize(ctx context.Context, der []byte) (liveBinding, c
 		cancel()
 		g.mu.Lock()
 		delete(g.active[pin.Digest], token)
+		if len(g.active[pin.Digest]) == 0 {
+			delete(g.active, pin.Digest)
+		}
 		g.mu.Unlock()
 	}, true
 }
@@ -180,7 +249,7 @@ func (g *liveLabGate) permits(digest [32]byte) bool {
 		return false
 	}
 	for _, p := range g.pins {
-		if p.Digest == digest {
+		if p.Digest == digest && time.Now().Before(g.bindingDeadlineLocked(p)) {
 			return true
 		}
 	}
@@ -339,7 +408,11 @@ func bindLiveGatewayAt(ctx context.Context, g *liveLabGate, addr netip.AddrPort,
 		defer close(ready.done)
 		var wg sync.WaitGroup
 		defer wg.Wait()
-		semaphore := make(chan struct{}, 4)
+		connectionLimit := 4
+		if g.capacity != 0 {
+			connectionLimit = g.capacity * splitMultiActivePerDevice
+		}
+		semaphore := make(chan struct{}, connectionLimit)
 		for {
 			select {
 			case semaphore <- struct{}{}:
@@ -369,7 +442,27 @@ func bindLiveGatewayAt(ctx context.Context, g *liveLabGate, addr netip.AddrPort,
 				p := (ingressPolicy{issuer: issuer[:], proof: b.Proof[:], digest: b.Digest}).routePin()
 				p.dynamicTime = true
 				p.liveClock = func() uint64 { return uint64(time.Now().Unix()) }
-				if servePinnedLocalApplicationWithTrace(request, conn, p, routeHandshakeScope{scope.sourceOperator, scope.sourceEdge, scope.destinationOperator}, bound, origin, g.permits, trace) == nil {
+				result := servePinnedLocalApplicationWithTrace(request, conn, p, routeHandshakeScope{scope.sourceOperator, scope.sourceEdge, scope.destinationOperator}, bound, origin, g.permits, trace)
+				if g.capacity != 0 && request.Err() != nil {
+					// Revocation resets the application stream first. Closing the
+					// connection immediately can mask RESET_STREAM with an ambiguous
+					// application connection close. Give the peer bounded time to
+					// observe the reset; this never restores authorization.
+					select {
+					case <-conn.Context().Done():
+					case <-serving.Done():
+					case <-time.After(2 * time.Second):
+					}
+				} else if result == nil && g.capacity != 0 {
+					// A successful reply can be buffered by QUIC until a human reads it.
+					// Keep only this completed peer until it closes or its original
+					// authorization ends. The existing connection quota and QUIC
+					// idle timeout bound resources; no new stream is admitted here.
+					select {
+					case <-request.Done():
+					case <-conn.Context().Done():
+					}
+				} else if result == nil {
 					select {
 					case <-request.Done():
 					case <-conn.Context().Done():
