@@ -9,9 +9,12 @@ import (
 	"io"
 	"testing"
 	"time"
+
+	"nbsr.local/client/nbsr-go-client/demo/internal/testfixture"
 )
 
 func TestDesktopControlPrivateProcessRealFlow(t *testing.T) {
+	testfixture.UseAliasedTemp(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	inR, inW := io.Pipe()
@@ -25,7 +28,12 @@ func TestDesktopControlPrivateProcessRealFlow(t *testing.T) {
 		t.Helper()
 		var reply desktopReply
 		if err := decoder.Decode(&reply); err != nil {
-			t.Fatal(err)
+			select {
+			case workerErr := <-done:
+				t.Fatalf("worker reply: %v; worker exit: %v", err, workerErr)
+			default:
+				t.Fatal(err)
+			}
 		}
 		return reply
 	}

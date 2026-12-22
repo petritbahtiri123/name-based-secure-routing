@@ -120,6 +120,20 @@ type DesktopLabServer struct {
 
 func DesktopLabNow() uint64 { return uint64(time.Now().Unix()) }
 
+// NewOwnedDesktopTempDir creates a fresh lab-owned directory under the actual
+// OS temp parent. Never use this to repair an existing caller-supplied profile.
+func NewOwnedDesktopTempDir(prefix string) (string, error) {
+	parent, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return "", err
+	}
+	parent, err = filepath.EvalSymlinks(parent)
+	if err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(parent, prefix)
+}
+
 type DesktopLabCommissioning struct {
 	Route       authority.AcquireRequest
 	Pins        [5][32]byte

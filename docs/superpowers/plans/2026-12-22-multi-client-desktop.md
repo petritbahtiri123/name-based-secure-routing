@@ -197,3 +197,23 @@ Before approved push: 12/12 new CI selection/runner contract checks passed. Broa
 22/24 workflows PASS. Project checks: the Rust, Python, node-policy jobs passed; Go Linux and Windows failed after the successful actual multi-client HTTPS and binary regressions. Ubuntu-24.04 failed `TestDesktopLinuxEnrollmentAtomicLifecycle` at line 75 (`authority error 24`); Ubuntu-26.04 native systemd credential proof passed, later authority group failed without per-test diagnostics. Go 1.26.5 `t.TempDir()` creates a child with mode 0777 subject to umask; native isolated reproduction with umask 022 returned exactly the same error. Additional actual Linux key-role tests failed on the same fixture setup. The corrected fixtures explicitly create owned private 0700 subdirectories; the negative cases now first prove their root is accepted. The native focused suite passed 5/5 (34.181 s), including role isolation, root/lock, atomic storage and unsafe-file rejection. The other native authority and provider checks in the preceding run passed, including certificate response time.
 
 Windows CI failed `TestRoadmapDesktopDPAPIPairingAndRestart` at fixture provisioning (`authority error 24`), while GitHub reported the short runner path resolves to a different canonical path. Reuse existing test-only owned path canonicalization across the affected desktop tests; no production alias relaxation. Four Windows test packages cross-compiled offline successfully; actual Windows CI rerun is still required. New checker reports specific PASS/FAIL/SKIP/NOT RUN without accepting incomplete evidence; eight targeted Python checks passed. No runtime storage/transport/crypto changes, no skipped-test workaround, no benchmark alteration. Follow-up candidate remains unpushed.
+
+## Hosted CI follow-up: 5b99eaa (17:55 CET)
+
+22/23 triggered workflows passed. Manual extended checks were not triggered
+by the file-path filter. Native Linux protected desktop passed; all six
+other Project checks jobs passed. Windows Go still failed two private lab
+tests: signed gateway receipt (authority error 24) and worker startup (EOF).
+Both lab paths created their own temporary root under the OS temp alias
+after the earlier test-fixture fix. The exact failures were reproduced using
+a synthetic Unix temp-parent symlink; worker diagnostics exposed authority
+error 24 behind EOF. Resolve the OS temp parent before creating a fresh
+lab-owned directory for both paths, never canonicalize caller-owned
+protected profiles or change the authority path validator. The focused
+RED tests failed for both; GREEN passed both (8.088 s and 0.107 s), including
+one exact HTTP 200 origin receipt and cleanup; three full tagged demo Go
+packages passed (12.205 s, 0.361 s, 0.119 s), go vet passed, and all three
+Windows test executables cross-compiled. Existing Go CI profile selects
+check_desktop_control.py, which runs both regressions in the three packages.
+Native Windows runtime remains unverified until hosted CI; no benchmark,
+release, production policy, or pilot authorization change.

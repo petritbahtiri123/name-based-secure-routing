@@ -16,6 +16,7 @@ func TestDesktopControlSignedGatewayApplicationReceipt(t *testing.T) {
 	if binary == "" {
 		t.Skip("explicit signed lab gateway build required")
 	}
+	testfixture.UseAliasedTemp(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
 	s, err := NewDesktopControlSession(testfixture.TempDir(t))

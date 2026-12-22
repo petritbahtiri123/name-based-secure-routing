@@ -133,7 +133,7 @@ func (s *DesktopControlSession) ProveSignedApplication(ctx context.Context, gate
 	if err = s.client.Manager().ValidateForNewWork(*s.reservation, current, fixture.DesktopLabNow()); err != nil {
 		return receipt, err
 	}
-	dir, err := os.MkdirTemp("", "nbsr-signed-application-")
+	dir, err := fixture.NewOwnedDesktopTempDir("nbsr-signed-application-")
 	if err != nil {
 		return receipt, err
 	}

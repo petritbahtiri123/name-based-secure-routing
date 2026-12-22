@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"nbsr.local/client/nbsr-go-client/demo/internal/client"
+	"nbsr.local/client/nbsr-go-client/demo/internal/fixture"
 	"nbsr.local/client/nbsr-go-client/internal/authority"
 )
 
@@ -103,7 +104,7 @@ func runDesktopControl(ctx context.Context, input io.Reader, output io.Writer) e
 func runDesktopControlWithGateway(ctx context.Context, input io.Reader, output io.Writer, gateway string) error {
 	// Own the entire temporary lab; credentials are not written into the
 	// repository, delivered to the UI, or reused across invocations.
-	directory, err := os.MkdirTemp("", "nbsr-desktop-control-")
+	directory, err := fixture.NewOwnedDesktopTempDir("nbsr-desktop-control-")
 	if err != nil {
 		return err
 	}
