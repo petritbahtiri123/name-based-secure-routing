@@ -50,3 +50,6 @@ For a source scanner, review the reconstructed Rust inputs under each output's
 `b` directory. A repository scan may skip patch files. Evidence checks verify
 the published aggregates and consistency of the retained delivery and cleanup
 records. They cannot independently replay the private VM observations.
+
+The separate [30-minute stability series](../stability28/README.md) includes
+the continuous profile, native source changes and all ten comparison trials.

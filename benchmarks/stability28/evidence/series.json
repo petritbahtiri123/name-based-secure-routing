@@ -1,0 +1,294 @@
+{
+  "binaries": {
+    "destination": [
+      "wp8_interop_server",
+      "637d2d67eb1384af7a40c828c383a05a925b9ce793885dabe9d114adbe331c00"
+    ],
+    "source": [
+      "perf_rust_source",
+      "d17f9357cc43f95b32318125daded770943061dbf800fdeacf974cc7f62c7432"
+    ]
+  },
+  "minutes_sha256": "eaac2d5cccf76f79967fc0e758d7f540ef49a7a940c31f3775e6694c3e08b63a",
+  "profile": {
+    "channels": 9,
+    "clock_bracket_ns": 250000000,
+    "clock_samples": 128,
+    "cpu_max": [
+      100000,
+      100000
+    ],
+    "depth": 1,
+    "memory_max": 536870912,
+    "payload": 1024,
+    "period": 20,
+    "rate": 28000,
+    "same_connection": true,
+    "same_processes": true,
+    "seconds": 1800,
+    "seconds_per_channel": 200,
+    "spin_us": 125,
+    "streams": 12,
+    "tick_ns": 10000000,
+    "warmup": 3,
+    "workers": 1
+  },
+  "release": "dcbbbfdd1d8353c33c37c62384cae5ab358d76c61c999e2348f0e8411b9fa7b1",
+  "scripts": {
+    "bootstrap50.py": "a0303abc568b8d0952e3e7a88d9e03c8623500191e6db427812b70d92682ff92",
+    "common50.py": "70e9a68b394dafddf7272cbf308d1db879d0373d8845cea6a9078765da8fc9e2",
+    "controller50.py": "e9f189e3fa81de13773f598b0bb0b30bba822e5a96c8770b55f5c5d8dc431703",
+    "cpu1-placement.py": "4417e0e4f42e1514e4e2e77f9ff558bc8209ee273ba4ee3560031d1befdf2db4",
+    "guest50.py": "ef60ba7ddb6aa2a7bf9bdf6e85b695fa730b7abc9c5781931bc5828c7669f1c4",
+    "manager_window.py": "4d4a534b06f893abb8a80e6f53362244b9318d1607d7a9df033ac1cfdd6c452c",
+    "monitor50.py": "3f4c731a45abc01b21f02a1ff02cfc0b96f4ce31d36d7a683da356a336d009ee",
+    "q10operator.py": "474ca5fd859c7c7b26e7f73fb02670ae5e75b5439207a4f4925652accfed1f64",
+    "q10ops.py": "3a89fea6f4c44c2bc5bd3502349c6534bec9207a2f4e2c9295b1775fa0d60dae",
+    "q10verify.py": "abd4aaeeae93aee7d2ee01383115e8dc87eed1ce725f3857eef112e841bb1880",
+    "run50.py": "2e9a0a26b45d959e75ccac62a9c0b2df4300cbb80d6f73fd53e7bac327b566d8",
+    "test_live50.py": "df412ca4a7dcc4259f6943c7e657b7e4a979cd82582bcf95a6f0dbaadf47855a",
+    "xdc_entry.py": "cb64aead9827dc0cb949ed3cd09c62d3fff24366be4747b28dc84ff4866481a5"
+  },
+  "trials": [
+    {
+      "cleanup": true,
+      "gaps": 2,
+      "grants": 90,
+      "id": "3e6057e30dda6c64",
+      "live_clock_pairs": 9967,
+      "max_clock_delta_ns": 5673424,
+      "max_grant_age_ns": 120221660,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "45396f9cc30e1695bec97bd16285a2b005917338ecf39e4cf98018968f6ed4a9",
+      "status": "NO-GO",
+      "totals": {
+        "completed": 50399992,
+        "errors": 0,
+        "ge400": 290035,
+        "timeouts": 0,
+        "unissued": 8
+      },
+      "windows": 180000
+    },
+    {
+      "cleanup": true,
+      "gaps": 0,
+      "grants": 90,
+      "id": "36f5f999f2c91da3",
+      "live_clock_pairs": 9858,
+      "max_clock_delta_ns": 5850412,
+      "max_grant_age_ns": 120422017,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "4e8691383bae5bc6f2464f683f7ed446d7feac3089945810de2be099fab551ff",
+      "status": "PASS",
+      "totals": {
+        "completed": 50400000,
+        "errors": 0,
+        "ge400": 297794,
+        "timeouts": 0,
+        "unissued": 0
+      },
+      "windows": 180000
+    },
+    {
+      "cleanup": true,
+      "gaps": 1,
+      "grants": 90,
+      "id": "7c215a3e12052a0a",
+      "live_clock_pairs": 9920,
+      "max_clock_delta_ns": 6331108,
+      "max_grant_age_ns": 122800101,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "07a6bd0902b57ebea269f43dbc59e809f439a26cdcc17337028d960308dd5fa0",
+      "status": "NO-GO",
+      "totals": {
+        "completed": 50399998,
+        "errors": 0,
+        "ge400": 263490,
+        "timeouts": 0,
+        "unissued": 2
+      },
+      "windows": 180000
+    },
+    {
+      "cleanup": true,
+      "gaps": 22,
+      "grants": 90,
+      "id": "5230193017831950",
+      "live_clock_pairs": 9885,
+      "max_clock_delta_ns": 5054026,
+      "max_grant_age_ns": 120888944,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "53ccfe5b870f7555e532b3ddee03415b6fc8d92a262229a92b585e0c1d49f003",
+      "status": "NO-GO",
+      "totals": {
+        "completed": 50399402,
+        "errors": 0,
+        "ge400": 275290,
+        "timeouts": 0,
+        "unissued": 598
+      },
+      "windows": 180000
+    },
+    {
+      "cleanup": true,
+      "gaps": 8,
+      "grants": 90,
+      "id": "a92c9ff1a1cd273e",
+      "live_clock_pairs": 9846,
+      "max_clock_delta_ns": 5841009,
+      "max_grant_age_ns": 120335942,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "2af09ece23770183b2b4d74e0765b8c6d82c6393b74d53d05b490150750dffc9",
+      "status": "NO-GO",
+      "totals": {
+        "completed": 50399853,
+        "errors": 0,
+        "ge400": 266019,
+        "timeouts": 0,
+        "unissued": 147
+      },
+      "windows": 180000
+    },
+    {
+      "cleanup": true,
+      "gaps": 0,
+      "grants": 90,
+      "id": "f07f9771f80e701a",
+      "live_clock_pairs": 9909,
+      "max_clock_delta_ns": 4904686,
+      "max_grant_age_ns": 121245729,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "8fe0eb11f36289828732d9b177783216e689d5c9b973c17893a0f6247081bfde",
+      "status": "PASS",
+      "totals": {
+        "completed": 50400000,
+        "errors": 0,
+        "ge400": 253753,
+        "timeouts": 0,
+        "unissued": 0
+      },
+      "windows": 180000
+    },
+    {
+      "cleanup": true,
+      "gaps": 2,
+      "grants": 90,
+      "id": "7cc5227f785ffb71",
+      "live_clock_pairs": 9860,
+      "max_clock_delta_ns": 5036374,
+      "max_grant_age_ns": 122248761,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "de4f8c144c485e4c08b15b112bf34735cfc60c3f195851ff5a580be667de81c2",
+      "status": "NO-GO",
+      "totals": {
+        "completed": 50399996,
+        "errors": 0,
+        "ge400": 252692,
+        "timeouts": 0,
+        "unissued": 4
+      },
+      "windows": 180000
+    },
+    {
+      "cleanup": true,
+      "gaps": 0,
+      "grants": 90,
+      "id": "31a249db046046f2",
+      "live_clock_pairs": 9871,
+      "max_clock_delta_ns": 5682733,
+      "max_grant_age_ns": 134416735,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "c2b62fcaea0d11e7593697a596282a95d5498af4805934108d86b5700b203cc3",
+      "status": "PASS",
+      "totals": {
+        "completed": 50400000,
+        "errors": 0,
+        "ge400": 273664,
+        "timeouts": 0,
+        "unissued": 0
+      },
+      "windows": 180000
+    },
+    {
+      "cleanup": true,
+      "gaps": 0,
+      "grants": 90,
+      "id": "c8d1364b05fc4a56",
+      "live_clock_pairs": 9899,
+      "max_clock_delta_ns": 4957008,
+      "max_grant_age_ns": 121064935,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "0e0bfe445ee8e34a8ff0a05b9fc25932ae7fd53be40b4e28027dce63c69adf21",
+      "status": "PASS",
+      "totals": {
+        "completed": 50400000,
+        "errors": 0,
+        "ge400": 258218,
+        "timeouts": 0,
+        "unissued": 0
+      },
+      "windows": 180000
+    },
+    {
+      "cleanup": true,
+      "gaps": 0,
+      "grants": 90,
+      "id": "3e3b29a4463dd4a3",
+      "live_clock_pairs": 9841,
+      "max_clock_delta_ns": 5140066,
+      "max_grant_age_ns": 122166714,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "e95708192dc57a61fbbb0ad8b96c760f8802994bdb31bd19ab915ff8b65de830",
+      "status": "PASS",
+      "totals": {
+        "completed": 50400000,
+        "errors": 0,
+        "ge400": 239756,
+        "timeouts": 0,
+        "unissued": 0
+      },
+      "windows": 180000
+    }
+  ]
+}
