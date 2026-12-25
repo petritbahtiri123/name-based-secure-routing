@@ -279,6 +279,11 @@ func TestHeldSupervisorPublicLaneNeverReturnsPrivateFields(t *testing.T) {
 
 func TestHeldSupervisorFrontendRejectsUnpinnedOrAliasedPipes(t *testing.T) {
 	root := idempotencyTestRoot(t)
+	// Go's test-owned leaf mode depends on the runner umask. The real
+	// launcher requires a private 0700 package root; never relax that check.
+	if e := os.Chmod(root, 0700); e != nil {
+		t.Fatal("make owned frontend fixture private", e)
+	}
 	pins := heldSupervisorFrontendPins{Root: root}
 	r, w, e := os.Pipe()
 	if e != nil {
@@ -311,6 +316,15 @@ func TestHeldSupervisorFrontendRejectsUnpinnedOrAliasedPipes(t *testing.T) {
 	if cmd, e := newHeldSupervisorFrontendCommand(t.Context(), pins, "view", "host:0", r, w2); e == nil || cmd != nil {
 		t.Fatal("remote display accepted")
 	}
+	if e := os.Chmod(root, 0755); e != nil {
+		t.Fatal(e)
+	}
+	if cmd, e := newHeldSupervisorFrontendCommand(t.Context(), pins, "headless", "", r, w2); e == nil || cmd != nil {
+		t.Fatal("nonprivate package root accepted")
+	}
+	if e := os.Chmod(root, 0700); e != nil {
+		t.Fatal(e)
+	}
 	cmd, e := newHeldSupervisorFrontendCommand(t.Context(), pins, "headless", "", r, w2)
 	if e != nil || cmd == nil || len(cmd.ExtraFiles) != 2 {
 		t.Fatal("valid public launch unavailable", e)
@@ -329,6 +343,11 @@ func TestHeldSupervisorFrontendLaunchRequiresPublicOnlyMode(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	root := idempotencyTestRoot(t)
+	// Go's test-owned leaf mode depends on the runner umask. The real
+	// launcher requires a private 0700 package root; never relax that check.
+	if e := os.Chmod(root, 0700); e != nil {
+		t.Fatal("make owned frontend fixture private", e)
+	}
 	for name, contents := range map[string]string{"held_desktop_control.py": "# synthetic frontend\n", "pairing_https.py": "# synthetic helper\n"} {
 		if e := os.WriteFile(filepath.Join(root, name), []byte(contents), 0600); e != nil {
 			t.Fatal(e)
