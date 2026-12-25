@@ -19,7 +19,7 @@ func splitMultiGate(t *testing.T, capacity int) (*liveLabGate, func(liveSnapshot
 	if err != nil {
 		t.Fatal(err)
 	}
-	gate := &liveLabGate{installation: randomFixtureID(), operator: pub, floor: t.TempDir(), capacity: capacity}
+	gate := &liveLabGate{installation: randomFixtureID(), operator: pub, floor: ownedWirepeerTestDir(t), capacity: capacity}
 	return gate, func(s liveSnapshot) []byte {
 		raw, err := json.Marshal(s)
 		if err != nil {

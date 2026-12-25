@@ -738,8 +738,8 @@ func newCompactFixtureMode(t *testing.T, disk bool, owners, limit, activeLimit i
 		f.trust.Owners = append(f.trust.Owners, sha256.Sum256([]byte(fmt.Sprintf("compact model owner %d", i))))
 	}
 	if disk {
-		f.store.cpDir = t.TempDir()
-		f.store.anchorDir = t.TempDir()
+		f.store.cpDir = ownedWirepeerTestDir(t)
+		f.store.anchorDir = ownedWirepeerTestDir(t)
 	}
 	f.setClock(10)
 	st := compactState{Install: f.trust.Install, Revision: 1, Clock: f.clock, ClockPin: f.clockPin, Owners: make([]compactOwner, owners), Pending: []compactSigned[compactPair]{}}

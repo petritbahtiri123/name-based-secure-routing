@@ -134,7 +134,7 @@ func commissionedSignedFixture(t *testing.T, n uint8) (compactRetentionProfileV3
 
 func TestAuthorityV3CommissionedFirstGrantCAS(t *testing.T) {
 	p, g, source, operator, floor := commissionedSignedFixture(t, 3)
-	store := authorityV3Store{Dir: t.TempDir()}
+	store := authorityV3Store{Dir: ownedWirepeerTestDir(t)}
 	roster, e := signAuthorityV3Commission(p, floor(1), source)
 	if e != nil {
 		t.Fatal(e)
@@ -313,7 +313,7 @@ func TestAuthorityV3CommissionedFirstGrantCAS(t *testing.T) {
 
 func TestAuthorityV3CommissionedConcurrentAndReserve(t *testing.T) {
 	p, g, source, operator, floor := commissionedSignedFixture(t, 32)
-	store := authorityV3Store{Dir: t.TempDir()}
+	store := authorityV3Store{Dir: ownedWirepeerTestDir(t)}
 	roster, e := signAuthorityV3Commission(p, floor(1), source)
 	if e != nil {
 		t.Fatal(e)
@@ -450,7 +450,7 @@ func TestAuthorityV3CommissionedOpaqueSourceSigner(t *testing.T) {
 	if e != nil || old.Signature != roster.Signature {
 		t.Fatal("signature bytes changed")
 	}
-	store := authorityV3Store{Dir: t.TempDir()}
+	store := authorityV3Store{Dir: ownedWirepeerTestDir(t)}
 	pin, e := store.provisionCommissioned(p, roster, floor(1), g)
 	if e != nil {
 		t.Fatal(e)

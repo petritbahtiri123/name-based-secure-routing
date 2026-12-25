@@ -72,7 +72,7 @@ func exerciseAuthorityV3ActualBoundary(t *testing.T, renewable, blockedTerminal,
 			p.GatewayScope = coldScopeDigest(scope)
 			p.Policy = sha256.Sum256([]byte("stage11-ingress-policy"))
 			gate := &liveLabGate{installation: p.Installation, operator: op, capacity: 4, commissioned: &scope}
-			store := authorityV3Store{Dir: t.TempDir()}
+			store := authorityV3Store{Dir: ownedWirepeerTestDir(t)}
 			if renewable {
 				gate.authorityV3Renewal = &authorityV3RenewableGate{Store: store, Profile: p, Key: gkey}
 			}
@@ -148,7 +148,7 @@ func exerciseAuthorityV3ActualBoundary(t *testing.T, renewable, blockedTerminal,
 				if !renew {
 					clientLifetime = 4 * time.Minute
 				}
-				c, e := makeLiveClientForScope(t.TempDir(), fmt.Sprintf("v3-%d", i), server, clientLifetime, scope)
+				c, e := makeLiveClientForScope(ownedWirepeerTestDir(t), fmt.Sprintf("v3-%d", i), server, clientLifetime, scope)
 				if e != nil {
 					t.Fatal(e)
 				}

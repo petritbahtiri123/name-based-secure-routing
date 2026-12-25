@@ -162,7 +162,7 @@ func startColdRestartWorker(t *testing.T, ctx context.Context, start coldWorkerS
 		t.Fatal(e)
 	}
 	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestColdRestartGatewayWorker$", "-test.count=1")
-	dir := t.TempDir()
+	dir := ownedWirepeerTestDir(t)
 	cmd.Dir = dir
 	cmd.Env = []string{"HOME=" + dir, "TMPDIR=" + dir, "TEMP=" + dir, "TMP=" + dir, coldWorkerEnv + "=1", "GORACE=atexit_sleep_ms=0"}
 	if win := os.Getenv("SystemRoot"); win != "" {

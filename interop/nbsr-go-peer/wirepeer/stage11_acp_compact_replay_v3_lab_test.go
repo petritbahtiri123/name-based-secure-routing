@@ -114,7 +114,7 @@ func TestCompactV3ReplayBound(t *testing.T) {
 }
 func TestCompactV3ReplayStageKeepsPinnedPrefix(t *testing.T) {
 	p := compactV3TestProfile()
-	d := t.TempDir()
+	d := ownedWirepeerTestDir(t)
 	if e := os.Chmod(d, 0700); e != nil {
 		t.Fatal(e)
 	}

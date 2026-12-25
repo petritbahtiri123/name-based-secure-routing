@@ -458,7 +458,7 @@ class HeldClientPackageTest(unittest.TestCase):
     def test_held_client_archive_explicit_no_application_claim(self):
         from package_desktop_lab import verify_held_client_package, prepare_held_client_install
         with TemporaryDirectory() as folder:
-            root=Path(folder)
+            root=Path(folder).resolve(strict=True)  # freshly owned fixture, not a caller-supplied install path
             for platform in ("linux-amd64","windows-amd64"):
                 worker=root/(platform+"-worker")
                 if platform=="linux-amd64":

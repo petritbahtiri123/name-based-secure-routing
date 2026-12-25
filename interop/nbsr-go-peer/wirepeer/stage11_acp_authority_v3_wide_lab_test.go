@@ -124,7 +124,7 @@ func TestAuthorityV3WideReplayStorageBound(t *testing.T) {
 		}
 		st.WideRows[i] = r
 	}
-	store := authorityV3Store{Dir: t.TempDir()}
+	store := authorityV3Store{Dir: ownedWirepeerTestDir(t)}
 	cp, e := store.publish(p, st, key)
 	if e != nil {
 		t.Fatal(e)

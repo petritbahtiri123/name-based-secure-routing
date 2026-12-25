@@ -64,7 +64,7 @@ func TestAuthorityV3DurableRevisionBoundary(t *testing.T) {
 		}
 		initial = append(initial, init)
 	}
-	store := authorityV3Store{Dir: t.TempDir()}
+	store := authorityV3Store{Dir: ownedWirepeerTestDir(t)}
 	pin, e := store.provision(p, initial, floor0, g)
 	if e != nil {
 		t.Fatal(e)
@@ -222,7 +222,7 @@ func TestAuthorityV3DurableRevisionBoundary(t *testing.T) {
 	boundary := st
 	boundary.Revision = compactV3MaxRevision - compactV3TerminalRevisionReserve - 2
 	boundary.Previous = pin
-	bstore := authorityV3Store{Dir: t.TempDir()}
+	bstore := authorityV3Store{Dir: ownedWirepeerTestDir(t)}
 	bpin, e := bstore.publish(p, boundary, g)
 	if e != nil {
 		t.Fatal(e)
@@ -307,7 +307,7 @@ func TestAuthorityV3ReplayStorageBound(t *testing.T) {
 		}
 		st.Rows[i] = r
 	}
-	store := authorityV3Store{Dir: t.TempDir()}
+	store := authorityV3Store{Dir: ownedWirepeerTestDir(t)}
 	pin, e := store.publish(p, st, gateway)
 	if e != nil {
 		t.Fatal(e)

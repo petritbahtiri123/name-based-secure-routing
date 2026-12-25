@@ -40,7 +40,7 @@ func TestAuthorityV3CommissionedActualGate(t *testing.T) {
 			p.GatewayScope = coldScopeDigest(scope)
 			p.Policy = sha256.Sum256([]byte("stage11-ingress-policy"))
 			op := operator.Public().(ed25519.PublicKey)
-			store := authorityV3Store{Dir: t.TempDir()}
+			store := authorityV3Store{Dir: ownedWirepeerTestDir(t)}
 			gate := &liveLabGate{installation: p.Installation, operator: op, capacity: 2, commissioned: &scope, authorityV3Renewal: &authorityV3RenewableGate{Store: store, Profile: p, Key: gkey}}
 			server, e := fixtureLeafUntil(scope.destinationEdge, x509.ExtKeyUsageServerAuth, 4*time.Minute)
 			if e != nil {
@@ -79,7 +79,7 @@ func TestAuthorityV3CommissionedActualGate(t *testing.T) {
 			rows := make([]authorityV3Row, 2)
 			issuedAt := make([]int64, 2)
 			for i := range clients {
-				c, e := makeLiveClientForScope(t.TempDir(), fmt.Sprintf("commissioned-%d", i), server, 4*time.Minute, scope)
+				c, e := makeLiveClientForScope(ownedWirepeerTestDir(t), fmt.Sprintf("commissioned-%d", i), server, 4*time.Minute, scope)
 				if e != nil {
 					t.Fatal(e)
 				}

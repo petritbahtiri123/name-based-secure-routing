@@ -75,7 +75,7 @@ def test_quick_profiles_are_bounded_and_do_not_run_ignored_soak():
     assert compact_v3.argv == (
         "go", "test", "-mod=readonly", "-p=2", "-count=1",
         "-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab",
-        "-run=^TestCompactV3(ProfileIsolation|RevisionAndTerminalReserve|ProtectedReservationStore|StoreConcurrentCAS|ExternalAnchorRejectsInvalidResponse|TypedPromotionTransition|TypedTerminalByteReserve|ReplayExactCodec|ReplayBound|ReplayStageKeepsPinnedPrefix|ReplaySignedCheckpoint|PublishedConfirmationFence|AdmissionNoImplicitBootstrap)$",
+        "-run=^(TestCompactV3(ProfileIsolation|RevisionAndTerminalReserve|ProtectedReservationStore|StoreConcurrentCAS|ExternalAnchorRejectsInvalidResponse|TypedPromotionTransition|TypedTerminalByteReserve|ReplayExactCodec|ReplayBound|ReplayStageKeepsPinnedPrefix|ReplaySignedCheckpoint|PublishedConfirmationFence|AdmissionNoImplicitBootstrap)|TestOwnedWirepeerTestDirCanonicalPrivate)$",
         "-timeout=30s", "./wirepeer",
     )
     authority_v3 = go_tests.pop("go-acp-authority-v3-boundary-test")

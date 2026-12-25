@@ -240,7 +240,7 @@ def command_groups(profile: str) -> list[Command]:
                         "-run=^TestSplitCompactModel", "-timeout=60s", "./wirepeer"), "interop/nbsr-go-peer"),
                     Command("go-acp-compact-v3-reservations-test", ("go", "test", "-mod=readonly", "-p=2", "-count=1",
                         "-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab",
-                        "-run=^TestCompactV3(ProfileIsolation|RevisionAndTerminalReserve|ProtectedReservationStore|StoreConcurrentCAS|ExternalAnchorRejectsInvalidResponse|TypedPromotionTransition|TypedTerminalByteReserve|ReplayExactCodec|ReplayBound|ReplayStageKeepsPinnedPrefix|ReplaySignedCheckpoint|PublishedConfirmationFence|AdmissionNoImplicitBootstrap)$",
+                        "-run=^(TestCompactV3(ProfileIsolation|RevisionAndTerminalReserve|ProtectedReservationStore|StoreConcurrentCAS|ExternalAnchorRejectsInvalidResponse|TypedPromotionTransition|TypedTerminalByteReserve|ReplayExactCodec|ReplayBound|ReplayStageKeepsPinnedPrefix|ReplaySignedCheckpoint|PublishedConfirmationFence|AdmissionNoImplicitBootstrap)|TestOwnedWirepeerTestDirCanonicalPrivate)$",
                         "-timeout=30s", "./wirepeer"), "interop/nbsr-go-peer"),
                     Command("go-acp-authority-v3-boundary-test", ("go", "test", "-mod=readonly", "-p=2", "-count=1",
                         "-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab",

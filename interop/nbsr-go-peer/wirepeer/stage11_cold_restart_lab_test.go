@@ -44,7 +44,7 @@ func TestSplitMultiColdRestartFreshGrant(t *testing.T) {
 			receiptKey := append(ed25519.PrivateKey(nil), g.withdrawalSigner...)
 			defer clear(receiptKey)
 			defer clear(g.withdrawalSigner)
-			journal := t.TempDir()
+			journal := ownedWirepeerTestDir(t)
 			policy := sha256.Sum256([]byte("stage11-ingress-policy"))
 			if g.enableColdJournal(journal, [32]byte(g.operator), policy) == nil || g.enableColdJournal(journal, [32]byte(receiptPub), policy) == nil {
 				t.Fatal("signing roles reused")
@@ -104,7 +104,7 @@ func TestSplitMultiColdRestartFreshGrant(t *testing.T) {
 				}
 			}
 			for i := range clients {
-				clients[i], e = makeLiveClientForScope(t.TempDir(), fmt.Sprintf("device-%d", i), server, time.Minute, scope)
+				clients[i], e = makeLiveClientForScope(ownedWirepeerTestDir(t), fmt.Sprintf("device-%d", i), server, time.Minute, scope)
 				if e != nil {
 					t.Fatal(e)
 				}
@@ -166,13 +166,13 @@ func TestSplitMultiColdRestartFreshGrant(t *testing.T) {
 					t.Fatal("rejected startup authorized use")
 				}
 			}
-			if freshGate(t.TempDir()).restoreColdJournal(journal, anchor) == nil {
+			if freshGate(ownedWirepeerTestDir(t)).restoreColdJournal(journal, anchor) == nil {
 				t.Fatal("missing floor accepted")
 			}
-			if freshGate(g.floor).restoreColdJournal(t.TempDir(), anchor) == nil {
+			if freshGate(g.floor).restoreColdJournal(ownedWirepeerTestDir(t), anchor) == nil {
 				t.Fatal("missing checkpoint accepted")
 			}
-			corrupted := t.TempDir()
+			corrupted := ownedWirepeerTestDir(t)
 			raw, e := os.ReadFile(filepath.Join(journal, coldCheckpointFile))
 			if e != nil {
 				t.Fatal(e)
@@ -302,7 +302,7 @@ func TestSplitMultiColdCheckpointWriteFailure(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer clear(g.withdrawalSigner)
-	dir := t.TempDir()
+	dir := ownedWirepeerTestDir(t)
 	if e = g.enableColdJournal(dir, [32]byte(pub), sha256.Sum256([]byte("policy"))); e != nil {
 		t.Fatal(e)
 	}
@@ -364,7 +364,7 @@ func TestSplitMultiColdRenewableCheckpointWriteFailure(t *testing.T) {
 		t.Fatal(e)
 	}
 	scope := (ingressPolicy{}).routeScope()
-	g := &liveLabGate{installation: installation, operator: pub, floor: t.TempDir(), capacity: 4, commissioned: &scope}
+	g := &liveLabGate{installation: installation, operator: pub, floor: ownedWirepeerTestDir(t), capacity: 4, commissioned: &scope}
 	a := &splitMultiAuthority{registry: registry, gate: g, operator: operator, issuer: issuerKey, grants: make(map[string]*splitMultiAuthorization), capabilities: make(map[string][32]byte), renewal: &renewalLabState{leases: make(map[string]*renewalLabLease), entitlements: make(map[string]int64), usedGrants: make(map[[32]byte]bool), lastUnix: now.Unix()}}
 	g.renewal = a
 	issuer := a.issuer.Public().(ed25519.PublicKey)
@@ -377,7 +377,7 @@ func TestSplitMultiColdRenewableCheckpointWriteFailure(t *testing.T) {
 	defer clear(a.issuer)
 	defer clear(a.operator)
 	a.acpRenewal = &acpRenewalLab{issuer: issuer, pin: receiptPin, policy: policy, candidates: make(map[[32]byte]acpRenewalCandidate)}
-	dir := t.TempDir()
+	dir := ownedWirepeerTestDir(t)
 	if e = g.enableRenewableColdJournal(dir, [32]byte(issuer), policy); e != nil {
 		t.Fatal(e)
 	}
@@ -443,7 +443,7 @@ func TestSplitMultiACPSourceCommitOutcome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, floor := t.TempDir(), t.TempDir()
+	dir, floor := ownedWirepeerTestDir(t), ownedWirepeerTestDir(t)
 	for i := uint64(1); i <= 2; i++ {
 		if err = os.WriteFile(filepath.Join(floor, strconv.FormatUint(i, 10)), body.ACP.Snapshot[:], 0600); err != nil {
 			t.Fatal(err)
@@ -517,7 +517,7 @@ func TestSplitMultiACPColdCommitRecovery(t *testing.T) {
 	msg, _ := coldSigningBytes(b)
 	raw, _ := json.Marshal(coldCheckpoint{Body: b, Signature: [64]byte(ed25519.Sign(gateKey, msg))})
 	anchor := coldPinFor(b, raw)
-	dir, floor, commits := t.TempDir(), t.TempDir(), t.TempDir()
+	dir, floor, commits := ownedWirepeerTestDir(t), ownedWirepeerTestDir(t), ownedWirepeerTestDir(t)
 	if e := writeColdCheckpoint(dir, raw); e != nil {
 		t.Fatal(e)
 	}
@@ -638,7 +638,7 @@ func TestSplitMultiACPSourceWithdrawalOutcome(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	dir := t.TempDir()
+	dir := ownedWirepeerTestDir(t)
 	gp, sp := [32]byte(gatePub), [32]byte(srcPub)
 	if e = PersistRoadmapACPSourceWithdrawalOutcome(dir, a, receipt, gp, sp); e != nil {
 		t.Fatal(e)
@@ -694,7 +694,7 @@ func TestSplitMultiACPWithdrawalCurrentRecovery(t *testing.T) {
 	other := acpSuccessorDecision{Request: req("b"), Owner: h("bowner"), Successor: h("bnext"), Generation: 2, Revision: 4, IssuedAt: uint64(now), Deadline: now + 15}
 	retired := map[[32]byte]bool{d.Request.Previous: true, d.Successor: true, other.Request.Previous: true}
 	body := coldCheckpointBody{Installation: installation, Operator: h("operator"), ReceiptPin: [32]byte(gp), Issuer: h("issuer"), Policy: h("policy"), Scope: coldScopeDigest(scope), Revision: 4, Snapshot: h("marker4"), Renewable: true, Renewals: []acpSuccessorDecision{d, other}, Retired: coldDigests(retired), Current: coldDigests(map[[32]byte]bool{other.Successor: true}), RenewalPins: []coldRenewalPin{{Admission: coldAdmission{Owner: other.Owner, Leaf: other.Request.Device, Proof: other.Request.Proof, Digest: other.Successor, Expires: other.Deadline}, Generation: 2}}}
-	dir, floor, commits, pairs, withdrawals := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	dir, floor, commits, pairs, withdrawals := ownedWirepeerTestDir(t), ownedWirepeerTestDir(t), ownedWirepeerTestDir(t), ownedWirepeerTestDir(t), ownedWirepeerTestDir(t)
 	save := func(b coldCheckpointBody) coldRestartPin {
 		msg, _ := coldSigningBytes(b)
 		raw, _ := json.Marshal(coldCheckpoint{Body: b, Signature: [64]byte(ed25519.Sign(gk, msg))})
@@ -863,7 +863,7 @@ func TestSplitMultiACPActiveHistoryRecovery(t *testing.T) {
 	pins := []coldRenewalPin{owner, other}
 	sort.Slice(pins, func(i, j int) bool { return bytes.Compare(pins[i].Admission.Owner[:], pins[j].Admission.Owner[:]) < 0 })
 	body := coldCheckpointBody{Installation: installation, Operator: h("operator"), ReceiptPin: [32]byte(gatePub), Issuer: h("issuer"), Policy: h("policy"), Scope: coldScopeDigest(scope), Revision: 4, Snapshot: h("marker4"), Renewable: true, Renewals: []acpSuccessorDecision{d1, d2, d3}, RenewalPins: pins, Retired: coldDigests(map[[32]byte]bool{d1.Request.Previous: true, d1.Successor: true, d2.Successor: true}), Current: coldDigests(map[[32]byte]bool{d3.Successor: true, other.Admission.Digest: true})}
-	dir, floor, commits := t.TempDir(), t.TempDir(), t.TempDir()
+	dir, floor, commits := ownedWirepeerTestDir(t), ownedWirepeerTestDir(t), ownedWirepeerTestDir(t)
 	for i := 1; i <= 4; i++ {
 		v := h(fmt.Sprintf("marker%d", i))
 		if e := os.WriteFile(filepath.Join(floor, strconv.Itoa(i)), v[:], 0600); e != nil {

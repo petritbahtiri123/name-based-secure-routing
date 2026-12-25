@@ -26,7 +26,7 @@ func TestCommissionedGatewayRuntimeLaunch(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		dir := filepath.Join(t.TempDir(), "authority-v3")
+		dir := filepath.Join(ownedWirepeerTestDir(t), "authority-v3")
 		if e = os.Mkdir(dir, 0700); e != nil {
 			t.Fatal(e)
 		}
@@ -71,7 +71,7 @@ func TestCommissionedGatewayRuntimeLaunch(t *testing.T) {
 		if _, _, _, e = g.Head([32]byte{0xff}); e == nil {
 			t.Fatal("unknown owner")
 		}
-		client, e := makeLiveClientForScope(t.TempDir(), "unauthorized", server, 4*time.Minute, scope.internal())
+		client, e := makeLiveClientForScope(ownedWirepeerTestDir(t), "unauthorized", server, 4*time.Minute, scope.internal())
 		if e != nil || !client.denied(ctx, address.String()) {
 			t.Fatal("empty roster should deny TLS", e)
 		}

@@ -32,7 +32,7 @@ func compactV3StoreFixture(t *testing.T) (compactRetentionProfileV3, compactV3St
 		t.Fatal(e)
 	}
 	p.Anchor = [32]byte(pub)
-	root := t.TempDir()
+	root := ownedWirepeerTestDir(t)
 	cp, ap := filepath.Join(root, "compact-cp"), filepath.Join(root, "compact-head")
 	if e = os.Mkdir(cp, 0700); e != nil {
 		t.Fatal(e)

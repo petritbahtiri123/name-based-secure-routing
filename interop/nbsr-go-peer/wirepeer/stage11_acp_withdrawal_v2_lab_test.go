@@ -27,7 +27,7 @@ func TestSplitMultiACPInterleavedWithdrawalV2(t *testing.T) {
 			pub, op, _ := ed25519.GenerateKey(nil)
 			issuer, key, _ := ed25519.GenerateKey(nil)
 			scope := (ingressPolicy{}).routeScope()
-			g := &liveLabGate{installation: inst, operator: pub, floor: t.TempDir(), capacity: 4, commissioned: &scope}
+			g := &liveLabGate{installation: inst, operator: pub, floor: ownedWirepeerTestDir(t), capacity: 4, commissioned: &scope}
 			a := &splitMultiAuthority{registry: reg, gate: g, operator: op, issuer: key, grants: map[string]*splitMultiAuthorization{}, capabilities: map[string][32]byte{}, renewal: &renewalLabState{leases: map[string]*renewalLabLease{}, entitlements: map[string]int64{}, usedGrants: map[[32]byte]bool{}, lastUnix: now.Unix()}}
 			g.renewal = a
 			pin, e := g.enableWithdrawalReceipts()
@@ -36,7 +36,7 @@ func TestSplitMultiACPInterleavedWithdrawalV2(t *testing.T) {
 			}
 			policy := sha256.Sum256([]byte("stage11-ingress-policy"))
 			a.acpRenewal = &acpRenewalLab{issuer: issuer, pin: pin, policy: policy, candidates: map[[32]byte]acpRenewalCandidate{}}
-			journal := t.TempDir()
+			journal := ownedWirepeerTestDir(t)
 			if e = g.enableRenewableColdJournal(journal, [32]byte(issuer), policy); e != nil {
 				t.Fatal(e)
 			}
@@ -143,7 +143,7 @@ func TestSplitMultiACPInterleavedWithdrawalV2(t *testing.T) {
 			if g.permits(next.Digest) || !g.permits(bindings[1-target].Digest) {
 				t.Fatal("sibling signed revision removed candidate fence")
 			}
-			if _, e = g.storeACPWithdrawalV2(*old.ACPOwner, t.TempDir()); e == nil {
+			if _, e = g.storeACPWithdrawalV2(*old.ACPOwner, ownedWirepeerTestDir(t)); e == nil {
 				t.Fatal("signed while target still pinned")
 			}
 			if _, e = a.revokeLocked(time.Now(), labels[target]); e != nil {
@@ -153,7 +153,7 @@ func TestSplitMultiACPInterleavedWithdrawalV2(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			terminalDir := t.TempDir()
+			terminalDir := ownedWirepeerTestDir(t)
 			if _, e := g.storeACPWithdrawalV2(*old.ACPOwner, filepath.Join(terminalDir, "absent")); e == nil {
 				t.Fatal("unavailable receipt store returned success")
 			}
@@ -276,7 +276,7 @@ func TestSplitMultiACPOutsideConfirmationV2(t *testing.T) {
 				pub, op, _ := ed25519.GenerateKey(nil)
 				issuer, key, _ := ed25519.GenerateKey(nil)
 				scope := (ingressPolicy{}).routeScope()
-				g := &liveLabGate{installation: inst, operator: pub, floor: t.TempDir(), capacity: 4, commissioned: &scope}
+				g := &liveLabGate{installation: inst, operator: pub, floor: ownedWirepeerTestDir(t), capacity: 4, commissioned: &scope}
 				a := &splitMultiAuthority{registry: reg, gate: g, operator: op, issuer: key, grants: map[string]*splitMultiAuthorization{}, capabilities: map[string][32]byte{}, renewal: &renewalLabState{leases: map[string]*renewalLabLease{}, entitlements: map[string]int64{}, usedGrants: map[[32]byte]bool{}, lastUnix: now.Unix()}}
 				g.renewal = a
 				pin, e := g.enableWithdrawalReceipts()
@@ -285,7 +285,7 @@ func TestSplitMultiACPOutsideConfirmationV2(t *testing.T) {
 				}
 				policy := sha256.Sum256([]byte("stage11-ingress-policy"))
 				a.acpRenewal = &acpRenewalLab{issuer: issuer, pin: pin, policy: policy, candidates: map[[32]byte]acpRenewalCandidate{}}
-				journal := t.TempDir()
+				journal := ownedWirepeerTestDir(t)
 				if e = g.enableRenewableColdJournal(journal, [32]byte(issuer), policy); e != nil {
 					t.Fatal(e)
 				}
@@ -328,8 +328,8 @@ func TestSplitMultiACPOutsideConfirmationV2(t *testing.T) {
 				}
 
 				a.acpRenewal.pendingV2 = make(map[string]*acpPendingV2Confirmation, 4)
-				a.acpRenewal.commitDir = t.TempDir()
-				a.acpRenewal.withdrawalV2Dir = t.TempDir()
+				a.acpRenewal.commitDir = ownedWirepeerTestDir(t)
+				a.acpRenewal.withdrawalV2Dir = ownedWirepeerTestDir(t)
 				source, sourceKey, e := ed25519.GenerateKey(nil)
 				if e != nil {
 					t.Fatal(e)
