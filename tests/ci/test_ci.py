@@ -498,6 +498,14 @@ def test_validator_rejects_privileged_event():
         validate_workflow({"on": {"pull_request_target": {}}})
 
 
+def test_go_job_budget_keeps_full_bounded_profile():
+    workflow = json.loads(Path(".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    job = workflow["jobs"]["go"]
+    assert job["timeout-minutes"] == 30
+    command = next(step for step in job["steps"] if step.get("name") == "Test and vet every Go module")
+    assert command["run"] == "python scripts/ci/check.py go --timeout 300"
+
+
 def test_checked_in_workflows_have_security_contract():
     paths = sorted(Path(".github/workflows").glob("*.yml"))
     assert {"ci.yml", "extended.yml", "demo-lab.yml", "performance-lab.yml"} <= {path.name for path in paths}

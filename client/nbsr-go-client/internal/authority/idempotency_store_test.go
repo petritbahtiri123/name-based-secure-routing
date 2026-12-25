@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -302,6 +303,12 @@ func idempotencyTestRoot(t *testing.T) string {
 	resolved, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		t.Fatalf("resolve owned storage fixture %q: %v", root, err)
+	}
+	if runtime.GOOS != "windows" {
+		// Go's TempDir can inherit the runner's default umask.
+		if err := os.Chmod(resolved, 0700); err != nil {
+			t.Fatalf("protect owned storage fixture: %v", err)
+		}
 	}
 	t.Logf("owned storage fixture: supplied=%q resolved=%q", root, resolved)
 	return resolved

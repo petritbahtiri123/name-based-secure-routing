@@ -53,15 +53,18 @@ failures can occur before an outcome file exists, so inspect the failed step.
 Do not add raw environment dumps, tokens, packet captures or private fixtures.
 
 Concurrency cancels superseded runs for the same workflow/ref. Quick runs have
-seven jobs: two Python (20 minutes each), two Rust (25 each), two Go (20 each),
-and one Node/policy (10). The configured upper bound is 140 aggregate runner
+seven jobs: two Python (20 minutes each), two Rust (25 each), two Go (30 each),
+and one Node/policy (10). The configured upper bound is 160 aggregate runner
 minutes before cancellation/overheads, not an observed duration or price.
 Actual billing depends on GitHub's repository/account plan and runner rates.
 Cold dependency setup may be slower; caches avoid repeated downloads but do not
 cache compiled results. Rust/Go use two build workers, Rust two test threads.
 Commands have explicit timeouts (90â€“600 seconds quick, 1200 manual), with
 process-tree termination on timeout; manual jobs have a 30-minute ceiling.
-No hosted duration or cost has yet been measured for this implementation.
+Go hosted job 9713040 reached the former 20-minute total job cap before all
+commands finished. The 30-minute ceiling allows more time for setup and the
+existing bounded commands without changing individual test or protocol deadlines.
+Actual cost is not established.
 
 ## Local use and troubleshooting
 

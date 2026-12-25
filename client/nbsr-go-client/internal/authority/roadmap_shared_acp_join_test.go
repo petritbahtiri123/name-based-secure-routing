@@ -587,8 +587,12 @@ func testRoadmapSharedACPGrantSelectiveWithdrawal(t *testing.T, renewable, failC
 				t.Fatal(e)
 			}
 			providers := make([]*HTTPProvider, ownerCount)
+			// Bounded, sanitized diagnostics distinguish a verified authority
+			// error from a transport failure on a slow hosted test runner.
+			renewDiagnostics := make([]chan TransportDiagnostic, ownerCount)
 			for i := range providers {
-				providers[i], e = NewHTTPProvider(HTTPProviderConfig{Endpoint: server.URL, TLSConfig: testTLSConfig(t, server), SourceOperator: route.Key.SourceOperator, Profile: route.Key.Profile, Signer: signers[i], ResultIssuers: issuers, RequestIDs: fixedRequestIDSource{value: requests[i].RequestID}, Options: HTTPProviderOptions{MaxAttempts: 1}, NowUnix: clock})
+				renewDiagnostics[i] = make(chan TransportDiagnostic, 4)
+				providers[i], e = NewHTTPProvider(HTTPProviderConfig{Diagnostics: renewDiagnostics[i], Endpoint: server.URL, TLSConfig: testTLSConfig(t, server), SourceOperator: route.Key.SourceOperator, Profile: route.Key.Profile, Signer: signers[i], ResultIssuers: issuers, RequestIDs: fixedRequestIDSource{value: requests[i].RequestID}, Options: HTTPProviderOptions{MaxAttempts: 1}, NowUnix: clock})
 				if e != nil {
 					t.Fatal(e)
 				}
@@ -802,8 +806,21 @@ func testRoadmapSharedACPGrantSelectiveWithdrawal(t *testing.T, renewable, failC
 					lastRenew[i] = RenewRequest{AcquireRequest: req, PreviousGrant: RouteGrantDigest(prior)}
 					pending := lastRenew[i]
 					mu.Unlock()
+					for len(renewDiagnostics[i]) > 0 {
+						<-renewDiagnostics[i]
+					}
 					result, e := providers[i].Renew(ctx, pending)
 					if e != nil {
+						var verified *VerifiedACPSemanticError
+						if errors.As(e, &verified) && verified.Verified() {
+							t.Logf("renew generation=%d owner-index=%d verified-status=%s", generation, i, verified.Status())
+						}
+						select {
+						case hint := <-renewDiagnostics[i]:
+							t.Logf("renew generation=%d owner-index=%d transport-class=%d", generation, i, hint)
+						default:
+							t.Logf("renew generation=%d owner-index=%d no transport diagnostic", generation, i)
+						}
 						return nil, e
 					}
 					mu.Lock()
@@ -1449,7 +1466,15 @@ func testRoadmapSharedACPGrantSelectiveWithdrawal(t *testing.T, renewable, failC
 							return nil
 						}
 					}
-					if e := wirepeer.RoadmapAuthorityV3Joined(ctx, t.TempDir(), [32]byte(issuerPub), ids, target, issue, before, hooks); e != nil {
+					gatewayRoot := idempotencyTestRoot(t)
+					if independentCommissioned {
+						// The source verifies the gateway store's writer ACL. Protect only
+						// this freshly owned fixture before the worker creates its child.
+						if e := setLocalOperatorDirectoryACL(gatewayRoot); e != nil {
+							t.Fatal(e)
+						}
+					}
+					if e := wirepeer.RoadmapAuthorityV3Joined(ctx, gatewayRoot, [32]byte(issuerPub), ids, target, issue, before, hooks); e != nil {
 						t.Fatal("independent V3 actual ACP:", e)
 					}
 					if endurance {
