@@ -1,0 +1,46 @@
+{
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "component": "bounded precommission admission of exact externally pinned candidate identities; only verified signed PoP and exact mTLS peer+fresh request, independently signed operator command, can freeze once after all accepted",
+  "file_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_authority_key_lab_linux.go": "b93001f4074f0c13a8c4378cf305897a8a6f243c448f7242c47552bc899b95b8",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_pre_enrollment_lab.go": "9b1e59053557e7e5585328934cca4244a246fe6d517db363252281e9f8bfe7bc",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_pre_enrollment_lab_test.go": "6a1f1ededc79edc94d6fc8e23cbf67ed17ce63ecc3207825996f9c623c4f95d2",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_pre_enrollment_operator_lab.go": "9663915b574a6a5b5836c4f1d3346f9d4ada9edba7f791f4cfe43068eadf5272",
+    "client/nbsr-go-client/internal/authority/desktop_pairing_http_lab.go": "e25dd73bebe571bf6eac3d2784a6466da514385c4fbd2b92f1b31106bb1ccadb",
+    "client/nbsr-go-client/internal/authority/desktop_systemd_credential_lab.go": "2862825aba3892b053c53bc97dc2def83d01dc7a8fe1dc4a3c1dc70d6ec0c11a",
+    "scripts/ci/check.py": "86c7afc7e6e9f03911e9a7c317917c1fe811cf24817fd3188a12cfb4ec661957",
+    "scripts/ci/check_linux_protected.py": "cfff1b63ec260d13c443af3a76c17138131014998f5459410b05235770cbf40c",
+    "tests/ci/test_ci.py": "933425695623d8ba6e66ce95e029e45d798fa58a93f809711e339e9a910552cc",
+    "tests/ci/test_linux_protected_ci.py": "bb3ae16ebbbb65c6fceef8d2b66f65a721e76e544a4f08b4f9a4a5479f3da466"
+  },
+  "hosted_ci": "NOT RUN; protected profile exact pre-enrollment 3 tests selected",
+  "operator_key_protection": "two separately named systemd-creds user scoped blobs; source component stores only public pins; test owns operator private keys",
+  "red": [
+    "undefined new component",
+    "fixture CredentialGeneration mismatch V3 constraint fixed in test only",
+    "operator command test syntax typo then undefined adapter",
+    "protected admin/auditor purpose names absent (rejected safely); added two explicit distinct lab-purpose names only"
+  ],
+  "remaining": [
+    "real standalone source/pair live mode; source denies ordinary ACP while collecting enrollment; freeze before durable store/anchor/commission",
+    "authenticated grant/revoke across active source control (existing static profile role is trusted local, not authenticated)",
+    "pending/late ACK, restart/rollback, clean install/GUI, physical acceptance separately approved"
+  ],
+  "scope": "isolated laboratory real HTTP2/TLS1.3 mTLS enrollment component (not standalone V3 source/pair integration or pilot)",
+  "snapshot": "local isolated source snapshot (absolute path withheld)",
+  "test_normal_seconds": 5.972,
+  "test_protected_mtls_seconds": 5.88,
+  "test_race_seconds": 7.074,
+  "verified": [
+    "two live TLS1.3 HTTP2 enrollment clients, actual signed enrollment result and assigned identity",
+    "HTTP 403 missing client certificate",
+    "unlisted verified signing key rejected",
+    "wrong code and cross-fingerprint denied",
+    "auditor signed approve/freeze denied",
+    "operator signature wrong key, replay, other instance rejected",
+    "one-use freeze only after both accepted; no application authorization",
+    "32 capacity constructor, 33/duplicate/empty/wrong-public-pin rejected",
+    "old bootstrap/controller and purpose selector pass",
+    "Go vet; 3 Python CI selectors pass"
+  ]
+}

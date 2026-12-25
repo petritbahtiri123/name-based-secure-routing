@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-24T16:06:43.892247+00:00",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "scope": "isolated same-host Ubuntu, real ACP/QUIC, pre-enrolled commissioned profile; no installed GUI or SPHERE",
+  "profile": "authority-retention-v3-commissioned32",
+  "runtime": {
+    "status": "PASS",
+    "commissioned_profile_pinned_by_source": true,
+    "real_source_roster_and_first_grant": true,
+    "protected_opaque_source_signer": true,
+    "frozen_outcome_signature_matches_legacy": true,
+    "verified_authenticated_renewal_and_exact_artifact": true,
+    "source_prepared_and_committed_exact_CAS": true,
+    "source_fresh_readback_before_after": true,
+    "protected_outcome_sign_outside_durable_locks": true,
+    "explicit_single_lineage_terminal_confirmation": true,
+    "wrong_gateway_pin_tampered_receipt_wire_and_sibling_authenticated_request_rejected": true,
+    "repeated_confirm_and_terminal_denied": true,
+    "bad_opaque_outcome_signature_rejected": true
+  },
+  "tests": {
+    "red_compile_missing_runtime_interfaces": "EXPECTED FAIL",
+    "initial_normal_actual_directions": 2,
+    "initial_normal_seconds": 41.765,
+    "final_race_actual_directions": 2,
+    "final_race_combined_seconds": 45.588,
+    "final_normal_and_old_refill_regressions": "PASS",
+    "final_normal_combined_seconds": 76.782,
+    "wirepeer_initial": "FAIL: strict private directory requires umask 077; fixture with ordinary umask rejected as designed",
+    "wirepeer_race_private_umask077": "PASS",
+    "wirepeer_race_seconds": 12.713,
+    "tagged_non_test_go_build_and_vet": "PASS",
+    "CI_selector_assertions": "8 PASS",
+    "hosted_CI": "NOT RUN",
+    "exact_source_reopen_no_restore": true,
+    "sibling_original_stream_continues": true,
+    "gateway_revision": 10
+  },
+  "remaining": {
+    "commissioned_pending_pair_lost_ACK_recovery": "NOT RUN (existing old profile regressions retained)",
+    "commissioned_worker_admin_control_serialization": "NOT RUN",
+    "actual_live_pairing": "NOT RUN",
+    "packaged_worker_Windows_Linux": "NOT RUN",
+    "upgrade_rollback": "NOT RUN",
+    "physical_independent_pilot": "NOT RUN"
+  },
+  "8h": "separate pinned run untouched; 17:00 verified 29 renewals/525 pulses, not final PASS",
+  "file_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_commissioned_lab.go": "8fd859b129be10569ff5d02b893bfe215aab758c86918f794918fb8f78a16518",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_runtime_lab.go": "923cb757f58b27bcbad222aab27bf8521884e39ef9e75663a4a0215471eaad86",
+    "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go": "f84bb19b2bf2f0c9bfa57f372075b031d6e309dedb37e9b68bf26a12b7dd5449",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_outcome_lab.go": "5fd9c4f7f72fb2c4936965fd835b5d139ab88fb385677a75b15133bf618d612b"
+  }
+}

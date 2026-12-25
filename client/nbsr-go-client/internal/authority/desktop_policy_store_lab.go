@@ -38,12 +38,14 @@ const (
 // protocol grant or a gateway admission checkpoint. No private key or raw grant
 // is stored here. The immutable commissioning route is separately pinned.
 type desktopPolicySnapshot struct {
-	Revision    AuthorityGeneration
-	Scope       [32]byte
-	Phase       desktopPolicyPhase
-	Device      identity.DeviceIdentity
-	PublicKey   [32]byte
-	GrantDigest [32]byte
+	Revision         AuthorityGeneration
+	Scope            [32]byte
+	Phase            desktopPolicyPhase
+	Device           identity.DeviceIdentity
+	PublicKey        [32]byte
+	GrantDigest      [32]byte
+	EntitlementStart uint64 `json:",omitempty"`
+	EntitlementUntil uint64 `json:",omitempty"`
 }
 
 type desktopPolicyStore struct {
@@ -113,17 +115,19 @@ func (s *desktopPolicyStore) withStateLock(ctx context.Context, use func() error
 }
 
 func (s *desktopPolicyStore) valid(state desktopPolicySnapshot) bool {
-	if state.Revision == 0 || state.Scope != s.scope {
+	if state.Revision == 0 || state.Scope != s.scope || !validDesktopEntitlement(state.EntitlementStart, state.EntitlementUntil) {
 		return false
 	}
 	if state.Phase == desktopPolicyUnregistered {
-		return state.Device == (identity.DeviceIdentity{}) && state.PublicKey == ([32]byte{}) && state.GrantDigest == ([32]byte{})
+		return state.Device == (identity.DeviceIdentity{}) && state.PublicKey == ([32]byte{}) && state.GrantDigest == ([32]byte{}) && state.EntitlementUntil == 0
 	}
 	if validateEnrollmentDeviceIdentity(state.Device) != nil || state.Device.SourceOperatorID != s.floor.sourceOperator || state.Device.CredentialGeneration != state.Device.SigningKey.Generation || state.PublicKey == ([32]byte{}) || sha256.Sum256(state.PublicKey[:]) != state.Device.SigningKey.Thumbprint {
 		return false
 	}
 	switch state.Phase {
-	case desktopPolicyEnrolled, desktopPolicyAllowed:
+	case desktopPolicyEnrolled:
+		return state.GrantDigest == ([32]byte{}) && state.EntitlementUntil == 0
+	case desktopPolicyAllowed:
 		return state.GrantDigest == ([32]byte{})
 	case desktopPolicyIssued, desktopPolicyRevoking:
 		return state.GrantDigest != ([32]byte{})
@@ -142,6 +146,12 @@ func (s *desktopPolicyStore) transition(current, next desktopPolicySnapshot) boo
 		return false
 	}
 	if current.GrantDigest != ([32]byte{}) && next.GrantDigest != current.GrantDigest {
+		return false
+	}
+	// The explicit deadline is established only by an enrolled->allowed
+	// transition; restart withdrawal clears it, never extends it.
+	sameEntitlement := current.EntitlementStart == next.EntitlementStart && current.EntitlementUntil == next.EntitlementUntil
+	if current.Phase != desktopPolicyEnrolled && !(current.Phase == desktopPolicyAllowed && next.Phase == desktopPolicyEnrolled) && !sameEntitlement {
 		return false
 	}
 	switch current.Phase {
@@ -174,13 +184,20 @@ func (s *desktopPolicyStore) write(ctx context.Context, state desktopPolicySnaps
 	if err != nil || len(raw) > desktopPolicyMaxBytes {
 		return ErrInvalidAuthority
 	}
+	return s.writeAnchored(ctx, state.Revision, raw, anchorPath, desktopPolicyMaxBytes)
+}
+
+func (s *desktopPolicyStore) writeAnchored(ctx context.Context, revision AuthorityGeneration, raw []byte, anchorPath string, maxBytes int) error {
+	if revision == 0 || len(raw) == 0 || len(raw) > maxBytes {
+		return ErrInvalidAuthority
+	}
 	digest := CheckpointDigest(sha256.Sum256(raw))
-	message := s.anchorMessage(state.Revision, digest)
+	message := s.anchorMessage(revision, digest)
 	signature, err := s.signer.Sign(rand.Reader, message, crypto.Hash(0))
 	if err != nil || !ed25519.Verify(s.pin[:], message, signature) {
 		return ErrInvalidAuthority
 	}
-	anchor, err := json.Marshal(SignedGenerationFloor{SourceOperator: s.floor.sourceOperator, Profile: s.floor.profile, Generation: state.Revision, Checkpoint: digest, SignedEvidence: signature})
+	anchor, err := json.Marshal(SignedGenerationFloor{SourceOperator: s.floor.sourceOperator, Profile: s.floor.profile, Generation: revision, Checkpoint: digest, SignedEvidence: signature})
 	if err != nil {
 		return err
 	}
@@ -198,28 +215,38 @@ func (s *desktopPolicyStore) write(ctx context.Context, state desktopPolicySnaps
 	return writeIdempotencySnapshot(anchorPath, anchor)
 }
 
-func (s *desktopPolicyStore) read(anchor SignedGenerationFloor) (desktopPolicySnapshot, error) {
-	var state desktopPolicySnapshot
+func (s *desktopPolicyStore) readAnchored(anchor SignedGenerationFloor, maxBytes int) ([]byte, error) {
 	path, err := validateIdempotencyStorePath(s.statePath)
 	if err != nil {
-		return state, err
+		return nil, err
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return state, ErrFloorInvalid
+		return nil, ErrFloorInvalid
 	}
-	raw, readErr := io.ReadAll(io.LimitReader(f, desktopPolicyMaxBytes+1))
+	raw, readErr := io.ReadAll(io.LimitReader(f, int64(maxBytes)+1))
 	closeErr := f.Close()
-	if readErr != nil || closeErr != nil || len(raw) > desktopPolicyMaxBytes || json.Unmarshal(raw, &state) != nil {
+	if readErr != nil || closeErr != nil || len(raw) > maxBytes || len(raw) == 0 || anchor.Checkpoint != CheckpointDigest(sha256.Sum256(raw)) || !ed25519.Verify(s.pin[:], s.anchorMessage(anchor.Generation, anchor.Checkpoint), anchor.SignedEvidence) {
+		return nil, ErrFloorInvalid
+	}
+	return raw, nil
+}
+
+func (s *desktopPolicyStore) read(anchor SignedGenerationFloor) (desktopPolicySnapshot, error) {
+	var state desktopPolicySnapshot
+	raw, err := s.readAnchored(anchor, desktopPolicyMaxBytes)
+	if err != nil {
+		return desktopPolicySnapshot{}, err
+	}
+	if json.Unmarshal(raw, &state) != nil {
 		return desktopPolicySnapshot{}, ErrFloorInvalid
 	}
 	canonical, err := json.Marshal(state)
-	if err != nil || !bytes.Equal(raw, canonical) || !s.valid(state) || anchor.Generation != state.Revision || anchor.Checkpoint != CheckpointDigest(sha256.Sum256(raw)) || !ed25519.Verify(s.pin[:], s.anchorMessage(anchor.Generation, anchor.Checkpoint), anchor.SignedEvidence) {
+	if err != nil || !bytes.Equal(raw, canonical) || !s.valid(state) || anchor.Generation != state.Revision {
 		return desktopPolicySnapshot{}, ErrFloorInvalid
 	}
 	return state, nil
 }
-
 func provisionDesktopPolicyStore(ctx context.Context, stateDir, anchorDir string, route AcquireRequest, pin [32]byte, signer crypto.Signer) (*desktopPolicyStore, desktopPolicySnapshot, error) {
 	s, err := newDesktopPolicyStore(stateDir, anchorDir, route, pin, signer)
 	if err != nil || ctx == nil {
@@ -302,6 +329,7 @@ func openDesktopPolicyStore(ctx context.Context, stateDir, anchorDir string, rou
 	switch current.Phase {
 	case desktopPolicyAllowed:
 		next.Phase = desktopPolicyEnrolled
+		next.EntitlementStart, next.EntitlementUntil = 0, 0
 	case desktopPolicyIssued:
 		next.Phase = desktopPolicyRevoking
 	}

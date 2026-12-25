@@ -1,0 +1,87 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "working_candidate": true,
+  "approval": "24 December 10:40 Kosovo, Petrit approved compact profile only in lab",
+  "profile": "isolated compact-retention-v3 reservations only, no permission grant or slot release, initial 2\u20134 owner proof gate, 65,536 logical revision ceiling, 32 logical terminal reserve; legacy 256 unchanged",
+  "predecessor_review_archive_sha256": "8003a3c414c3a2430b290664de1c221c2494748599d157b25c71daabb98be151",
+  "tests": [
+    {
+      "name": "Exact compact V3 profile/reservation/store selector",
+      "result": "PASS",
+      "pass_events": 4,
+      "seconds": 0.061,
+      "notes": "Wrong config/role/order/owner, cross-profile pin, checked logical boundary 65,504 then 4 separate terminal reservations to 65,508, full pending/history no growth, no ordinary history dropped, unaffected siblings exact, duplicate terminal no write, overflow, invalid replaced evidence, physical encoded bound. Arithmetic/fixture boundary only, not 65k live grants. Actual private directory signed checkpoint+anchor records, no re-provision, missing/wrong external pin, role mismatch, stale CAS, idempotent file bytes, exclusive writer lock and concurrent two writers exactly one wins, fresh public-only child verifies actual disk. Partial checkpoint publication before anchor and old signed rollback rejected, corrupt/truncated/oversize/extra file denied. No permission restoration."
+    },
+    {
+      "name": "Exact compact V3 race selector",
+      "result": "PASS",
+      "pass_events": 4,
+      "seconds": 1.161
+    },
+    {
+      "name": "Existing exact compaction model selector (shared checked increment only)",
+      "result": "PASS",
+      "pass_events": 26,
+      "seconds": 19.317,
+      "notes": "Model tests include prior bounded/active history/terminal reserve, not live runtime."
+    },
+    {
+      "name": "Tagged wirepeer vet/default",
+      "result": "PASS"
+    },
+    {
+      "name": "CI Python selector + protected Linux tests",
+      "result": "PASS",
+      "tests": 8,
+      "seconds": 0.42
+    }
+  ],
+  "red": [
+    "New profile/allocator API absent",
+    "New protected reservation store API absent",
+    "Extra physical record initially accepted; rejected by final bounded directory inventory",
+    "Dedicated CI selector absent (KeyError)"
+  ],
+  "limitations": [
+    "Reservation state contains only references, no grants or access-decision state. No release/activation API; actual verified ACP source/gateway lineage, trusted signed interval, current/prior lineage/replay and terminal tombstone integration remain. No grant history deletion or fallback.",
+    "Signed local two-directory publication readback and public child under independently retained expected pin; same-host test keys only; no independent time or failure domain, native Windows store not tested. Exclusive local cooperating writer lock; stale lock rejected, no automatic break. Existing cold group-write ancestor policy honored by test private umask; no claim protection against privileged same-host modification.",
+    "No live compaction, no >256 actual gateway logical revisions, no 30/64/8h or package revalidation. Legacy runtime untouched, only pure checked increment reused in test model. No hosted CI, benchmark, SPHERE, production or push."
+  ],
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_profile_v3_lab.go",
+      "sha256": "3aaa765375ab061c3fb52657b9e1bbe31d005a47441fa793b27f6fda1af78442",
+      "bytes": 6912
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_profile_v3_lab_test.go",
+      "sha256": "ddfd6a2a867304cdee7c7e88b89ee133d07e239e4fdaec1074cbc0b760f6a3ab",
+      "bytes": 5594
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_store_v3_lab.go",
+      "sha256": "96c12aa9d78cd447fcba3e65645ca3a9a548c1aa8c33ba2a7e7eeca78a54c878",
+      "bytes": 9726
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_store_v3_lab_test.go",
+      "sha256": "5354de04e680c23939f29d7de963d0505fbf4df3a79c4206e3d4be76e22ef633",
+      "bytes": 8379
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compaction_model_lab_test.go",
+      "sha256": "7a344c2fafe9b366695dacd4b860109e9f11130770859af6157ec25e3f52ad0e",
+      "bytes": 56521
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha256": "c44c72f17d4e68162a78fda858ae9bff45085fb54bd199fd05c72b33fe031c83",
+      "bytes": 36691
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha256": "c053d30bf052e7e6e486913750453c714204520c8de4d0afdc393157a353cc1f",
+      "bytes": 36891
+    }
+  ]
+}

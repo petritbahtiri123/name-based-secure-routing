@@ -7,25 +7,46 @@ package wirepeer
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/x509"
 	"encoding/hex"
+	"fmt"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 )
 
-const splitMultiMaxDevices = 16
+const splitMultiMaxDevices = 32
+
+// Stable numeric ordering preserves legacy handles B-Q and extends with D017-D032.
+func splitMultiLabelOrder(label string) int {
+	if len(label) == 1 && label[0] >= 'B' && label[0] <= 'Q' {
+		return int(label[0] - 'A')
+	}
+	if len(label) == 4 && label[0] == 'D' {
+		n, _ := strconv.Atoi(label[1:])
+		if n >= 17 && n <= splitMultiMaxDevices {
+			return n
+		}
+	}
+	return 0
+}
 
 type splitDeviceStatus struct {
-	Label       string
-	Fingerprint string
-	State       string
+	Label           string
+	Fingerprint     string
+	State           string
+	FullFingerprint string `json:",omitempty"`
+	GrantExpires    int64  `json:",omitempty"`
+	Group           string `json:",omitempty"`
 }
 
 type splitDeviceRow struct {
 	label       string
 	fingerprint [32]byte
 	state       string
+	group       string
 	pair        *liveLabPairing
 }
 
@@ -99,20 +120,24 @@ func (r *splitDeviceRegistry) submit(now time.Time, q splitPairWire) (string, er
 	}
 	// A label is never reused within this bounded installation. Identity lookup
 	// and uniqueness are determined by verified leaf/proof material, not label.
-	label := string(rune('B' + len(r.rows)))
+	index := len(r.rows) + 1
+	label := fmt.Sprintf("D%03d", index)
+	if index <= 16 {
+		label = string(rune('A' + index))
+	}
 	r.rows[label] = &splitDeviceRow{label: label, fingerprint: fingerprint, state: "pending", pair: pair}
 	r.leaves[fingerprint], r.proofs[pair.proof] = true, true
 	return label, nil
 }
 
-func (r *splitDeviceRegistry) approve(now time.Time, label, code string) error {
+func (r *splitDeviceRegistry) approve(now time.Time, label, code string, fingerprint [32]byte) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.advanceLocked(now) {
 		return errLiveLab
 	}
 	row := r.rows[label]
-	if row == nil || row.state != "pending" {
+	if row == nil || row.state != "pending" || subtle.ConstantTimeCompare(row.fingerprint[:], fingerprint[:]) != 1 {
 		return errLiveLab
 	}
 	if !row.pair.approve(now, r.installation, code) {
@@ -126,7 +151,7 @@ func (r *splitDeviceRegistry) approve(now time.Time, label, code string) error {
 }
 
 func (row *splitDeviceRow) status() splitDeviceStatus {
-	return splitDeviceStatus{Label: row.label, Fingerprint: hex.EncodeToString(row.fingerprint[:8]), State: row.state}
+	return splitDeviceStatus{Label: row.label, Fingerprint: hex.EncodeToString(row.fingerprint[:8]), State: row.state, Group: row.group}
 }
 
 func (r *splitDeviceRegistry) status(now time.Time, label string) splitDeviceStatus {
@@ -136,7 +161,11 @@ func (r *splitDeviceRegistry) status(now time.Time, label string) splitDeviceSta
 		return splitDeviceStatus{Label: label, State: "unverified"}
 	}
 	if row := r.rows[label]; row != nil {
-		return row.status()
+		status := row.status()
+		if row.state == "pending" {
+			status.FullFingerprint = hex.EncodeToString(row.fingerprint[:])
+		}
+		return status
 	}
 	return splitDeviceStatus{Label: label, State: "absent"}
 }
@@ -153,6 +182,8 @@ func (r *splitDeviceRegistry) pending(now time.Time) []splitDeviceStatus {
 			statuses = append(statuses, row.status())
 		}
 	}
-	sort.Slice(statuses, func(i, j int) bool { return statuses[i].Label < statuses[j].Label })
+	sort.Slice(statuses, func(i, j int) bool {
+		return splitMultiLabelOrder(statuses[i].Label) < splitMultiLabelOrder(statuses[j].Label)
+	})
 	return statuses
 }

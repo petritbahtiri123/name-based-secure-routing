@@ -1,0 +1,73 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "remote_head": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "remote_diff_scope": "32 distinct benchmark files; no overlap with candidate, no integration yet",
+  "profile": "lab only",
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "sha": "c59700fb7bbd2abf164b8cf08d82574941f4052832cb47b91a6dc9b3064d22ec",
+      "old": "ac5659522019ea25b5aead62c82ca406bccea6dbe4407a3c73c7117d0ebded71"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_promotion_v3_lab.go",
+      "sha": "03d097e0dc0cfdf6b0691ec91b2af277067348f38abe14c0ccd2bfc198cce755",
+      "old": "6f8f8571124fbcb3b043f7ebf857c9352914c880e8c6f35a83112f7d70919d41"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_retirement_v3_lab.go",
+      "sha": "8c799f31e7e0d51333e69fc5353822aaf6161308c4baec1d038aeed5945d722d",
+      "old": null
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha": "09658f5f9e5cfcb60ef0d35f7cdc1ec71031ff2356f36ecb4d3dc109e9cd7805",
+      "old": "27ef88c49b78efe644909c8e7ce79d41c507c443c4a1d66289536a317e0fc9e0"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_retention_gateway_v2_join_test.go",
+      "sha": "3f9ca9a884dfe91840e4c24ed261686880b70a32b52c961fbc5adc508a92e97f",
+      "old": "726e0aba39e1d716edea2c07c35763e4b77e2bb76b6849bf2a791cc27198b91b"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_compact_retirement_v3_lab.go",
+      "sha": "bd42845aa3ccd7b9eb9a19067c75f913eee7365c9caa56b3386f5bb0715011b8",
+      "old": null
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha": "cdfee77e9dde1fc4ffa070369c2b1dacac65227d0bb1127c9700bbcb0fb7829c",
+      "old": "21e2d209472d0e21cb89473f986d00b7e2c7522e88dba797d80391620323561a"
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha": "7b8f8208380aff6b2061495aecdac5fa646a4e644c619e2b4ff6356d2a18f478",
+      "old": "bf3ac8cdb3762d695b633c6ebc1c7a69f20d2d631588097f97d95f6cdddb45d4"
+    }
+  ],
+  "predecessor_backup_sha256": "81ed82b7c3fe5f36c46f0e7a3aa9dd458ee225e71cc16c384660eb149a0a990f",
+  "red": [
+    "initial actual triple required gen4 but fixture only promoted once",
+    "second actual fixture hit single-use pulse channel close twice; changed explicit 3-pulse fixture",
+    "public child initially fixed revision4/5, commit and retention public worker fixed two outcomes; bounded 2 or 6 now"
+  ],
+  "pass": {
+    "actual_three_renewals_per_owner_two_orders": "3 PASS 27.903s",
+    "race": "3 PASS 34.859s",
+    "actual_durable_previous": "3 PASS 14.179s",
+    "actual_refusal": "3 PASS 13.387s",
+    "focused": "14 PASS 0.198s",
+    "vet_both_tagged": "PASS",
+    "default_wirepeer": "PASS",
+    "python_staged": "8 PASS 0.42s"
+  },
+  "actual_disposition": "two independent owners per order, six actual ACP promotions, original W/W/W/M/Q and selective target reset, exact original sibling continuation, two origin requests, V3 revision13, source current durable floor + exact owner generation4, oldest gen2 both expired; actual fresh clock signed same host and public-only child; early expiry-1 cryptographically signed synthetic rejection, wrong nonce/owner/head/source floor/signature/current proof rejected, source/gateway state unchanged; no prune",
+  "not_run": [
+    "exact replay ledger and atomic prune",
+    "actual authoritative V3 >256",
+    "independent time/fault domain",
+    "30 actual V3, 64 authorized streams, real 8h",
+    "stage4 packaging and stage5 pilot",
+    "hosted CI for candidate, no push"
+  ]
+}

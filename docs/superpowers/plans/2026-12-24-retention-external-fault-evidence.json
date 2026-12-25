@@ -1,0 +1,33 @@
+{
+  "active_fault_scope": "both original app streams started; exact source pidfd SIGKILL or caller FIFO EOF; both actual source+gateway pidfds signaled exit; supervisor exited failure, no further admin/gateway control or source TCP listener; no sibling continuity claim during all-role failure",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "binaries_unchanged": true,
+  "file_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "7eb179fc56df540f93ffdf5c459b35674be537e485571174939edb02cf49ba3e",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_pair_external_lab_linux_test.go": "ef8bdc4e98224ac99f9d83c210b24e144b0fa2ddd98e808fd8a7e06a2a37738d",
+    "scripts/ci/check_linux_protected.py": "02241b207771565d3ee1f2eeba2c1389f2761dc599456900f737d1e91761de16",
+    "tests/ci/test_linux_protected_ci.py": "02fe1c0c45945fe58d0db25b1f7fb6ddfd4f176f2e97e953459e1ea8b3a321b1"
+  },
+  "go_vet": "PASS",
+  "hosted_ci": "NOT RUN",
+  "identity": "direct supervisor child via /proc task children, ppid and exact pinned exe SHA verified, pidfd retained and polled; no unrelated kill",
+  "normal": {
+    "external_eof": 25.9,
+    "external_partial": 21.95,
+    "external_source_death": 26.72,
+    "result": "PASS",
+    "total_seconds": 74.58
+  },
+  "partial_scope": "invalid nonloopback gateway origin; verified already-running source PID exited and supervisor failed; gateway never ready, not independent gateway PID observation",
+  "previous_exact_package_evidence": "50f20f38dab4f47f5b96d6816fcbfa7cc6b996999f4ceff67249b9a026862e63",
+  "python_ci": 2,
+  "race": {
+    "external_eof": 30.29,
+    "external_partial": 24.72,
+    "external_source_death": 30.43,
+    "result": "PASS",
+    "total_seconds": 86.48
+  },
+  "scope": "isolated pair/source/gateway Linux loopback fault proof, no selective-revocation claim, no pilot",
+  "snapshot": "local isolated source snapshot (absolute path withheld)"
+}

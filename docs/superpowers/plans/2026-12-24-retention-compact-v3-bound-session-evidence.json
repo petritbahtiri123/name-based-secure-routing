@@ -1,0 +1,39 @@
+{
+  "scope": "lab-only loopback, no benchmark, no physical devices or SPHERE, no push",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "status": "PASS bounded actual QUIC session binding and selective terminal fencing in both directions; independent renewable authority not yet implemented",
+  "synthetic_history": "130 signed prepare/confirm pairs for two preceding terminal owners, rev263 initial actual static bootstrap; not actual renewals",
+  "real_bind_revisions": [
+    264,
+    265
+  ],
+  "real_terminal_revision": 266,
+  "checks": {
+    "actual_binding": "PASS both original streams TLS exporter independently recomputed by client and persisted with session/channel; fresh original grant TLS rejection; duplicate binding refused",
+    "terminal": "PASS both directions, forged signed intent rejected without cancellation, target original remote reset and explicit credit 1, fresh TLS rejection, sibling original Q plus new stream PQ on same connection; 3 total authorized origin requests",
+    "storage_failure": "PASS exact valid terminal intent while writer lock held immediately cancels only target, no published revision advance; exact retry persisted after lock released",
+    "race": "PASS 46.417 s, five top-level tests (six actual directions plus two model cases)",
+    "focused_new_actual": "PASS 5.590 s four directions",
+    "prior_mandatory_admission": "PASS 27.760 s, two top-level tests/four directions",
+    "prior_compact_model": "PASS 0.410 s",
+    "vet": "PASS tagged and default wirepeer and tagged client authority",
+    "exact_ci_go_selector": "PASS 10.297 s, five top-level incl six actual directions and two model cases",
+    "python_ci_selectors": "PASS 8, 64 deselected, 0.29 s; sparse checkout lacked workflow; isolated stage used actual HEAD workflow, copied only selector dependencies. Initial failures were missing stage input, not source assertion.",
+    "hosted_ci": "NOT RUN, no push"
+  },
+  "limitations": [
+    "No source-issued successor renewal on this independent runtime yet",
+    "No independent source/pin/time service, no actual greater-than-256 renewal history yet",
+    "Hard lifetime, 32-owner profile, 64 streams, 8-hour actual validation, packaging and pilot remain",
+    "Terminal persistence failure proven for live process; recovery across failure requires external durable terminal pin"
+  ],
+  "files_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_lab.go": "a0f1d6a350f2814b008e601947596735ce404a9402a6f6c9771e392ac26d96b7",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_gate_lab.go": "b4eecb0d3939a87475d444480a190155de24b60e6850b5426ea9be2ed0611e36",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_gate_lab_test.go": "ca5cae83b2460180c27ebee22542688195382f627b1d208c200fd8400d2d4c14",
+    "interop/nbsr-go-peer/wirepeer/stage11_live_enrollment_lab.go": "9534cfeef6b532aa2d82741079e62b1fdc91623187e29c7c3d20267fe60a9990",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_renewable_lab.go": "5d8229c8b0f3404b2b7e053ac848568a24aa2d5df1f65c8326be3153c9989a7c",
+    "scripts/ci/check.py": "b466969d2e4973f0de66600ba97883ca2667b64349522f386e7a6f9573bb9149",
+    "tests/ci/test_ci.py": "3b7f769dce7e924bb4bc1d3e587e5c677d4763c8a663a608c93433be910af9bc"
+  }
+}

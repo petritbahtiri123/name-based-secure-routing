@@ -1,0 +1,603 @@
+{
+  "remaining": [
+    "Final reviewed source/build hashes and exact runtime SBOM",
+    "Applicable notices, source-access obligations, review receipt",
+    "No release or pilot approval"
+  ],
+  "roles": {
+    "client": {
+      "archive_contains_license": true,
+      "archive_sha256": "2458f8da1304bd161e628e21bd265819c88c3b7b0eba1390ee5c077b108f5536",
+      "cgo_enabled": true,
+      "direct_dynamic_dependencies": [
+        "libc.so.6"
+      ],
+      "embedded_modules": [
+        {
+          "h1": "h1:ui88A53s8MSVYLC56en0KQ17HARk+9986Dn0SBfKNvA=",
+          "license_candidates": [
+            {
+              "bytes": 1091,
+              "name": "github.com/quic-go/quic-go@v0.61.0/LICENSE",
+              "sha256": "77d0b7b53e8abb84cf4dd3f9945a7fdf27044240d2e8023966a721a9a46fe96e"
+            },
+            {
+              "bytes": 1413,
+              "name": "github.com/quic-go/quic-go@v0.61.0/assets/LICENSE.md",
+              "sha256": "2c8d4ff4244edf09d99dcd428d278e47a059d24f0030b38c1ab38e93b1c8030c"
+            }
+          ],
+          "module": "github.com/quic-go/quic-go",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.61.0"
+        },
+        {
+          "h1": "h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/crypto@v0.54.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/crypto@v0.54.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/crypto",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.54.0"
+        },
+        {
+          "h1": "h1:Rw8j/hFzGvJUZwNBXnAtf5sVDVt+65SK2C7IxCxZt5o=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/net@v0.56.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/net@v0.56.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/net",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.56.0"
+        },
+        {
+          "h1": "h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/sys@v0.47.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/sys@v0.47.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/sys",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.47.0"
+        }
+      ],
+      "frontend_sha256": "99216f5d1d99c7ea001eacb19e5041ab2d4ae3adddf3252e1f5837d0af4e92dc",
+      "go_toolchain_candidate_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        },
+        {
+          "file": "PATENTS",
+          "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+        }
+      ],
+      "go_version": "go1.26.5",
+      "installed_license_verified": true,
+      "license_sha256": "930d2056ccf1ca1a74998e03ab5b479a34d5a548001f0c5b9d354b13a9267ef7",
+      "limitations": [
+        "Historical worker bytes unchanged; repack against integrated package builder, not new final source build.",
+        "Direct dynamic dependency is host libc.so.6; no complete runtime image/native closure or review receipt.",
+        "Source text candidates are exact, but applicability and distribution obligations must be reviewed.",
+        "Project LICENSE included; third-party notices not shipped in current ZIP, distribution remains NO-GO."
+      ],
+      "old_archive_sha256": "2458f8da1304bd161e628e21bd265819c88c3b7b0eba1390ee5c077b108f5536",
+      "pairing_sha256": "7e5099444de9d6cfa23720f954a7a4f2db8d18dd5c3db4a34f598a6062ae6059",
+      "status": "INCOMPLETE_LAB_ONLY_NOT_COMMERCIAL_APPROVAL",
+      "target": "linux/amd64",
+      "verified_text_index": "verified-texts-index.json",
+      "worker_sha256": "30039f3e6972d25873399b90c2a49e8fa9bcdd5e35d7d0dd2d93ac73eeb81593",
+      "worker_source_base": "83f5c5b905c147836635eac3a757767ae1526354",
+      "worker_source_snapshot": "11f46920d5e4d246a24a6811a06e0f5521b02102b09d0561b0349e507abc1d12"
+    },
+    "gateway": {
+      "archive_contains_license": true,
+      "archive_sha256": "ec5bb77f0f9019264159d175f589cda9ce09d31893791afdfc11a9443e66c333",
+      "cgo_enabled": true,
+      "direct_dynamic_dependencies": [
+        "libc.so.6"
+      ],
+      "embedded_modules": [
+        {
+          "h1": "h1:ui88A53s8MSVYLC56en0KQ17HARk+9986Dn0SBfKNvA=",
+          "license_candidates": [
+            {
+              "bytes": 1091,
+              "name": "github.com/quic-go/quic-go@v0.61.0/LICENSE",
+              "sha256": "77d0b7b53e8abb84cf4dd3f9945a7fdf27044240d2e8023966a721a9a46fe96e"
+            },
+            {
+              "bytes": 1413,
+              "name": "github.com/quic-go/quic-go@v0.61.0/assets/LICENSE.md",
+              "sha256": "2c8d4ff4244edf09d99dcd428d278e47a059d24f0030b38c1ab38e93b1c8030c"
+            }
+          ],
+          "module": "github.com/quic-go/quic-go",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.61.0"
+        },
+        {
+          "h1": "h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/crypto@v0.54.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/crypto@v0.54.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/crypto",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.54.0"
+        },
+        {
+          "h1": "h1:Rw8j/hFzGvJUZwNBXnAtf5sVDVt+65SK2C7IxCxZt5o=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/net@v0.56.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/net@v0.56.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/net",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.56.0"
+        },
+        {
+          "h1": "h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/sys@v0.47.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/sys@v0.47.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/sys",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.47.0"
+        }
+      ],
+      "go_toolchain_candidate_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        },
+        {
+          "file": "PATENTS",
+          "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+        }
+      ],
+      "go_version": "go1.26.5",
+      "installed_license_verified": true,
+      "license_sha256": "930d2056ccf1ca1a74998e03ab5b479a34d5a548001f0c5b9d354b13a9267ef7",
+      "limitations": [
+        "Historical worker bytes unchanged; repack against integrated package builder, not new final source build.",
+        "Direct dynamic dependency is host libc.so.6; no complete runtime image/native closure or review receipt.",
+        "Source text candidates are exact, but applicability and distribution obligations must be reviewed.",
+        "Project LICENSE included; third-party notices not shipped in current ZIP, distribution remains NO-GO."
+      ],
+      "old_archive_sha256": "20c45f0fa48f2b341e1993cea5fd47ae55af935380aa0c3d376c86a63e642c68",
+      "status": "INCOMPLETE_LAB_ONLY_NOT_COMMERCIAL_APPROVAL",
+      "target": "linux/amd64",
+      "verified_text_index": "verified-texts-index.json",
+      "worker_sha256": "e5af91fb642f3c5c6d14ba1899bbe02b2dce77d7b1d8dd684bf13919a2760b02",
+      "worker_source_base": "83f5c5b905c147836635eac3a757767ae1526354",
+      "worker_source_snapshot": "2f4aaacff0cee9409a5b1d778fc0d6763741722405c4fb7b2077d8b925c500ab"
+    },
+    "independent": {
+      "archive_contains_license": true,
+      "archive_sha256": "13c9f7788a165fbe334d2f8cdfee649ba3bd59c365e610ebfd55ac6bd01efba2",
+      "cgo_enabled": true,
+      "direct_dynamic_dependencies": [
+        "libc.so.6"
+      ],
+      "embedded_modules": [
+        {
+          "h1": "h1:ui88A53s8MSVYLC56en0KQ17HARk+9986Dn0SBfKNvA=",
+          "license_candidates": [
+            {
+              "bytes": 1091,
+              "name": "github.com/quic-go/quic-go@v0.61.0/LICENSE",
+              "sha256": "77d0b7b53e8abb84cf4dd3f9945a7fdf27044240d2e8023966a721a9a46fe96e"
+            },
+            {
+              "bytes": 1413,
+              "name": "github.com/quic-go/quic-go@v0.61.0/assets/LICENSE.md",
+              "sha256": "2c8d4ff4244edf09d99dcd428d278e47a059d24f0030b38c1ab38e93b1c8030c"
+            }
+          ],
+          "module": "github.com/quic-go/quic-go",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.61.0"
+        },
+        {
+          "h1": "h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/crypto@v0.54.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/crypto@v0.54.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/crypto",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.54.0"
+        },
+        {
+          "h1": "h1:Rw8j/hFzGvJUZwNBXnAtf5sVDVt+65SK2C7IxCxZt5o=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/net@v0.56.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/net@v0.56.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/net",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.56.0"
+        },
+        {
+          "h1": "h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/sys@v0.47.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/sys@v0.47.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/sys",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.47.0"
+        }
+      ],
+      "go_toolchain_candidate_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        },
+        {
+          "file": "PATENTS",
+          "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+        }
+      ],
+      "go_version": "go1.26.5",
+      "installed_license_verified": true,
+      "license_sha256": "930d2056ccf1ca1a74998e03ab5b479a34d5a548001f0c5b9d354b13a9267ef7",
+      "limitations": [
+        "Historical worker bytes unchanged; repack against integrated package builder, not new final source build.",
+        "Direct dynamic dependency is host libc.so.6; no complete runtime image/native closure or review receipt.",
+        "Source text candidates are exact, but applicability and distribution obligations must be reviewed.",
+        "Project LICENSE included; third-party notices not shipped in current ZIP, distribution remains NO-GO."
+      ],
+      "old_archive_sha256": "3dd90742e28648328fb85e90865d5fc47bc49d87e6ce36d02b67af9bdbefaddf",
+      "status": "INCOMPLETE_LAB_ONLY_NOT_COMMERCIAL_APPROVAL",
+      "target": "linux/amd64",
+      "verified_text_index": "verified-texts-index.json",
+      "worker_sha256": "4727dbbee0d2be5feec78682d707b3a25bf127e7273508de0ecf353bc780d5ee",
+      "worker_source_base": "83f5c5b905c147836635eac3a757767ae1526354",
+      "worker_source_snapshot": "2f4aaacff0cee9409a5b1d778fc0d6763741722405c4fb7b2077d8b925c500ab"
+    },
+    "pair": {
+      "archive_contains_license": true,
+      "archive_sha256": "f86b1c680b3236d8eda10a986ba492de29da219183b1df2f91501edfd5a0c726",
+      "cgo_enabled": true,
+      "direct_dynamic_dependencies": [
+        "libc.so.6"
+      ],
+      "embedded_modules": [
+        {
+          "h1": "h1:ui88A53s8MSVYLC56en0KQ17HARk+9986Dn0SBfKNvA=",
+          "license_candidates": [
+            {
+              "bytes": 1091,
+              "name": "github.com/quic-go/quic-go@v0.61.0/LICENSE",
+              "sha256": "77d0b7b53e8abb84cf4dd3f9945a7fdf27044240d2e8023966a721a9a46fe96e"
+            },
+            {
+              "bytes": 1413,
+              "name": "github.com/quic-go/quic-go@v0.61.0/assets/LICENSE.md",
+              "sha256": "2c8d4ff4244edf09d99dcd428d278e47a059d24f0030b38c1ab38e93b1c8030c"
+            }
+          ],
+          "module": "github.com/quic-go/quic-go",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.61.0"
+        },
+        {
+          "h1": "h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/crypto@v0.54.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/crypto@v0.54.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/crypto",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.54.0"
+        },
+        {
+          "h1": "h1:Rw8j/hFzGvJUZwNBXnAtf5sVDVt+65SK2C7IxCxZt5o=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/net@v0.56.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/net@v0.56.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/net",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.56.0"
+        },
+        {
+          "h1": "h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/sys@v0.47.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/sys@v0.47.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/sys",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.47.0"
+        }
+      ],
+      "go_toolchain_candidate_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        },
+        {
+          "file": "PATENTS",
+          "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+        }
+      ],
+      "go_version": "go1.26.5",
+      "installed_license_verified": true,
+      "license_sha256": "930d2056ccf1ca1a74998e03ab5b479a34d5a548001f0c5b9d354b13a9267ef7",
+      "limitations": [
+        "Historical worker bytes unchanged; repack against integrated package builder, not new final source build.",
+        "Direct dynamic dependency is host libc.so.6; no complete runtime image/native closure or review receipt.",
+        "Source text candidates are exact, but applicability and distribution obligations must be reviewed.",
+        "Project LICENSE included; third-party notices not shipped in current ZIP, distribution remains NO-GO."
+      ],
+      "old_archive_sha256": "6ae57adb4f7940512222d1be70e614b1521a8993e1cb9e74f2d93eab90c0905d",
+      "status": "INCOMPLETE_LAB_ONLY_NOT_COMMERCIAL_APPROVAL",
+      "target": "linux/amd64",
+      "verified_text_index": "verified-texts-index.json",
+      "worker_sha256": "1a02ecf536f10e006d5aa7f8535cbad0d39a8eb9e744d4080cb08cbf17f989a0",
+      "worker_source_base": "83f5c5b905c147836635eac3a757767ae1526354",
+      "worker_source_snapshot": "2f4aaacff0cee9409a5b1d778fc0d6763741722405c4fb7b2077d8b925c500ab"
+    },
+    "source": {
+      "archive_contains_license": true,
+      "archive_sha256": "bd5d02d37aecf3964a4838058fa4628ff8704c059e8f3315bbc1f2b4cfe69abe",
+      "cgo_enabled": true,
+      "direct_dynamic_dependencies": [
+        "libc.so.6"
+      ],
+      "embedded_modules": [
+        {
+          "h1": "h1:ui88A53s8MSVYLC56en0KQ17HARk+9986Dn0SBfKNvA=",
+          "license_candidates": [
+            {
+              "bytes": 1091,
+              "name": "github.com/quic-go/quic-go@v0.61.0/LICENSE",
+              "sha256": "77d0b7b53e8abb84cf4dd3f9945a7fdf27044240d2e8023966a721a9a46fe96e"
+            },
+            {
+              "bytes": 1413,
+              "name": "github.com/quic-go/quic-go@v0.61.0/assets/LICENSE.md",
+              "sha256": "2c8d4ff4244edf09d99dcd428d278e47a059d24f0030b38c1ab38e93b1c8030c"
+            }
+          ],
+          "module": "github.com/quic-go/quic-go",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.61.0"
+        },
+        {
+          "h1": "h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/crypto@v0.54.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/crypto@v0.54.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/crypto",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.54.0"
+        },
+        {
+          "h1": "h1:Rw8j/hFzGvJUZwNBXnAtf5sVDVt+65SK2C7IxCxZt5o=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/net@v0.56.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/net@v0.56.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/net",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.56.0"
+        },
+        {
+          "h1": "h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=",
+          "license_candidates": [
+            {
+              "bytes": 1453,
+              "name": "golang.org/x/sys@v0.47.0/LICENSE",
+              "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+            },
+            {
+              "bytes": 1303,
+              "name": "golang.org/x/sys@v0.47.0/PATENTS",
+              "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+            }
+          ],
+          "module": "golang.org/x/sys",
+          "status": "MATCHED_VERIFIED_CACHE",
+          "version": "v0.47.0"
+        }
+      ],
+      "go_toolchain_candidate_texts": [
+        {
+          "file": "LICENSE",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        },
+        {
+          "file": "PATENTS",
+          "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+        }
+      ],
+      "go_version": "go1.26.5",
+      "installed_license_verified": true,
+      "license_sha256": "930d2056ccf1ca1a74998e03ab5b479a34d5a548001f0c5b9d354b13a9267ef7",
+      "limitations": [
+        "Historical worker bytes unchanged; repack against integrated package builder, not new final source build.",
+        "Direct dynamic dependency is host libc.so.6; no complete runtime image/native closure or review receipt.",
+        "Source text candidates are exact, but applicability and distribution obligations must be reviewed.",
+        "Project LICENSE included; third-party notices not shipped in current ZIP, distribution remains NO-GO."
+      ],
+      "old_archive_sha256": "0a020a7fe76147a6abf426572c5e38f7032559d3ae32e5ae1e9e980f37147eaa",
+      "status": "INCOMPLETE_LAB_ONLY_NOT_COMMERCIAL_APPROVAL",
+      "target": "linux/amd64",
+      "verified_text_index": "verified-texts-index.json",
+      "worker_sha256": "b597d853c985ed6726d529d9e1feb574ecae286fb3864b465a41d1b540793350",
+      "worker_source_base": "83f5c5b905c147836635eac3a757767ae1526354",
+      "worker_source_snapshot": "2f4aaacff0cee9409a5b1d778fc0d6763741722405c4fb7b2077d8b925c500ab"
+    }
+  },
+  "scope": "Historical unchanged binaries repackaged against integrated license verifier; lab only, not commercial distribution approval",
+  "verified_text_index": {
+    "Go go1.26.5/LICENSE": {
+      "bytes": 1453,
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+    },
+    "Go go1.26.5/PATENTS": {
+      "bytes": 1303,
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+    },
+    "github.com/quic-go/quic-go@v0.61.0/LICENSE": {
+      "bytes": 1091,
+      "sha256": "77d0b7b53e8abb84cf4dd3f9945a7fdf27044240d2e8023966a721a9a46fe96e"
+    },
+    "github.com/quic-go/quic-go@v0.61.0/assets/LICENSE.md": {
+      "bytes": 1413,
+      "sha256": "2c8d4ff4244edf09d99dcd428d278e47a059d24f0030b38c1ab38e93b1c8030c"
+    },
+    "golang.org/x/crypto@v0.54.0/LICENSE": {
+      "bytes": 1453,
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+    },
+    "golang.org/x/crypto@v0.54.0/PATENTS": {
+      "bytes": 1303,
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+    },
+    "golang.org/x/net@v0.56.0/LICENSE": {
+      "bytes": 1453,
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+    },
+    "golang.org/x/net@v0.56.0/PATENTS": {
+      "bytes": 1303,
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+    },
+    "golang.org/x/sys@v0.47.0/LICENSE": {
+      "bytes": 1453,
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+    },
+    "golang.org/x/sys@v0.47.0/PATENTS": {
+      "bytes": 1303,
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+    }
+  },
+  "windows_held_client": {
+    "archive_identical": false,
+    "archive_sha256": "86a04eaf5180fa6237163480e7d19348c9ba537e65bbf514d4c2d5e55bfff19e",
+    "exact_members_equal": true,
+    "execution": "NOT RUN (prior exact V6 smoke remains separate)",
+    "fresh_native_extraction": "PASS",
+    "license_sha256": "930d2056ccf1ca1a74998e03ab5b479a34d5a548001f0c5b9d354b13a9267ef7",
+    "worker_sha256": "b025589b7bc88f557ced951ad273bc4fcd50d43f8d32c2b4b294c241ab471b48"
+  }
+}

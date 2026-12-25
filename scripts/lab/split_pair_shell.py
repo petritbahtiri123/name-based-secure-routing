@@ -46,11 +46,11 @@ class MultiAdminProfile(NamedTuple):
 
 
 def parse_multi_admin_config(cfg):
-    from pairing_https import private_peer_allowlist
+    from pairing_https import private_peer_allowlist, LAB_MAX_DEVICES
     if (type(cfg) is not dict or set(cfg) != {"mode", "listen", "dial", "peers", "capacity", "pending_limit"}
             or cfg["mode"] != "multi-client-lab" or type(cfg["listen"]) is not str or type(cfg["dial"]) is not str
             or type(cfg["capacity"]) is not int or type(cfg["pending_limit"]) is not int
-            or not 2 <= cfg["pending_limit"] <= cfg["capacity"] <= 16 or type(cfg["peers"]) is not list):
+            or not 2 <= cfg["pending_limit"] <= cfg["capacity"] <= LAB_MAX_DEVICES or type(cfg["peers"]) is not list):
         raise ValueError("explicit bounded multi-client lab profile required")
     _, port = private_endpoints(cfg["listen"], cfg["dial"])
     host = cfg["listen"].rpartition(":")[0]
@@ -278,7 +278,11 @@ def admin(profile=None, operator_policy=None):
                         nonlocal phase, grant, receipts, origin
                         with lock:
                             if words == ["help"]:
-                                return "pending | status | approve C CODE | grant C service.example | revoke C | receipts | logs | exit"
+                                return "pending | status | approve C CODE | grant C service.example | revoke C | receipts | logs | exit. Details: help COMMAND or COMMAND --help"
+                            from operator_access import operator_help
+                            detail = operator_help(words)
+                            if detail is not None:
+                                return detail
                             if words in (["pending"], ["status"]):
                                 return "Device C: " + phase
                             if len(words) == 3 and words[:2] == ["approve", "C"] and re.fullmatch(r"[0-9]{8}", words[2]):

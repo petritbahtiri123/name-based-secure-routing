@@ -10,6 +10,8 @@ import threading
 import time
 import webbrowser
 
+from pairing_https import multi_device_number
+
 
 def lab_url(root: str, phase: str) -> str:
     match = re.fullmatch(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})/[0-9a-f]{32}/private-index", root)
@@ -39,6 +41,7 @@ class ViewState:
     stream_request_id: str = ""
     stream_digest: str = ""
     stream_status: str = "No held stream"
+    check_generation: int = 0
 
     def pair_result(self, code: str | dict | None, *, now: float | None = None) -> None:
         if not self.connected:
@@ -51,7 +54,7 @@ class ViewState:
         if self.require_fingerprint:
             fields = {"code", "fingerprint", "ttl_seconds"} | ({"label"} if self.multi_client else set())
             if (type(code) is dict and set(code) == fields
-                    and (not self.multi_client or (type(code["label"]) is str and re.fullmatch(r"[B-Q]",code["label"])))
+                    and (not self.multi_client or (multi_device_number(code["label"])))
                     and type(code["code"]) is str and re.fullmatch(r"[0-9]{8}", code["code"])
                     and type(code["fingerprint"]) is str and re.fullmatch(r"[0-9a-f]{64}", code["fingerprint"])
                     and type(code["ttl_seconds"]) is int and 1 <= code["ttl_seconds"] <= 120):
@@ -74,21 +77,27 @@ class ViewState:
             if not self.multi_client:
                 self.fingerprint = ""
 
-    def checked(self, status: int | None) -> None:
-        if not self.connected:
+    def begin_check(self) -> int:
+        self.check_generation += 1
+        self.may_open = False
+        return self.check_generation
+
+    def checked(self, status: int | None, *, generation: int | None = None) -> None:
+        if not self.connected or (generation is not None and generation != self.check_generation):
             return
         self.checked_at = datetime.now(timezone.utc).isoformat()
         if self.control_only:
             self.may_open = False
             labels = {"not_enrolled": "Not enrolled", "pending": "Pending IT approval (no access)",
                       "policy_denied": "Access denied by authority", "grant_verified": "Grant verified; application not verified",
+                      "enrolled_no_access": "Enrolled; application access not verified", "grant_verified_control_only": "Signed grant verified; application not verified",
                       "revoked": "New access denied; gateway not verified", "unverified": "Access not verified",
                       "application_proved": "Historical application proof completed; no live browser session",
                       "application_unverified": "Application proof not verified"}
             state = status.get("state") if type(status) is dict and set(status) == {"state"} else None
             self.status = labels.get(state, "Access not verified") if type(state) is str else "Access not verified"
             self.can_prove = state == "grant_verified" and not self.proof_attempted
-            if state in ("policy_denied", "grant_verified", "revoked"):
+            if state in ("policy_denied", "grant_verified", "revoked", "enrolled_no_access", "grant_verified_control_only"):
                 self.code = self.fingerprint = ""
             return
         self.may_open = type(status) is int and status == 200
@@ -123,6 +132,8 @@ class ViewState:
         if not self.connected or not self.multi_client:
             return
         self.may_open = False  # A stream receipt is not a general authorization.
+        if action == "reset":
+            self.check_generation += 1
         proof = value.get("stream_proof") if type(value) is dict else None
         if action == "hold":
             req = value.get("request_id") if type(value) is dict else None
@@ -146,6 +157,7 @@ class ViewState:
         self.stream_status = "Stream result not verified"
 
     def disconnect(self) -> None:
+        self.check_generation += 1
         self.connected = False
         self.may_open = False
         self.code = ""
@@ -184,7 +196,7 @@ def run_desktop(home, pair, check, *, require_fingerprint=False, control_only=Fa
     service = None if control_only else lab_url(home, "allowed")
     root = tk.Tk()
     root.title("NBSR Client — isolated lab")
-    root.geometry("580x650" if multi_client else "560x475" if prove else "560x435" if require_fingerprint else "480x385")
+    root.geometry("580x750" if multi_client else "560x475" if prove else "560x435" if require_fingerprint else "480x385")
     root.minsize(380, 340)
     root.columnconfigure(0, weight=1)
     state = ViewState(require_fingerprint=require_fingerprint, control_only=control_only, multi_client=multi_client)
@@ -213,6 +225,14 @@ def run_desktop(home, pair, check, *, require_fingerprint=False, control_only=Fa
         ttk.Label(frame, text="Client fingerprint - confirm independently with IT").grid(sticky="w", pady=(8, 2))
         ttk.Entry(frame, textvariable=fingerprint, state="readonly").grid(sticky="ew")
     if multi_client:
+        claimed_device = tk.StringVar()
+        claimed_user = tk.StringVar()
+        ttk.Label(frame, text="Device name (declared, IT verifies)").grid(sticky="w", pady=(6, 2))
+        device_input = ttk.Entry(frame, textvariable=claimed_device)
+        device_input.grid(sticky="ew")
+        ttk.Label(frame, text="Requesting user (declared, IT verifies)").grid(sticky="w", pady=(6, 2))
+        user_input = ttk.Entry(frame, textvariable=claimed_user)
+        user_input.grid(sticky="ew")
         ttk.Label(frame,textvariable=device).grid(sticky="w",pady=(8,2))
         ttk.Label(frame,textvariable=stream_text,wraplength=500).grid(sticky="w",pady=(8,2))
         ttk.Entry(frame,textvariable=stream_id,state="readonly").grid(sticky="ew")
@@ -230,6 +250,8 @@ def run_desktop(home, pair, check, *, require_fingerprint=False, control_only=Fa
         if prove is not None:
             application.configure(state="normal" if state.can_prove and not busy and not closing else "disabled")
         if multi_client:
+            device_input.configure(state="disabled" if attempted or busy or closing else "normal")
+            user_input.configure(state="disabled" if attempted or busy or closing else "normal")
             hold_button.configure(state="normal" if state.may_open and not state.stream_active and not busy and not closing else "disabled")
             progress_button.configure(state="normal" if state.stream_active and not busy and not closing else "disabled")
             reset_button.configure(state="normal" if state.stream_active and not busy and not closing else "disabled")
@@ -244,6 +266,7 @@ def run_desktop(home, pair, check, *, require_fingerprint=False, control_only=Fa
                 return
             attempted = True
             pair_started = time.monotonic()
+        generation = state.begin_check() if action == "check" else None
         busy = True
         state.may_open = False
         render()
@@ -252,7 +275,7 @@ def run_desktop(home, pair, check, *, require_fingerprint=False, control_only=Fa
                 value = fn()
             except Exception:
                 value = None
-            completed.put((action, value))
+            completed.put((action, value, generation))
         threading.Thread(target=work, daemon=True).start()
 
     def save():
@@ -280,7 +303,7 @@ def run_desktop(home, pair, check, *, require_fingerprint=False, control_only=Fa
             if not busy:
                 return
         try:
-            action, value = completed.get_nowait()
+            action, value, generation = completed.get_nowait()
         except queue.Empty:
             pass
         else:
@@ -295,7 +318,7 @@ def run_desktop(home, pair, check, *, require_fingerprint=False, control_only=Fa
             elif action in ("hold", "progress", "reset"):
                 state.stream_result(action,value)
             else:
-                state.checked(value)
+                state.checked(value, generation=generation)
             render()
         previous = state.code
         state.expire_code()
@@ -303,7 +326,20 @@ def run_desktop(home, pair, check, *, require_fingerprint=False, control_only=Fa
             render()
         root.after(100, tick)
 
-    request = ttk.Button(frame, text="Request access", command=lambda: launch("pair", pair))
+    def request_access():
+        if not multi_client:
+            launch("pair", pair)
+            return
+        # Read Tk values only on the UI thread and validate before consuming pairing.
+        from pairing_https import pairing_metadata
+        try:
+            info = pairing_metadata({"device": claimed_device.get(), "user": claimed_user.get()})
+        except ValueError:
+            status.set("Enter device and user labels (1-32 printable ASCII characters).")
+            return
+        launch("pair", lambda: pair(info["device"], info["user"]))
+
+    request = ttk.Button(frame, text="Request access", command=request_access)
     request.grid(sticky="ew", pady=(12, 3))
     verify = ttk.Button(frame, text="Check access", command=lambda: launch("check", check))
     verify.grid(sticky="ew", pady=3)

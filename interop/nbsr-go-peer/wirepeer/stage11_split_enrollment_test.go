@@ -60,33 +60,6 @@ func TestSplitEnrollmentKeepsApprovalSeparate(t *testing.T) {
 	}
 }
 
-// Test-only bridge. No private key or human-entered code is in the request.
-type splitPairWire struct {
-	Leaf             []byte
-	Proof            [32]byte
-	Challenge        [16]byte
-	CodeHash         [32]byte
-	Signature        []byte
-	Created, Expires time.Time
-}
-
-func acceptSplitPair(now time.Time, install [16]byte, q splitPairWire) (*liveLabPairing, error) {
-	if len(q.Leaf) == 0 || len(q.Leaf) > 4096 || len(q.Signature) != ed25519.SignatureSize ||
-		q.Proof == ([32]byte{}) || q.Challenge == ([16]byte{}) ||
-		(q.Expires.Sub(q.Created) != 30*time.Second && q.Expires.Sub(q.Created) != 2*time.Minute) {
-		return nil, errLiveLab
-	}
-	leaf, err := x509.ParseCertificate(q.Leaf)
-	if err != nil || leaf.IsCA || leaf.VerifyHostname(clientName) != nil {
-		return nil, errLiveLab
-	}
-	p := &liveLabPairing{leaf: q.Leaf, proof: q.Proof, challenge: q.Challenge, codeHash: q.CodeHash, signature: q.Signature, created: q.Created, expires: q.Expires}
-	if !p.pending(now) || !ed25519.Verify(p.proof[:], liveEnrollmentBytes(install, p), p.signature) {
-		return nil, errLiveLab
-	}
-	return p, nil
-}
-
 func splitRequestIDValid(id string) bool {
 	if len(id) != 32 {
 		return false
@@ -137,25 +110,6 @@ func splitFetch(ctx context.Context, c *RoadmapRuntimeClient, id string) ([]byte
 		return nil, errLiveLab
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, localRuntimeResponseMaxBytes+1))
-}
-
-type splitReceipt struct {
-	ID string
-	At time.Time
-}
-type splitPairMsg struct {
-	RequestID             string
-	At                    time.Time
-	Revision              uint64
-	Audit                 []splitReceipt
-	Op, Code, Service     string
-	PageDigest            string
-	Body                  []byte
-	Server, Issuer, Grant []byte
-	Pair                  *splitPairWire
-	Installation          [16]byte
-	Epoch                 uint64
-	Receipts              int32
 }
 
 func TestSplitEnrollmentWorker(t *testing.T) {

@@ -95,7 +95,11 @@ reviewed SHA-256 of each resulting binary, build offline:
     python3 -B scripts/lab/package_desktop_lab.py --platform linux-amd64 --role admin --worker <worker> --sha256 <sha256> --output <admin.zip>
 
 The archives contain only allowlisted code, the verified lab worker, a
-launcher, instructions and per-file digests. They never contain private
+launcher, instructions, the repository `LICENSE` verbatim, and per-file digests.
+The project license is required and hashed along with all other files.
+These synthetic lab packages are not commercial release artifacts; the exact
+worker dependency notices and source obligations remain a separate release gate.
+They never contain private
 addresses, profile files, TLS keys, certificates, receipts or codes.
 The packager checks format, digest, archive CRC and file inventory before
 promoting the archive. A client needs an existing Python 3.12–3.14 and Tk

@@ -4,6 +4,7 @@ The Go binary owns verified device identities, grants and gateway state. This
 controller separates the private operator socket from remote pairing HTTPS.
 """
 import base64
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -15,13 +16,15 @@ import subprocess
 import tempfile
 import threading
 
-from pairing_https import MAX_BODY, MultiPairingBridge, MultiPrivateServer, server_tls, unique_json
+from pairing_https import MAX_BODY, MultiPairingBridge, MultiPrivateServer, server_tls, unique_json, pairing_metadata, multi_device_number, LAB_MAX_DEVICES, LAB_INVENTORY_PAGE_SIZE, renewal_bootstrap_fields
 
 
 class MultiWorker:
     """One bounded, private IPC pipe; timeout makes the worker unusable."""
 
-    def __init__(self, binary, role, profile, *, test_loopback=False):
+    def __init__(self, binary, role, profile, *, test_loopback=False, test_renewal=False):
+        if type(test_renewal) is not bool or (test_renewal and test_loopback is not True):
+            raise ValueError("renewal requires explicit synthetic loopback")
         self._dir = tempfile.TemporaryDirectory(prefix="nbsr-multi-worker-", dir=profile.root)
         self._lock = threading.RLock()
         self._queue = queue.Queue(maxsize=1)
@@ -32,6 +35,8 @@ class MultiWorker:
         env["NBSR_MULTI_LAB_ROLE"] = role
         if test_loopback is True:
             env["NBSR_MULTI_LAB_LOOPBACK"] = "1"
+            if test_renewal:
+                env["NBSR_MULTI_LAB_RENEWAL"] = "1"
         else:
             env.update(NBSR_MULTI_LAB_PRIVATE="1", S11_HOME_LISTEN=profile.listen, S11_HOME_DIAL=profile.dial)
         if role == "admin":
@@ -125,40 +130,121 @@ class MultiAdminController:
             raise ValueError("verified worker bootstrap required")
         self._call, self._ready = call, ready
         self._audit = []
+        self._metadata = {}
+        self._metadata_lock = threading.RLock()
 
     def remote(self, message):
         if message == {"Op":"ready"}:
             return self._ready
         op = message.get("Op") if type(message) is dict else None
-        if op == "submit" and set(message) == {"Op", "Pair", "Capability"}:
-            return self._call(message)
+        if op == "submit" and set(message) == {"Op", "Pair", "Capability", "Metadata"}:
+            try:
+                metadata = pairing_metadata(message["Metadata"])
+            except ValueError:
+                return {"Op":"unavailable"}
+            # The labels are UI hints, not authority. Bind them only after the
+            # private worker accepted the verified proof and gave us an identity.
+            with self._metadata_lock:
+                if len(self._metadata) >= LAB_MAX_DEVICES:
+                    return {"Op":"unavailable"}
+                reply = self._call({key: message[key] for key in ("Op", "Pair", "Capability")})
+                label = reply.get("Device") if type(reply) is dict and reply.get("Op") == "pending" else None
+                if multi_device_number(label) and label not in self._metadata:
+                    self._metadata[label] = metadata
+                    return reply
+                return {"Op":"unavailable"}
         if op == "take" and set(message) == {"Op", "Device", "Capability"}:
             return self._call(message)
         return {"Op":"unavailable"}
 
+    @staticmethod
+    def _format_expiry(value):
+        if type(value) is not int or value <= 0:
+            raise ValueError("grant deadline not verified")
+        try:
+            return datetime.fromtimestamp(value, timezone.utc).isoformat(timespec="seconds")
+        except (OverflowError, OSError, ValueError):
+            raise ValueError("grant deadline not verified") from None
+
     def dispatch(self, words):
-        from operator_access import command_action
+        from operator_access import command_action, operator_help, short_grant_ttl, group_name
         action = command_action(words, multi_client=True)
         if action == "help":
-            return "pending | get clients | status [DEVICE] | approve DEVICE CODE | grant DEVICE service.example | revoke DEVICE | receipts | logs | pulse REQUEST_ID (synthetic only)"
+            if words == ["help"]:
+                return "pending [PAGE] | get clients [PAGE] | get groups [PAGE] | group assign DEVICE GROUP | grant-group GROUP service.example [--ttl SECONDSs] | revoke-group GROUP | status [DEVICE] | approve DEVICE CODE FINGERPRINT | grant DEVICE service.example [--ttl SECONDSs] | revoke DEVICE | receipts | logs | pulse REQUEST_ID (synthetic only) | exit. Details: help COMMAND or COMMAND --help"
+            detail = operator_help(words, multi_client=True)
+            if detail is None:
+                raise ValueError("unsupported help topic")
+            return detail
         if action == "logs":
             return f"Verified operator mutations: {len(self._audit)}"
-        if action in ("pending", "clients", "status"):
-            request = {"Op": "list" if action == "clients" else action}
+        if action in ("pending", "clients", "status", "groups"):
+            request = {"Op": "list" if action in ("clients", "groups") else action}
             if action == "status" and len(words) == 2:
                 request["Device"] = words[1]
-            reply = self._call(request)
+            with self._metadata_lock:
+                reply = self._call(request)
+                claimed = dict(self._metadata)
             rows = reply.get("Clients", []) if reply.get("Op") == "clients" else None
-            if type(rows) is not list or len(rows) > 16:
+            if type(rows) is not list or len(rows) > LAB_MAX_DEVICES:
                 raise ValueError("client status unavailable")
+            if action == "status" and len(words) == 2 and (len(rows) != 1 or type(rows[0]) is not dict or rows[0].get("Label") != words[1]):
+                raise ValueError("targeted status not verified")
             lines = []
+            groups = {}
+            seen = set()
             for row in rows:
-                if (type(row) is not dict or type(row.get("Label")) is not str or not re.fullmatch(r"[B-Q]", row["Label"])
+                if (type(row) is not dict or not multi_device_number(row.get("Label"))
                         or row.get("State") not in {"pending", "enrolled", "granted", "revoked", "expired", "rejected", "absent", "unverified"}
                         or type(row.get("Fingerprint")) is not str or (row["Fingerprint"] and not re.fullmatch(r"[0-9a-f]{16}", row["Fingerprint"]))):
                     raise ValueError("client status unavailable")
-                lines.append(f'{row["Label"]} {row["Fingerprint"] or "-"}: {row["State"]}')
-            return "\n".join(lines) or "No clients"
+                if row["Label"] in seen:
+                    raise ValueError("duplicate client label")
+                seen.add(row["Label"])
+                group = row.get("Group", "")
+                if group != "":
+                    if not group_name(group):
+                        raise ValueError("group status unavailable")
+                    counts = groups.setdefault(group, [0, 0])
+                    counts[0] += 1
+                    counts[1] += int(row["State"] == "granted")
+                full = row.get("FullFingerprint", "")
+                targeted_pending = action == "status" and len(words) == 2 and row["State"] == "pending"
+                if targeted_pending:
+                    if (row["Label"] != words[1] or type(full) is not str or not re.fullmatch(r"[0-9a-f]{64}", full)
+                            or not full.startswith(row["Fingerprint"])):
+                        raise ValueError("pending fingerprint not verified")
+                elif full != "":
+                    raise ValueError("unexpected full fingerprint")
+                line = f'{row["Label"]} {full or row["Fingerprint"] or "-"}: {row["State"]}'
+                if action == "status" and len(words) == 2 and row["State"] == "granted":
+                    line += " expires " + self._format_expiry(row.get("GrantExpires"))
+                if action == "pending" or targeted_pending:
+                    info = claimed.get(row["Label"])
+                    if info is None:
+                        raise ValueError("pending metadata unavailable")
+                    limit = 32 if targeted_pending else 10
+                    def shorten(value):
+                        return value if len(value) <= limit else value[:limit-3] + "..."
+                    line += f' claimed {shorten(info["device"])} / {shorten(info["user"])}'
+                if group and action != "pending":
+                    line += " group=" + (group if action == "status" and len(words) == 2 else group[:10] + ("..." if len(group)>10 else ""))
+                lines.append((multi_device_number(row["Label"]), line))
+            if action == "groups":
+                lines = [(i, f"{name}: {counts[0]} assigned, {counts[1]} granted") for i,(name,counts) in enumerate(sorted(groups.items()))]
+            lines.sort()
+            if action == "status" and len(words) == 2:
+                return lines[0][1]
+            page = int(words[-1]) if (action == "pending" and len(words) == 2) or (action in ("clients", "groups") and len(words) == 3) else 1
+            pages = max(1, (len(lines)+LAB_INVENTORY_PAGE_SIZE-1)//LAB_INVENTORY_PAGE_SIZE)
+            if page > pages:
+                raise ValueError("inventory page not available")
+            start = (page-1)*LAB_INVENTORY_PAGE_SIZE
+            result = "\n".join(line for _,line in lines[start:start+LAB_INVENTORY_PAGE_SIZE]) or "No clients"
+            if pages > 1:
+                command = "pending" if action == "pending" else "get groups" if action == "groups" else "get clients"
+                result += f"\nPage {page}/{pages}; {len(lines)} {'groups' if action == 'groups' else 'devices'}. Use {command} PAGE."
+            return result
         if action == "receipts":
             reply = self._call({"Op":"receipts"})
             if reply.get("Op") != "receipts" or type(reply.get("Receipts")) is not int or not 0 <= reply["Receipts"] <= 128:
@@ -169,13 +255,45 @@ class MultiAdminController:
             if reply.get("Op") != "pulsed" or type(reply.get("Digest")) is not str or not re.fullmatch(r"[0-9a-f]{64}", reply["Digest"]) or type(reply.get("Revision")) is not int:
                 raise ValueError("synthetic progress unavailable")
             return f'Synthetic pulse: revision {reply["Revision"]}; digest {reply["Digest"]}'
+        if action in ("assign_group", "grant_group", "revoke_group"):
+            if len(self._audit) >= 256:
+                raise ValueError("operator audit full")
+            if action == "assign_group":
+                message = {"Op":action,"Device":words[2],"Group":words[3]}
+            else:
+                message = {"Op":action,"Group":words[1]}
+                if action == "grant_group":
+                    message["Service"] = words[2]
+                    if len(words) == 5:
+                        message["TTLSeconds"] = short_grant_ttl(words[4])
+            reply = self._call(message)
+            expected = {"assign_group":"group_assigned","grant_group":"group_grant_applied","revoke_group":"group_revoked"}[action]
+            if reply.get("Op") != expected or reply.get("Group") != message["Group"] or reply.get("Grant"):
+                raise ValueError("group operation not verified")
+            if action == "assign_group":
+                if reply.get("Device") != message["Device"]:
+                    raise ValueError("group assignment device not verified")
+                self._audit.append({"action":action,"device":message["Device"],"group":message["Group"]})
+                return f'{message["Device"]} assigned to {message["Group"]}; no access granted'
+            revision, count = reply.get("Revision"), reply.get("Count")
+            if type(revision) is not int or revision < 1 or type(count) is not int or not 1 <= count <= LAB_MAX_DEVICES:
+                raise ValueError("group applied result not verified")
+            expiry = self._format_expiry(reply.get("GrantExpires")) if action == "grant_group" else None
+            self._audit.append({"action":action,"group":message["Group"],"revision":revision,"count":count})
+            return f'{message["Group"]}: {expected}; {count} devices; revision {revision}' + (f"; earliest expiry {expiry}" if expiry else "")
         if action not in ("approve", "grant", "revoke") or len(self._audit) >= 256:
             raise ValueError("unsupported or full operator command")
         message = {"Op":action,"Device":words[1]}
         if action == "approve":
+            with self._metadata_lock:
+                if words[1] not in self._metadata:
+                    raise ValueError("pending device metadata unavailable")
             message["Code"] = words[2]
+            message["ApprovalFingerprint"] = words[3]
         if action == "grant":
             message["Service"] = words[2]
+            if len(words) == 5:
+                message["TTLSeconds"] = short_grant_ttl(words[4])
         reply = self._call(message)
         expected = {"approve":"enrolled_no_access", "grant":"grant_applied", "revoke":"revoked"}[action]
         if reply.get("Op") != expected or reply.get("Device") != words[1] or reply.get("Grant"):
@@ -183,10 +301,11 @@ class MultiAdminController:
         revision = reply.get("Revision")
         if action != "approve" and (type(revision) is not int or revision < 1):
             raise ValueError("policy revision not verified")
+        expiry = self._format_expiry(reply.get("GrantExpires")) if action == "grant" else None
         self._audit.append({"action":action,"device":words[1],"revision":revision})
         if action == "approve":
             return f"{words[1]} enrolled; no application access"
-        return f"{words[1]}: {expected}; revision {revision}"
+        return f"{words[1]}: {expected}; revision {revision}" + (f"; expires {expiry}" if expiry else "")
 
 
 def admin_multi(profile, operator_policy=None):
@@ -246,7 +365,11 @@ def admin_multi(profile, operator_policy=None):
 class MultiClientController:
     """One independently commissioned GUI process, never an authority cache."""
 
-    def __init__(self, call, remote, dial):
+    def __init__(self, call, remote, dial, *, test_renewal=False):
+        if type(test_renewal) is not bool:
+            raise ValueError("explicit renewal profile required")
+        self._renewal = test_renewal
+        self._channel_proof = None
         self._call, self._remote = call, remote
         self._lock = threading.RLock()
         self.label = ""
@@ -262,10 +385,19 @@ class MultiClientController:
         # Never take deployment addressing from the remote bootstrap.
         public = {key: ready[key] for key in ("Op", "Server", "Issuer", "Installation", "PageDigest", "Instance")}
         public["Endpoint"] = dial
+        if self._renewal:
+            match = re.fullmatch(r"127\.0\.0\.1:([1-9][0-9]{0,4})", dial) if type(dial) is str else None
+            if not match or int(match[1]) > 65535 or ready.get("Endpoint") != dial:
+                raise ValueError("renewal control requires pinned loopback")
+            public.update(renewal_bootstrap_fields(ready))
         if call(public).get("Op") != "client_ready":
             raise ValueError("private client worker bootstrap not verified")
 
-    def pair(self):
+    def pair(self, device_name, requester):
+        try:
+            metadata = pairing_metadata({"device": device_name, "user": requester})
+        except ValueError:
+            return None
         with self._lock:
             if self._attempted or self._failed:
                 return None
@@ -277,9 +409,9 @@ class MultiClientController:
                 leaf = base64.b64decode(pair["Pair"]["Leaf"],validate=True)
                 if not 0 < len(leaf) <= 4096:
                     return None
-                submitted = self._remote(op="submit",pair=pair["Pair"])
+                submitted = self._remote(op="submit",pair=pair["Pair"],metadata=metadata)
                 label = submitted.get("Device")
-                if submitted.get("Op") != "pending" or type(label) is not str or not re.fullmatch(r"[B-Q]",label):
+                if submitted.get("Op") != "pending" or not multi_device_number(label):
                     return None
                 self.label = label
                 return {"code":pair["Code"],"fingerprint":hashlib.sha256(leaf).hexdigest(),"ttl_seconds":120,"label":label}
@@ -305,6 +437,16 @@ class MultiClientController:
             self._failed = True
             raise
 
+    def _verify_channel(self, response):
+        if not self._renewal:
+            return True
+        proof = response.get("ChannelProof")
+        if type(proof) is not str or not re.fullmatch(r"[0-9a-f]{64}", proof) or (self._channel_proof is not None and proof != self._channel_proof):
+            self._failed = True
+            return False
+        self._channel_proof = proof
+        return True
+
     def fetch(self):
         with self._lock:
             try:
@@ -312,7 +454,7 @@ class MultiClientController:
                 r = self._call({"Op":"fetch","RequestID":"f"+secrets.token_hex(16)[1:]})
                 if r.get("Op") == "denied":
                     return 403, b"NBSR: Application access denied."
-                if r.get("Op") != "page" or r.get("Digest") != self._expected:
+                if r.get("Op") != "page" or r.get("Digest") != self._expected or not self._verify_channel(r):
                     return 502, b"NBSR: Access not verified."
                 data = base64.b64decode(r["Body"],validate=True)
                 if not 0 < len(data) <= 8192 or hashlib.sha256(data).hexdigest() != self._expected:
@@ -335,11 +477,27 @@ class MultiClientController:
                 request_id="0"+secrets.token_hex(16)[1:]
                 result=self._call({"Op":"hold","RequestID":request_id})
                 proof=result.get("StreamProof")
-                if result.get("Op") != "held" or type(proof) is not str or not re.fullmatch(r"[0-9a-f]{64}",proof):
+                if (result.get("Op") != "held" or type(proof) is not str or not re.fullmatch(r"[0-9a-f]{64}",proof)
+                        or not self._verify_channel(result)):
                     return None
                 self._held={"request_id":request_id,"stream_proof":proof}
                 return dict(self._held)
             except (OSError, RuntimeError, ValueError):
+                return None
+
+    def renewal_status(self):
+        """Last verified receipt evidence; not an authorization decision."""
+        with self._lock:
+            if not self._renewal or self._held is None or self._failed:
+                return None
+            try:
+                r = self._call({"Op":"renewal_status"})
+                if (r.get("Op") != "renewed" or r.get("StreamProof") != self._held["stream_proof"]
+                        or any(type(r.get(key)) is not int or r[key] <= 0 for key in ("RenewalGeneration","Revision","RenewalDeadline"))):
+                    return None
+                return {"generation":r["RenewalGeneration"],"revision":r["Revision"],
+                        "deadline":r["RenewalDeadline"],"stream_proof":r["StreamProof"]}
+            except (OSError, RuntimeError, ValueError, TypeError):
                 return None
 
     def progress(self):

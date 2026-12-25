@@ -1,0 +1,102 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "working_candidate": true,
+  "profile": "opt-in isolated local lab only; unchanged frozen wire and logical cap",
+  "predecessor_review_archive_sha256": "cf1d8beee65edfd7dbaf9bc8d4115864ad00615c0415fc02e8f6633499e1d3a4",
+  "tests": [
+    {
+      "name": "Exact gateway anchor selector, including public cold recovery",
+      "result": "PASS",
+      "pass_events": 7,
+      "seconds": 27.46,
+      "notes": "Two independent target directions. Fresh child process receives only public exact signed source ACK, destination pin, source/anchor/clock pins, expected head/challenge/hash from the live source holders, independently retained current gateway checkpoint/floor; each verifies two ordered accepted records and 17 negative cases (wrong hash/head/nonce/ACK/owner, duplicate/reverse/omitted expected, stale current revision/checkpoint, anchor/clock pins, absent/truncated/corrupt/foreign/extra records). Does not restore access."
+    },
+    {
+      "name": "Exact gateway anchor store unavailable selector",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 14.256,
+      "notes": "Both target directions with genuine valid source signed ACK and valid signed anchor proof, missing target evidence directory only; no fixture preemptive revocation; target HTTP403+retry, original stream remote reset, old/candidate explicitly denied, sibling original W/M/Q, exactly two origins, no accepted target proof/ACK files; source terminal expiry recovered only administrative intent. Synthetic source time."
+    },
+    {
+      "name": "Focused combined race selector",
+      "result": "PASS",
+      "pass_events": 10,
+      "seconds": 42.59
+    },
+    {
+      "name": "Exact prepared withdrawal regression",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 13.442
+    },
+    {
+      "name": "Exact prepared and committed expiry regression",
+      "result": "PASS",
+      "pass_events": 6,
+      "seconds": 27.458
+    },
+    {
+      "name": "Exact TestSplitMulti regression",
+      "result": "PASS",
+      "pass_events": 92,
+      "seconds": 80.639
+    },
+    {
+      "name": "Tagged vet authority/wirepeer and default wirepeer",
+      "result": "PASS"
+    },
+    {
+      "name": "CI Python selector + protected Linux checks",
+      "result": "PASS",
+      "tests": 8,
+      "seconds": 0.42
+    }
+  ],
+  "red": [
+    "Cold public verifier/expectation API absent (build failed).",
+    "Storage fault test without unavailable directory returned successor, correctly failed.",
+    "New CI selector absent (KeyError)."
+  ],
+  "invalid_setup_failure": {
+    "result": "FAIL",
+    "notes": "Prior and candidate bad-anchor rejection test both failed under SSH default umask 0002; diagnostic showed source returned CodeStoragePathRejected before ACK, not actual anchor rejection. Public storage validates ancestry and rejects group-writable parents. All intended tests rerun in required private umask 0077; no relaxation of security checks. Temporary diagnostics restored and not transferred."
+  },
+  "limitations": [
+    "Same-host synthetic signed time and expected holders, not independent fault domain or physical UTC. Public recovery verifies complete uncompacted historical evidence; missing ACK never interpreted as permission or negative source CAS proof. Fresh child does not restore live leases.",
+    "Cooperative provider deadline fault not separately executed in this snapshot; 2s runtime budget existing. No arbitrary provider preemption claim.",
+    "Logical 256 cap unchanged; actual compacted runtime, safe independent durable expected head, 8h/64-stream real validation, 30-client anchored profile, native packages and independent pilot remain. Hosted CI not run. No production/SPHERE/benchmark or push."
+  ],
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_retention_anchor_v2_lab.go",
+      "sha256": "a5ef47aeb32ea6fd8568c904486741194d6e3089f0366dc57b07301073289069",
+      "bytes": 18258
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "sha256": "351cb85f9ba9bc4a38e9e8c46eee70a17925e3a393a161c7e2932a62aeddf639",
+      "bytes": 38333
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha256": "2c13b6d0230aaa0c9964e1c7f675b763a39cd8fa9e8083a216403f529a582b9c",
+      "bytes": 65296
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_retention_gateway_v2_join_test.go",
+      "sha256": "726e0aba39e1d716edea2c07c35763e4b77e2bb76b6849bf2a791cc27198b91b",
+      "bytes": 10119
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha256": "5b334088f256652061f26dc901eab666bea0200b762567110fcd6168815914f8",
+      "bytes": 35751
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha256": "a34251416396ed66acd6e0b63f9e2282a8039a378c41163807b9c172c7f23a0d",
+      "bytes": 35897
+    }
+  ]
+}

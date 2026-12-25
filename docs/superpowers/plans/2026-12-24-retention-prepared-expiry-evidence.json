@@ -1,0 +1,93 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "working_candidate": true,
+  "profile": "opt-in isolated local lab only",
+  "predecessor_review_archive_sha256": "6e4820c3f3ea0502e5b711b3bb1f9d1fe74f68cc472800702d40eb1691b3107e",
+  "tests": [
+    {
+      "name": "Exact TestRetentionV2PreparedWithdrawal",
+      "result": "PASS",
+      "directions": 2,
+      "pass_events": 3,
+      "seconds": 13.564,
+      "notes": "Real TLS/QUIC and HTTP2 prepared candidate, source persisted signed exact prepared expectation but never committed or ACKed; actual explicit source revoke of prior, exact cached candidate replay, actual signed gateway target withdrawal, 403 retry & remote reset, candidate/old TLS denial, sibling original W/M/Q, 2 origin requests; fresh child/readback, source reopen before terminal CAS and exact terminal tombstone."
+    },
+    {
+      "name": "Exact TestRetentionV2(PreparedExpiry|CommittedExpiry)",
+      "result": "PASS",
+      "directions": 4,
+      "pass_events": 6,
+      "seconds": 27.452,
+      "notes": "Actual gateway target withdrawal, source either prepared (no ACK) or committed (genuine late ACK denied), no source administrative revoke. After streams checked, source reopened and quarantined, exact proof required; synthetic source deadline minus one rejected, exact deadline allowed only original administrative intent, no old/new digests, terminal duplicate denied and reopening verifies state; sibling original stream continuity demonstrated BEFORE source reopen. Exact two origin requests per run."
+    },
+    {
+      "name": "Race on prepared revoke plus prepared/committed expiry",
+      "result": "PASS",
+      "pass_events": 9,
+      "seconds": 42.52
+    },
+    {
+      "name": "Exact old/new positive retention selector",
+      "result": "PASS",
+      "pass_events": 6,
+      "seconds": 28.199
+    },
+    {
+      "name": "Exact late committed revocation recovery regression",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 13.494
+    },
+    {
+      "name": "Exact TestSplitMulti CI selector",
+      "result": "PASS",
+      "pass_events": 92,
+      "seconds": 80.059
+    },
+    {
+      "name": "Tagged go vet authority/wirepeer, default wirepeer",
+      "result": "PASS"
+    },
+    {
+      "name": "Focused CI Python selectors and protected Linux selector",
+      "result": "PASS",
+      "tests": 8,
+      "seconds": 0.42
+    }
+  ],
+  "red": [
+    "Missing explicit prepared/expiry v2 fixture modes",
+    "Missing dedicated Python CI selector"
+  ],
+  "limitations": [
+    "Source proof expected hash in parent; same-host isolated source/anchor/clock/gateway fault domain. Synthetic source expiry boundary after real gateway cancellation does not verify physical UTC or full elapsed 8h. No independent gateway anchor verification before activation yet.",
+    "Source expectation bounded one owner/file per isolated run; fixed gate 256 revision history remains. No frozen wire/TTL/cap changes, independent 30-v2-confirmation/64 streams/8h claim, production, SPHERE, benchmark, push or hosted CI."
+  ],
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "sha256": "734fe20e0c9d8194fd211a1bc40a655eb8d8cfaf7034f79017610b1bba107b1b",
+      "bytes": 34706
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_multi_policy_v2_lab.go",
+      "sha256": "ef69d51a6a701d1b522b7f24894002a12783fbe4eeb186702dc963d2ba110e4a",
+      "bytes": 9940
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha256": "4e0b12ebbaff7051d68bc95f5e9caf376e2ac587598e973d5bca2e42ab1bf1ce",
+      "bytes": 60700
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha256": "0a7dab4ceea7d2299348374e18d844d229943652ab0ab0e6a85e23a27ac00911",
+      "bytes": 34779
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha256": "60ae592c04f1d7d14180c93572c4d93dccbdd37925bc445d636eed312fdde279",
+      "bytes": 34867
+    }
+  ]
+}

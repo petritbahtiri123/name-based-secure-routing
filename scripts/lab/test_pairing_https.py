@@ -123,8 +123,6 @@ class TLSLoopbackTest(unittest.TestCase):
                 socket.create_connection(("127.0.0.1",port),timeout=1)
             self.assertEqual(calls,[{"op":"ready"}])
 
-if __name__ == "__main__":
-    unittest.main()
 
 class MultiBridgeTest(unittest.TestCase):
     def test_multi_submit_pickup_and_cross_owner(self):
@@ -146,8 +144,8 @@ class MultiBridgeTest(unittest.TestCase):
             return {'Op':'unavailable'}
         bridge = MultiPairingBridge(backend, capacity=4)
         for token, expected in ((TOKEN_A,'B'),(TOKEN_B,'C')):
-            self.assertEqual(bridge.handle({'op':'submit','token':token,'pair':PAIR}),{'Op':'pending','Device':expected})
-        self.assertEqual(bridge.handle({'op':'submit','token':TOKEN_A,'pair':PAIR})['Op'],'unavailable')
+            self.assertEqual(bridge.handle({'op':'submit','token':token,'pair':PAIR,'metadata':{'device':'PC-test','user':'synthetic'}}),{'Op':'pending','Device':expected})
+        self.assertEqual(bridge.handle({'op':'submit','token':TOKEN_A,'pair':PAIR,'metadata':{'device':'PC-test','user':'synthetic'}})['Op'],'unavailable')
         self.assertEqual(bridge.handle({'op':'take','token':TOKEN_B})['Op'],'unavailable')
         grants['B']='synthetic-b'
         grants['C']='synthetic-c'
@@ -175,7 +173,7 @@ class MultiBridgeTest(unittest.TestCase):
         bridge=MultiPairingBridge(backend,capacity=2)
         tokens=[f'{i:064x}' for i in range(1,5)]
         with ThreadPoolExecutor(max_workers=4) as executor:
-            results=list(executor.map(lambda token:bridge.handle({'op':'submit','token':token,'pair':PAIR}),tokens))
+            results=list(executor.map(lambda token:bridge.handle({'op':'submit','token':token,'pair':PAIR,'metadata':{'device':'PC-test','user':'synthetic'}}),tokens))
         admitted=[t for t,r in zip(tokens,results) if r['Op']=='pending']
         self.assertEqual(len(admitted),2)
         self.assertEqual(sum(x['Op']=='submit' for x in calls),2)
@@ -190,3 +188,41 @@ class MultiBridgeTest(unittest.TestCase):
         for peers in ([],['10.0.0.2','10.0.0.2'],['10.0.0.0/24'],['8.8.8.8'],['127.0.0.1'],'10.0.0.2', ['10.0.0.2']*17):
             with self.assertRaises(ValueError):
                 private_peer_allowlist('10.0.0.1',peers)
+
+class MultiMetadataBridgeTest(unittest.TestCase):
+    def test_metadata_is_required_bounded_and_forwarded_only_in_submit(self):
+        from pairing_https import MultiPairingBridge
+        calls = []
+        bridge = MultiPairingBridge(lambda message: calls.append(message) or {'Op':'pending','Device':'B'})
+        request = {'op':'submit','token':TOKEN_A,'pair':PAIR}
+        for metadata in (None, {'device':'a','user':'x\nadmin'}, {'device':'a'*33,'user':'x'}, {'device':'a','user':'x','role':'admin'}):
+            self.assertEqual(bridge.handle(dict(request, metadata=metadata))['Op'], 'unavailable')
+        self.assertEqual(bridge.handle(request)['Op'], 'unavailable')
+        self.assertEqual(calls, [])
+        metadata = {'device':'PC-023','user':'alice'}
+        self.assertEqual(bridge.handle(dict(request, metadata=metadata)), {'Op':'pending','Device':'B'})
+        self.assertEqual(calls[0]['Metadata'], metadata)
+        self.assertEqual(bridge.handle({'op':'take','token':TOKEN_A,'metadata':metadata})['Op'], 'unavailable')
+
+class RenewalBootstrapTest(unittest.TestCase):
+    def test_loopback_only_renewal_bootstrap(self):
+        import base64
+        from pairing_https import MultiPairingBridge
+        ready = dict(Op="ready", Server="cert", Issuer="issuer", Installation="installation",
+                     PageDigest="a"*64, Instance="b"*64, Endpoint="127.0.0.1:12345",
+                     RenewalURL="https://127.0.0.1:12346/reauthorize",
+                     Operator=base64.b64encode(b"A"*32).decode())
+        default = MultiPairingBridge(lambda _: ready, loopback=True)
+        self.assertNotIn("RenewalURL", default.handle({"op":"ready"}))
+        with self.assertRaises(ValueError):
+            MultiPairingBridge(lambda _: ready, renewal=True)
+        enabled = MultiPairingBridge(lambda _: ready, loopback=True, renewal=True)
+        self.assertEqual(enabled.handle({"op":"ready"})["RenewalURL"], ready["RenewalURL"])
+        ready["RenewalURL"] = "https://192.168.10.2:12346/reauthorize"
+        self.assertEqual(enabled.handle({"op":"ready"})["Op"], "unavailable")
+        ready["RenewalURL"] = "https://127.0.0.1:12346/reauthorize"
+        ready["Operator"] = "bad"
+        self.assertEqual(enabled.handle({"op":"ready"})["Op"], "unavailable")
+
+if __name__ == "__main__":
+    unittest.main()

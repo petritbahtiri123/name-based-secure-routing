@@ -1,0 +1,54 @@
+{
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "blocked": "Packaged durable restart cannot safely recover an externally pinned current head from source-local files. The actual source provisions anchor and signed clock locally; clock sequence resets in memory, current bindings/proof references are volatile. Need an independently retained monotone head/clock outside source rollback domain, and actual restart contract. Treat refusal as fail-closed, not recovery PASS.",
+  "existing_recovery": "Earlier actual signed missing/late ACP ACK, public cold verification and source durable pending/terminal CAS are covered by retained evidence, not repeated.",
+  "file_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "accd899330c19ed9e282bbeeadbfeee6e9ee504be504a6cac287147461edfb77",
+    "scripts/lab/test_package_desktop_lab.py": "b4f2bdd4665780b103cc32593557a83747b0741acd23035df48cd8e7e22e16e7"
+  },
+  "previous_evidence_sha256": "fa848575732a175d64294cf6509c119317d2272cb34915bbe934f9b2fc1b4db8",
+  "remaining": [
+    "Design independent protected anchor/clock interface and test separate process with independently retained head; no source-local reset",
+    "Explicit restart recovery and GUI/clean installer for new profile",
+    "Actual 8h separate progress, not completed; no push"
+  ],
+  "scope": "Same-host isolated protected lab; exact previously verified extracted source/gateway/pair binaries and separate synthetic state; no persistent recovery, physical GUI or pilot claim",
+  "tests": [
+    {
+      "details": "Exact pinned live trio; new actual pair process rejects before ready, exit 1 and exact rejection; both genuine consumed role trees unchanged by byte hash and mode.",
+      "name": "Actual packaged consumed-root launch after real selective revocation and orderly shutdown, target first",
+      "result": "PASS",
+      "seconds": 54.629
+    },
+    {
+      "name": "Opposite selective direction, independent race binaries plus harness and restart fence",
+      "result": "PASS",
+      "seconds": 61.76
+    },
+    {
+      "details": "Both fresh private roots verify all three SHA pins, both cross-profile overwrite directions explicitly rejected, installed bytes/inodes/modes unchanged; not in-place upgrade or persistent rollback support.",
+      "name": "Actual exact pinned static and live package installations",
+      "result": "PASS"
+    },
+    {
+      "count": 4,
+      "name": "Linux package regression",
+      "result": "PASS"
+    },
+    {
+      "count": 11,
+      "name": "Windows package suite",
+      "result": "PASS",
+      "skipped": 2
+    },
+    {
+      "name": "Go vet tagged",
+      "result": "PASS"
+    },
+    {
+      "details": "Existing exact live first/second protected selectors and python-core test module collect new checks; hosted CI NOT RUN.",
+      "name": "CI test selector/collection",
+      "result": "PASS"
+    }
+  ]
+}

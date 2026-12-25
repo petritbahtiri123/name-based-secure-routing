@@ -1,0 +1,61 @@
+{
+  "base": "83f5c5b905c147836635eac3a757767ae1526354",
+  "predecessor_backup_sha256": "1dc64be8f68d794fbde93ffaa68e98168b3e0654e4bd3998095261bd7067182f",
+  "scope": "isolated lab retention anchor component; no live gateway integration or frozen cap change",
+  "results": {
+    "tagged_authority_pass": 653,
+    "tagged_authority_skip": 38,
+    "tagged_authority_fail": 0,
+    "protected_pass": 4,
+    "protected_skip": 0,
+    "joined_race_repeats": 3,
+    "python_ci_pass": 7,
+    "windows_cross_build": "PASS",
+    "hosted_ci": "NOT RUN",
+    "physical_pilot": "NOT RUN",
+    "live_gateway_compaction": "NOT IMPLEMENTED",
+    "independent_UTC_clock": "NOT VERIFIED"
+  },
+  "files": [
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_retention_anchor_lab.go",
+      "sha256": "d23b9158b8df8254c2dbcf7ca6a82957a3827cc1f6ce34bcd8a1d37b036c0654",
+      "bytes": 10622
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_retention_anchor_lab_test.go",
+      "sha256": "af3118cebf1550af3d53fbb1a8bbc147f14b05a5ff97989c448ea045c2a0f44b",
+      "bytes": 7395
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_retention_anchor_linux_test.go",
+      "sha256": "88d40ee103a1e2ecad4f7186e1669946d19605d8168bf42b4a08c5e8cfdcd653",
+      "bytes": 4691
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_authority_key_lab_linux.go",
+      "sha256": "31c8af47beb2072494b563f4f2cfda7dd767089db7fe72d0780eb996db4eeaf1",
+      "bytes": 2748
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_systemd_credential_lab.go",
+      "sha256": "cf5cb369107c67a643d04301826f2e60314f3d48f85bf432136fdfcfe8a378fd",
+      "bytes": 1439
+    },
+    {
+      "path": "scripts/ci/check_linux_protected.py",
+      "sha256": "7064e04ce5a65de5468ce2a126c422fe8252fbd3296fa731a78f23bc51d9c544",
+      "bytes": 4334
+    },
+    {
+      "path": "tests/ci/test_linux_protected_ci.py",
+      "sha256": "03ef557f5c8ad220313fe8862f2a91587784c7d51e1f0eef18bde7209bb570d4",
+      "bytes": 2322
+    },
+    {
+      "path": "docs/superpowers/plans/2026-12-24-retention-anchor-lab.md",
+      "sha256": "a1b74a62bad52e09a3d016f471bd2773cb592f6916f7dd3bdd48450b625f5611",
+      "bytes": 6030
+    }
+  ]
+}

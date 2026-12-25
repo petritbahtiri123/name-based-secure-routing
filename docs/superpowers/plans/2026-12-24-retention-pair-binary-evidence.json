@@ -1,0 +1,80 @@
+{
+  "actual_extracted_pair_selective_seconds": [
+    48.652,
+    48.263
+  ],
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "ci_selector_seconds": 42.613,
+  "cli_negatives": {
+    "cases": [
+      "wrong profile",
+      "unknown op",
+      "replay",
+      "duplicate field",
+      "non-FIFO",
+      "wrong role hash",
+      "role swap",
+      "EOF after provision",
+      "stale root"
+    ],
+    "count": 9,
+    "limitation": "active-role failure proof from previous reusable supervisor; standalone active-process fault not yet separately confirmed",
+    "result": "PASS"
+  },
+  "file_sha256": {
+    "client/nbsr-go-client/cmd/nbsr-commissioned-pair-lab/main.go": "883973cc85c02c5624de6a01f0068bbd7918b0838e22cc67ca005fc681e3daad",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gateway_process_lab_linux_test.go": "59591e1aef732dd779c9b5bb2a4ea8b25b85535ba8e4ab44a447784a98ca39e4",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "ad09fc5212175176ddf76fd94642a0a91e8cec7c7e41fb0ee96d55f2ba5a5d15",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux.go": "6d70f05cadb19bff8a29858abcc80931ef1ceb4dd2811ee49caf0894d2c7c151",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_pair_binary_lab_linux.go": "a8416b02846e9838d7c743093ea065732177e6c6953e595f56265bac2f6fef91",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_pair_binary_lab_linux_test.go": "f41abd7eb5605ca0e882859cb4f9c4b376e737b54db513e1a058af81c7ea91d0",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_pair_external_lab_linux_test.go": "531b7de844f49b6446e5647499a9ce8763d2952a8290e73d393ea985a12452f3",
+    "scripts/ci/check.py": "2f8623c427e7f5c4aaa992749fe5686dfddd2dd634870447edf0648d4882f939",
+    "scripts/ci/check_linux_protected.py": "a3560741216f2b356cb4a4c1f684ab8128efbb6227a89f812efa441c0100df09",
+    "scripts/lab/package_desktop_lab.py": "8f83abb3d657d78c7678d3aa8e191bb6096d3a850dda17a132a17763d85c588b",
+    "scripts/lab/test_package_desktop_lab.py": "e4c66e6a0499611cee2e2ecb5ad3227d603819afb77fbe0fa6f207df303f7c6b",
+    "tests/ci/test_ci.py": "c67aeab8c21f4fa0ac20bca439647aaac8da930e5d5b85f422242f25624a61f3",
+    "tests/ci/test_linux_protected_ci.py": "17e9672f90c9fa7514cb4bbc536512b053992755a2b1890124aaac99453ecf93"
+  },
+  "gateway_sha256": "e5af91fb642f3c5c6d14ba1899bbe02b2dce77d7b1d8dd684bf13919a2760b02",
+  "hosted_ci": "NOT RUN",
+  "linux_full_package_suite": "5 fixture missing errors (snapshot excludes old shell/operator files), not accepted as pass; Windows full 10+1 skip and Linux focused helper PASS",
+  "linux_install_helper_test": "PASS",
+  "package_windows": {
+    "pass": 10,
+    "skip": 1
+  },
+  "pair_archive_bytes": 4130534,
+  "pair_archive_sha256": "4a26831b056ddee2cd4d6b195554f25e09a36f06c667ab8e3f7cc2d799894a72",
+  "pair_sha256": "f17f5ae497023dd81b0bc1cf7f91462a4351e33291f7e13e1d7afd1ab8f80f11",
+  "pair_snapshot_input_paths": 599,
+  "pair_snapshot_sha256": "5391b8bfc577427e572da64a37bb7e426366820051f69ad6ddd711b92985ff29",
+  "python_ci_commissioned": 3,
+  "race_actual_three_processes_seconds": [
+    54.487,
+    54.971
+  ],
+  "race_first_attempt": {
+    "fix": "only acceptance harness wall-clock budget 55->65s, three race role exit overhead; no protocol/security deadline changed",
+    "rerun": "both PASS",
+    "result": "FAIL test context deadline at normal cleanup 55.037s; not PASS"
+  },
+  "race_gateway_sha256": "29a6b5197f62db4b7875ab76f68653214a43308393d7143539bc3e8b0a0fed8a",
+  "race_pair_sha256": "29e3a46ff5a7a56bd9648e022a92e667c1f6b238c75736e3e48fd015115da5d2",
+  "race_source_sha256": "6e76d6d20b02937e0c162535b4ce42ee9014b844fd4e8f39642f0430f1bb96b6",
+  "remote_last_read": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "scope": "isolated pre-enrolled Linux loopback, trusted same-user private FIFO; no pilot authorization",
+  "snapshot": "local isolated source snapshot (absolute path withheld)",
+  "source_sha256": "80634052088a9988a3d16bb128ae68fa0b38d91b71fa5ecfa0bf1b4e8f8e6625",
+  "tagged_vet": "PASS",
+  "unverified": [
+    "live mTLS enrollment",
+    "authenticated operator RBAC",
+    "standalone active source loss/partial startup cleanup",
+    "pending/late ACK/restart/rollback",
+    "Windows/Linux GUI clean install",
+    "physical acceptance",
+    "production/pilot"
+  ],
+  "verified_trio_install": "PASS exact three archives and binaries via create-only helper"
+}

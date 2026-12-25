@@ -1,0 +1,84 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "working_candidate": true,
+  "profile": "opt-in isolated local lab only, unchanged runtime/frozen wire/key contracts; test fixture only",
+  "predecessor_review_archive_sha256": "470e6b61005aa2e1063f06041e8fe744ee4a68d8c9072ab3fa1f850f867b5f7d",
+  "tests": [
+    {
+      "name": "Exact dedicated gateway anchor provider timeout selector",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 14.102,
+      "notes": "Two real joined target directions, genuine signed ACK + independently verified valid readback held in cooperative provider until context deadline. Both authority and gateway locks obtainable while provider active. Unaffected original stream delivers an extra ordered T while callback held, after P/W and before M/Q; 2 origins, no stream replacement, target remote reset, fresh old/candidate explicitly denied, HTTP403 + retry, missing target evidence and ACK; exact source v2 terminal expiry recovers administrative intent only. Context deadline observed before returning exact valid proof; no preemptive fixture revoke."
+    },
+    {
+      "name": "Provider timeout race selector",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 14.805
+    },
+    {
+      "name": "Exact old gateway anchor/recovery selector",
+      "result": "PASS",
+      "pass_events": 7,
+      "seconds": 28.145
+    },
+    {
+      "name": "Exact prior anchor store failure selector",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 13.449
+    },
+    {
+      "name": "Exact TestSplitMulti",
+      "result": "PASS",
+      "pass_events": 92,
+      "seconds": 80.559
+    },
+    {
+      "name": "Tagged vet and default wirepeer",
+      "result": "PASS"
+    },
+    {
+      "name": "CI Python selector + protected Linux checks",
+      "result": "PASS",
+      "tests": 8,
+      "seconds": 0.42
+    }
+  ],
+  "red": [
+    "Valid proof without delayed provider returned successor (expected failure).",
+    "Dedicated CI selector missing (KeyError)."
+  ],
+  "limitations": [
+    "Cooperative provider test waits for context deadline then returns genuine proof. Does not establish preemption of arbitrary non-cooperative provider, independent time/UTC or fault domain.",
+    "All existing runtime logical revision and physical storage caps unchanged. Separate compact runtime proposal awaits explicit approval; model alone is not production or 8h elapsed. Previous exact prepared/expiry and combined race evidence from preceding checkpoint, not rerun here. No hosted CI, production, physical-device tests, SPHERE, benchmark or push."
+  ],
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "sha256": "4eb681e069d4191f7fcbed1cde1933921c2c7e67a95252ecd79fed6156c911b7",
+      "bytes": 40509
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha256": "6945f3d5c144f49a254b225a8e43e1b1690c9520beea158bea3799a72c95dc6b",
+      "bytes": 65707
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha256": "4116585f30347f03eef03e58e061c297baaa2deea6a4dca0ebe24317e86ed205",
+      "bytes": 36220
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha256": "7386033f8ab494a1799309c3a7915810283c6f7db9995158bcb46e8ff6a3d7b8",
+      "bytes": 36395
+    },
+    {
+      "path": "docs/superpowers/plans/2026-12-24-retention-compact-runtime-proposal.md",
+      "sha256": "1a0b9a7079882468a871d43959b01fe54e26779899a64f08b92b40709d4849da",
+      "bytes": 7171
+    }
+  ]
+}

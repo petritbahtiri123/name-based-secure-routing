@@ -385,7 +385,7 @@ class MultiOperatorAccessTest(unittest.TestCase):
         access=OperatorAccess({1001:'admin',1002:'auditor'},lambda words:calls.append(words) or 'verified',multi_client=True)
         for words in (['get','clients'],['status','B'],['status','C']):
             self.assertEqual(access.handle(1002,{'command':words})['status'],'ok')
-        for words in (['approve','B','12345678'],['grant','C','service.example'],['revoke','B']):
+        for words in (['approve','B','12345678','a'*64],['grant','C','service.example'],['revoke','B']):
             self.assertEqual(access.handle(1002,{'command':words})['status'],'denied')
             self.assertEqual(access.handle(1001,{'command':words})['status'],'ok')
         for words in (['grant','X','service.example'],['grant','B','other.example'],['status','../../'],['get','anything'],['revoke','B','C']):
@@ -417,3 +417,190 @@ class MultiOperatorAccessTest(unittest.TestCase):
             with path.open('r+b') as f:
                 records=DurableOperatorAudit(f).records
                 self.assertEqual([r['device'] for r in records if r['action']=='recovery_execute' and r['decision']=='allowed'],['B'])
+
+class OperatorCommandHelpTest(unittest.TestCase):
+    def test_detail_for_every_multi_admin_command_without_worker_mutation(self):
+        from multi_pair_shell import MultiAdminController
+        def unexpected(_):
+            self.fail("help must never call the private worker")
+        controller = MultiAdminController(unexpected, {"Op": "ready"})
+        for topic in ("help", "pending", "get clients", "status", "approve", "grant", "revoke", "receipts", "logs", "pulse", "exit", "group assign", "get groups", "grant-group", "revoke-group"):
+            with self.subTest(topic=topic):
+                words = topic.split()
+                detail = controller.dispatch(["help", *words])
+                self.assertIn("Usage:", detail)
+                self.assertIn("Purpose:", detail)
+                self.assertIn("Example:", detail)
+                self.assertEqual(detail, controller.dispatch([*words, "--help"]))
+        with self.assertRaises(ValueError):
+            controller.dispatch(["help", "unknown"])
+
+    def test_rbac_help_does_not_execute_grant_or_bypass_role(self):
+        from multi_pair_shell import MultiAdminController
+        def unexpected(_):
+            self.fail("help or denied grant must not call worker")
+        controller = MultiAdminController(unexpected, {"Op": "ready"})
+        access = OperatorAccess({1001: "admin", 1002: "auditor"}, controller.dispatch, multi_client=True)
+        for uid in (1001, 1002):
+            result = access.handle(uid, {"command": ["help", "grant"]})
+            self.assertEqual(result["status"], "ok")
+            self.assertIn("admin", result["message"].lower())
+        self.assertEqual(access.handle(1002, {"command": ["grant", "B", "service.example"]})["status"], "denied")
+        self.assertEqual(access.handle(9999, {"command": ["help", "grant"]})["status"], "denied")
+        self.assertEqual(access.handle(1001, {"command": ["grant", "B", "--help"]})["status"], "denied")
+
+    def test_recovery_help_names_each_step_without_creating_a_request(self):
+        with tempfile.TemporaryFile(mode="w+b") as journal_file:
+            access = OperatorAccess({1001: "admin", 1002: "recovery", 1003: "recovery"},
+                                    lambda _: self.fail("help must not dispatch"), journal=DurableOperatorAudit(journal_file))
+            for verb in ("request", "approve", "execute"):
+                first = access.handle(1002, {"command": ["help", "recover", verb]})
+                second = access.handle(1002, {"command": ["recover", verb, "--help"]})
+                self.assertEqual(first["status"], "ok")
+                self.assertEqual(first, second)
+                self.assertIn(f"Usage: recover {verb}", first["message"])
+            self.assertIsNone(access.recovery)
+            self.assertNotEqual(access.handle(1001, {"command": ["help", "recover", "execute"]})["status"], "ok")
+            self.assertTrue(all(row["action"] == "help" for row in access.audit))
+
+    def test_legacy_fingerprint_help_shows_actual_contract(self):
+        access = OperatorAccess({1001: "admin"}, lambda _: self.fail("detail must not dispatch"), fingerprint_service="service.internal")
+        details = access.handle(1001, {"command": ["approve", "--help"]})
+        self.assertEqual(details["status"], "ok")
+        self.assertIn("FINGERPRINT", details["message"])
+        grant = access.handle(1001, {"command": ["help", "grant"]})
+        self.assertEqual(grant["status"], "ok")
+        self.assertIn("service.internal", grant["message"])
+        self.assertNotIn("service.example", grant["message"])
+
+class MultiPairingIdentityHelpTest(unittest.TestCase):
+    def test_multi_approval_requires_independent_full_fingerprint(self):
+        calls = []
+        access = OperatorAccess({1001: "admin", 1002: "auditor"}, lambda words: calls.append(words) or "verified", multi_client=True)
+        code, fp = "12345678", "a" * 64
+        for words in (["approve", "B", code], ["approve", "B", code, fp[:16]], ["approve", "B", code, "z" * 64]):
+            self.assertEqual(access.handle(1001, {"command": words})["status"], "denied")
+        self.assertEqual(access.handle(1002, {"command": ["approve", "B", code, fp]})["status"], "denied")
+        self.assertEqual(access.handle(1001, {"command": ["approve", "B", code, fp]})["status"], "ok")
+        self.assertEqual(calls, [["approve", "B", code, fp]])
+        self.assertNotIn(fp, json.dumps(access.audit))
+        self.assertNotIn(code, json.dumps(access.audit))
+
+class MultiPairingClaimedMetadataTest(unittest.TestCase):
+    def test_pending_metadata_is_bound_to_the_accepted_label_and_not_authorization(self):
+        from multi_pair_shell import MultiAdminController
+        calls = []
+        fp = 'a' * 64
+        def worker(message):
+            calls.append(message)
+            if message['Op'] == 'submit':
+                return {'Op': 'pending', 'Device': 'B'}
+            if message['Op'] == 'pending':
+                return {'Op': 'clients', 'Clients': [{'Label': 'B', 'Fingerprint': fp[:16], 'State': 'pending'}]}
+            if message['Op'] == 'status':
+                return {'Op': 'clients', 'Clients': [{'Label': 'B', 'Fingerprint': fp[:16], 'FullFingerprint': fp, 'State': 'pending'}]}
+            return {'Op': 'rejected'}
+        controller = MultiAdminController(worker, {'Op': 'ready'})
+        pair = {'Op': 'submit', 'Pair': {}, 'Capability': 'a' * 64}
+        self.assertEqual(controller.remote(pair), {'Op': 'unavailable'})
+        self.assertEqual(controller.remote(dict(pair, Metadata={'device': 'PC-023', 'user': 'alice'})), {'Op': 'pending', 'Device': 'B'})
+        self.assertEqual(calls, [pair])
+        pending = controller.dispatch(['pending'])
+        self.assertIn('PC-023', pending)
+        self.assertIn('alice', pending)
+        self.assertIn('claimed', pending.lower())
+        status = controller.dispatch(['status', 'B'])
+        self.assertIn(fp, status)
+        self.assertIn('PC-023', status)
+        self.assertIn('alice', status)
+        self.assertNotIn('grant', [c['Op'] for c in calls])
+        self.assertEqual(controller.remote(dict(pair, Metadata={'device': '\x1b[2J', 'user': 'alice'})), {'Op': 'unavailable'})
+        self.assertEqual(controller.remote(dict(pair, Metadata={'device': 'PC-other', 'user': 'bob'})), {'Op': 'unavailable'})
+        self.assertIn('alice', controller.dispatch(['pending']))
+        self.assertNotIn('bob', controller.dispatch(['pending']))
+
+class MultiOperatorTTLTest(unittest.TestCase):
+    def test_ttl_is_explicit_bounded_and_never_granted_by_auditor(self):
+        from multi_pair_shell import MultiAdminController
+        calls=[]
+        def worker(message):
+            calls.append(message)
+            return {'Op':'grant_applied','Device':message['Device'],'Revision':3,'GrantExpires':1893456000}
+        ctrl=MultiAdminController(worker, {'Op':'ready'})
+        access=OperatorAccess({1001:'admin',1002:'auditor'}, ctrl.dispatch,multi_client=True)
+        command=['grant','B','service.example','--ttl','30s']
+        self.assertEqual(access.handle(1002,{'command':command})['status'],'denied')
+        for ttl in ('0s','181s','8h','-1s','01s','1.5s','30','10000000s'):
+            self.assertEqual(access.handle(1001,{'command':command[:-1]+[ttl]})['status'],'denied')
+        self.assertEqual(calls,[])
+        self.assertEqual(access.handle(1001,{'command':command})['status'],'ok')
+        self.assertEqual(calls,[{'Op':'grant','Device':'B','Service':'service.example','TTLSeconds':'30'}])
+
+class MultiOperatorCapacityTest(unittest.TestCase):
+    def test_30_device_inventory_paginates_with_shell_safe_handles(self):
+        from multi_pair_shell import MultiAdminController
+        labels=[chr(ord('B')+i) if i<16 else f'D{i+1:03d}' for i in range(30)]
+        rows=[{'Label':label,'Fingerprint':f'{i+1:016x}','State':'pending'} for i,label in enumerate(labels)]
+        count=0
+        def worker(message):
+            nonlocal count
+            if message['Op']=='submit':
+                label=labels[count]
+                count+=1
+                return {'Op':'pending','Device':label}
+            return {'Op':'clients','Clients':rows}
+        ctrl=MultiAdminController(worker,{'Op':'ready'})
+        for i,label in enumerate(labels):
+            self.assertEqual(ctrl.remote({'Op':'submit','Pair':{},'Capability':f'{i+1:064x}', 'Metadata':{'device':'PC-duplicate','user':'synthetic'}})['Device'],label)
+        access=OperatorAccess({1001:'admin',1002:'auditor'},ctrl.dispatch,multi_client=True)
+        chunks=[]
+        for page in (1,2,3):
+            result=access.handle(1001,{'command':['pending',str(page)]})
+            self.assertEqual(result['status'],'ok')
+            self.assertLessEqual(len(result['message'].encode()),1024)
+            chunks.append(result['message'])
+        for label in ('D025','D026','D030'):
+            self.assertIn(label,chunks[2])
+        self.assertEqual(access.handle(1002,{'command':['get','clients','3']})['status'],'ok')
+        self.assertEqual(access.handle(1002,{'command':['pending','3']})['status'],'denied')
+        self.assertEqual(access.handle(1001,{'command':['approve','D030','12345678','a'*64]})['status'],'error')
+        self.assertEqual(access.handle(1001,{'command':['approve','[','12345678','a'*64]})['status'],'denied')
+
+class MultiOperatorGroupTest(unittest.TestCase):
+    def test_group_commands_are_admin_only_and_use_one_backend_operation(self):
+        from multi_pair_shell import MultiAdminController
+        calls=[]
+        def worker(msg):
+            calls.append(msg)
+            if msg['Op']=='assign_group':
+                return {'Op':'group_assigned','Device':msg['Device'],'Group':msg['Group']}
+            if msg['Op']=='grant_group':
+                return {'Op':'group_grant_applied','Group':msg['Group'],'Revision':2,'Count':2,'GrantExpires':1893456000}
+            if msg['Op']=='revoke_group':
+                return {'Op':'group_revoked','Group':msg['Group'],'Revision':3,'Count':2}
+            return {'Op':'unavailable'}
+        ctrl=MultiAdminController(worker,{'Op':'ready'})
+        access=OperatorAccess({1001:'admin',1002:'auditor'},ctrl.dispatch,multi_client=True)
+        commands=[['group','assign','B','finance'],['grant-group','finance','service.example','--ttl','30s'],['revoke-group','finance']]
+        for command in commands:
+            self.assertEqual(access.handle(1002,{'command':command})['status'],'denied')
+        self.assertEqual(calls,[])
+        for command in commands:
+            self.assertEqual(access.handle(1001,{'command':command})['status'],'ok')
+        self.assertEqual([r['Op'] for r in calls],['assign_group','grant_group','revoke_group'])
+        self.assertEqual(calls[1]['TTLSeconds'],'30')
+        self.assertEqual(access.handle(1001,{'command':['grant-group','finance','wrong.example']})['status'],'denied')
+        self.assertEqual(len(calls),3)
+
+
+    def test_group_audit_is_durable_and_preserves_scope(self):
+        with tempfile.TemporaryFile(mode="w+b") as file:
+            journal=DurableOperatorAudit(file)
+            access=OperatorAccess({1001:"admin",1002:"auditor"},lambda _:"verified",multi_client=True,journal=journal)
+            self.assertEqual(access.handle(1001,{"command":["group","assign","D030","finance"]})["status"],"ok")
+            self.assertEqual(access.handle(1002,{"command":["grant-group","finance","service.example"]})["status"],"denied")
+            self.assertEqual(access.handle(1001,{"command":["revoke-group","finance"]})["status"],"ok")
+            restored=DurableOperatorAudit(file).records
+            self.assertEqual([r["group"] for r in restored],["finance"]*3)
+            self.assertEqual(restored[0]["device"],"D030")
+            self.assertEqual(restored[1]["decision"],"denied")

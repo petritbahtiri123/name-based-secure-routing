@@ -1,0 +1,86 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "remote_head": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "profile": "lab only; V2 actual traffic authority; V3 evidence",
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_promotion_v3_lab.go",
+      "old": "0a9ce4e3f7dc979d254b145481b63417aca2ef010e861f3c1078f88b911cd01c",
+      "sha": "4184a343683167d6ccd499aafbb003dad1cb38afe657e601cb6520b46bc6bf97"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_retirement_v3_lab.go",
+      "old": "7d470ba1d9e0d2fcba87cef9ed832345cc790daa8a1e90d17868c8a4936f4b32",
+      "sha": "bd810bb198b468b81b21a63d7815e5f38fc7e56732baa60a6bd2d69b4fc0d104"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_store_v3_lab_test.go",
+      "old": "4fdeefbd94b87c1bcdd028dac29857f0c4be974c709366b2aacdc5568cf81f78",
+      "sha": "a1009f84e012b37b7ab87078c582ceb8b44f6a050289b4627de3ce9aa81de1e1"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_evidence_v3_lab.go",
+      "old": "475de6550ce7262230a95f37396e90318a6f261d692c6fd264ebe6fe48db04f8",
+      "sha": "430e5313dd1ce42741a82a15f7b4168eb30ea9c1142cf2cda723d66f1065755b"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "old": "9106d95ab4d0b56732e36c20efa29e102d751b9e8fde765a4939a0dbff3c0357",
+      "sha": "e3417a508d2cd79c9360ea277e3367a47dca769b8dd36c47ce491214a5b43c5e"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_compact_source_cas_v3_lab.go",
+      "old": "383094f000b32d12f1a46b984e83427e7a4849c4eba186a9045d31b7aa76bbaf",
+      "sha": "96a906a131e4850e527dd803882b9e554b040118c1f095e88bf91135ea79080d"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_compact_source_cas_v3_lab_test.go",
+      "old": "702d6b279d05b148c5f2bdc004b991be9183a79a748cc5c2096191e6d6411c48",
+      "sha": "0789933c9a78051746bfca58f7bd2c2753eb70eb7a450704bd97d11e2e4ea85d"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_compact_normal_v3_lab.go",
+      "old": null,
+      "sha": "2f0c4b1a122bbad609cdbc7536b3afb1f7158742cb510c09c19345eddf80e0ce"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "old": "f932526bc9f4edfb7f0f736bdd89c2199d2362d186bbb82a81c2ec38571e684b",
+      "sha": "00c70b81ed97ff901f8d76d57bd09b5924228d88ede6dc5c07a5a5ae501b2858"
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "old": "e5548ad986e6737807bc92300294e0cd82cfbb30cad039bd1d2e005c2b92f5a8",
+      "sha": "aec692f7f979f48527bfaf34483928e7a7c068ab82da3d66557cef77b382d78a"
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "old": "36bbdf6bc315d5182d096abc77966b2c87459837bc93f2bc9511847fa6def291",
+      "sha": "d6439347e042fcfa181fd4d0d1c1b587a3855604e14082f3c9c11825b31cca5f"
+    }
+  ],
+  "predecessor_backup_sha256": "4a4270ec74e697bc8576e5aa90055484aada8f020a30b5e95d0cfe2669e3641b",
+  "red": [
+    "gateway confirmation fence test compile failed before implementation",
+    "genesis pending CAS test compile failed before implementation",
+    "first actual new selector misindexed fixture boolean, panic before scenario; corrected then reran both orders"
+  ],
+  "pass_results": {
+    "normal_source_actual": "3 PASS + genesis synthetic 1, 13.990s",
+    "normal_source_and_cas_race": "6 PASS 15.858s",
+    "wirepeer_race": "4 parent tests + 7 subtests PASS 2.276s",
+    "wirepeer_full": "19 PASS 0.416s",
+    "prior_lost_retirement": "3 PASS 28.722s",
+    "prior_provider_fault": "3 PASS 13.915s",
+    "tagged_authority_and_wirepeer_default_vet": "PASS",
+    "staged_python": "8 PASS 0.47s"
+  },
+  "actual": "Both real target orders; genuine source ACK, independently retained signed head/challenge/clock and prior deadline from prepared source row independently derive exact genesis, reservation and typed promotion. Source rechecks actual signed source floor and committed row inside source lock. Source signs typed normal record and prepares bounded CAS before emitting anchor; genesis pending accepts no prior or inferred head. After gateway publishes signed checkpoint/anchor/replay, writer released, source reopens exact independently expected CAS and signed slot, verifies candidate and publication, rechecks row/floor, confirms CAS; no state acceptance at signing. Source callback clears prior in-memory intent, reads durable record; all five transitions per order end source sequence10/gateway revision5, two recycled slots, no pending, public-only fresh child verifies last signed record + current state and actual gateway; original sibling/target withdrawal still pass. Old legacy hooks unchanged.",
+  "negative": "Bad source ACK before prepare, wrong independently expected source CAS pin/prior/candidate/readback state rejected at every confirmation with exact pending unchanged. Synthetic gateway lost confirm after real checkpoint reservation publication sets quarantine, no next publication or completion; exact new pin reads evidence, prior stays rejected. Genesis reinit and wrong readback refuse; previous CAS failure/replay tests retained.",
+  "not_run": [
+    "actual normal publication lost confirmation explicit recovery (synthetic fence only)",
+    "unified normal and retire journal across replay-compacted prefix; normal preview intentionally rejects nonzero replay count",
+    "source actual independent durability/fault domain and real V3 authority above legacy cap",
+    "30/64/8h and package/pilot; hosted CI; no push"
+  ]
+}

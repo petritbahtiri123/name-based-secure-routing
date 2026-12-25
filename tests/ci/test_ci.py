@@ -63,6 +63,112 @@ def test_quick_profiles_are_bounded_and_do_not_run_ignored_soak():
     multi = go_tests.pop("go-multi-client-desktop-lab-test")
     assert multi.cwd == "interop/nbsr-go-peer"
     assert "-run=^TestSplitMulti" in multi.argv
+    compaction = go_tests.pop("go-acp-compaction-model-test")
+    assert compaction.cwd == "interop/nbsr-go-peer"
+    assert compaction.argv == (
+        "go", "test", "-mod=readonly", "-p=2", "-count=1", "-parallel=1",
+        "-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab",
+        "-run=^TestSplitCompactModel", "-timeout=60s", "./wirepeer",
+    )
+    compact_v3 = go_tests.pop("go-acp-compact-v3-reservations-test")
+    assert compact_v3.cwd == "interop/nbsr-go-peer"
+    assert compact_v3.argv == (
+        "go", "test", "-mod=readonly", "-p=2", "-count=1",
+        "-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3(ProfileIsolation|RevisionAndTerminalReserve|ProtectedReservationStore|StoreConcurrentCAS|ExternalAnchorRejectsInvalidResponse|TypedPromotionTransition|TypedTerminalByteReserve|ReplayExactCodec|ReplayBound|ReplayStageKeepsPinnedPrefix|ReplaySignedCheckpoint|PublishedConfirmationFence|AdmissionNoImplicitBootstrap)$",
+        "-timeout=30s", "./wirepeer",
+    )
+    authority_v3 = go_tests.pop("go-acp-authority-v3-boundary-test")
+    assert authority_v3.cwd == "interop/nbsr-go-peer"
+    assert authority_v3.argv == (
+        "go", "test", "-mod=readonly", "-p=2", "-count=1",
+        "-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab",
+        "-run=^TestAuthorityV3(DurableRevisionBoundary|ActualStaticBeyondLegacyBoundary|ActualBoundSessions|ActualBoundTerminalPersistenceFailure|ReplayStorageBound)$",
+        "-timeout=55s", "./wirepeer",
+    )
+    authority_v3_renewal = go_tests.pop("go-acp-authority-v3-renewal-test")
+    assert authority_v3_renewal.cwd == "interop/nbsr-go-peer"
+    assert authority_v3_renewal.argv == (
+        "go", "test", "-mod=readonly", "-p=2", "-count=1",
+        "-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab",
+        "-run=^TestAuthorityV3ActualRenewable(Fixture|MissingACK|LateACK)$",
+        "-timeout=120s", "./wirepeer",
+    )
+    authority_v3_real = go_tests.pop("go-acp-authority-v3-real-joined-test")
+    assert authority_v3_real.cwd == "client/nbsr-go-client"
+    assert authority_v3_real.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=60s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestAuthorityV3ActualJoinedACP$", "./internal/authority",
+    )
+    authority_v3_scale = go_tests.pop("go-acp-authority-v3-real-beyond256-test")
+    assert authority_v3_scale.cwd == "client/nbsr-go-client"
+    assert authority_v3_scale.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=180s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestAuthorityV3ActualACPBeyond256$", "./internal/authority",
+    )
+    authority_v3_pending = go_tests.pop("go-acp-authority-v3-real-pending-recovery-test")
+    assert authority_v3_pending.cwd == "client/nbsr-go-client"
+    assert authority_v3_pending.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=120s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestAuthorityV3ActualACP(PreparedMissingACK|CommittedLateACK)$", "./internal/authority",
+    )
+    authority_v3_wide = go_tests.pop("go-acp-authority-v3-wide-boundary-test")
+    assert authority_v3_wide.cwd == "interop/nbsr-go-peer"
+    assert authority_v3_wide.argv == (
+        "go", "test", "-mod=readonly", "-p=2", "-count=1",
+        "-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab",
+        "-run=^TestAuthorityV3Wide(ProfileIsolation|ReplayStorageBound)$",
+        "-timeout=60s", "./wirepeer",
+    )
+    authority_v3_wide_real = go_tests.pop("go-acp-authority-v3-wide-real-test")
+    assert authority_v3_wide_real.cwd == "client/nbsr-go-client"
+    assert authority_v3_wide_real.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=180s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestAuthorityV3ActualACPWide30$", "./internal/authority",
+    )
+    authority_v3_stream64 = go_tests.pop("go-acp-authority-v3-stream64-boundary-test")
+    assert authority_v3_stream64.cwd == "interop/nbsr-go-peer"
+    assert authority_v3_stream64.argv == (
+        "go", "test", "-mod=readonly", "-p=2", "-count=1",
+        "-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab",
+        "-run=^TestAuthorityV3Stream64(ProfileIsolation|CreditBounds|ConcurrentCredit)$",
+        "-timeout=30s", "./wirepeer",
+    )
+    authority_v3_stream64_real = go_tests.pop("go-acp-authority-v3-stream64-real-test")
+    assert authority_v3_stream64_real.cwd == "client/nbsr-go-client"
+    assert authority_v3_stream64_real.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=120s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestAuthorityV3ActualACPStream64$", "./internal/authority",
+    )
+    authority_v3_refill = go_tests.pop("go-acp-authority-v3-refill-window-test")
+    assert authority_v3_refill.cwd == "interop/nbsr-go-peer"
+    assert authority_v3_refill.argv == (
+        "go", "test", "-mod=readonly", "-p=2", "-count=1",
+        "-tags=connector_development,stage6_quic,stage11_quic,roadmap_join,roadmap_fixture,nbsr_live_enrollment_lab",
+        "-run=^(TestAuthorityV3(Refill(Window|Concurrent|Wire|ProfileAndLifetimeBound)|ElapsedScheduleBound|Commissioned(ProfileDefaultDeny|FirstGrantCAS|ConcurrentAndReserve|ActualGate|OpaqueSourceSigner))|TestCommissionedGatewayRuntimeLaunch)$",
+        "-timeout=30s", "./wirepeer",
+    )
+    authority_v3_refill_real = go_tests.pop("go-acp-authority-v3-refill-real-test")
+    assert authority_v3_refill_real.cwd == "client/nbsr-go-client"
+    assert authority_v3_refill_real.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=120s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^(TestAuthorityV3Actual(ACPRefill(WrongControl|LostGrant)?|ACPCommissioned)|TestCommissioned(SourceReadbackRaceAndRoster|RuntimeAuthenticatedDecisions|ProtectedIssuerBytes|SourceWorkerProcess))$", "./internal/authority",
+    )
+    if sys.platform == "linux":
+        gateway_process = go_tests.pop("go-acp-commissioned-gateway-process-test")
+        assert gateway_process.cwd == "client/nbsr-go-client"
+        assert "-run=^TestCommissioned(GatewaySourceProcess|SourceBinaryBootstrap|LiveSourceBootstrap|GatewayIPCClient|GatewayBinaryBootstrap|PairFrames|ActiveAdminSignature|PreEnrollment(RealMTLS|OperatorProof|Bounds)|Launcher(WorkerPins|RejectsStaleAndWrongRoles))$" in gateway_process.argv
+        assert "./cmd/nbsr-commissioned-source-lab" in gateway_process.argv
+        assert "./cmd/nbsr-commissioned-gateway-lab" in gateway_process.argv
+        assert "-timeout=100s" in gateway_process.argv
+    else:
+        assert "go-acp-commissioned-gateway-process-test" not in go_tests
     restart = go_tests.pop("go-roadmap-lab-restart-test")
     assert restart.cwd == "interop/nbsr-go-peer"
     assert restart.argv == (
@@ -74,8 +180,148 @@ def test_quick_profiles_are_bounded_and_do_not_run_ignored_soak():
     assert roadmap.cwd == "client/nbsr-go-client"
     assert roadmap.argv == (
         "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
-        "-timeout=60s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic",
-        "-run=^TestRoadmap", "./internal/authority",
+        "-timeout=60s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestRoadmap", "-skip=^TestRoadmapSharedACP(ColdRestartFreshGrant|CommitStorageFailure)$", "./internal/authority",
+    )
+    cold = go_tests.pop("go-roadmap-acp-cold-restart-test")
+    assert cold.cwd == "client/nbsr-go-client"
+    assert cold.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=30s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestRoadmapSharedACPColdRestartFreshGrant$", "./internal/authority",
+    )
+    source_commit = go_tests.pop("go-roadmap-acp-source-commit-test")
+    assert source_commit.cwd == "client/nbsr-go-client"
+    assert source_commit.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=30s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestRoadmapSharedACPCommitStorageFailure$", "./internal/authority",
+    )
+    retention = go_tests.pop("go-roadmap-retention-joined-test")
+    assert retention.cwd == "client/nbsr-go-client"
+    assert retention.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=45s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestRetention(JoinedAnchorCommitGate|V2OutsideConfirmation|DurableClockRestart)$", "./internal/authority",
+    )
+    late = go_tests.pop("go-roadmap-retention-v2-late-test")
+    assert late.cwd == "client/nbsr-go-client"
+    assert late.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=30s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestRetentionV2LateConfirmationWithdrawal$", "./internal/authority",
+    )
+    prepared = go_tests.pop("go-roadmap-retention-v2-prepared-test")
+    assert prepared.cwd == "client/nbsr-go-client"
+    assert prepared.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=30s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestRetentionV2PreparedWithdrawal$", "./internal/authority",
+    )
+    expiry = go_tests.pop("go-roadmap-retention-v2-expiry-test")
+    assert expiry.cwd == "client/nbsr-go-client"
+    assert expiry.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=45s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestRetentionV2(PreparedExpiry|CommittedExpiry)$", "./internal/authority",
+    )
+    anchor_gateway = go_tests.pop("go-roadmap-retention-v2-gateway-anchor-test")
+    assert anchor_gateway.cwd == "client/nbsr-go-client"
+    assert anchor_gateway.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=45s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestRetention(GatewayEvidenceV2|V2GatewayAnchorActivation|V2GatewayAnchorRejectsBadProof)$", "./internal/authority",
+    )
+    anchor_storage = go_tests.pop("go-roadmap-retention-v2-gateway-anchor-storage-test")
+    assert anchor_storage.cwd == "client/nbsr-go-client"
+    assert anchor_storage.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=30s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestRetentionV2GatewayAnchorStoreUnavailable$", "./internal/authority",
+    )
+    anchor_timeout = go_tests.pop("go-roadmap-retention-v2-gateway-provider-timeout-test")
+    assert anchor_timeout.cwd == "client/nbsr-go-client"
+    assert anchor_timeout.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=30s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestRetentionV2GatewayAnchorProviderTimeout$", "./internal/authority",
+    )
+    compact_v3_acp = go_tests.pop("go-acp-compact-v3-actual-evidence-test")
+    assert compact_v3_acp.cwd == "client/nbsr-go-client"
+    assert compact_v3_acp.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=30s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3ActualACPEvidence$", "./internal/authority",
+    )
+    compact_v3_promotion = go_tests.pop("go-acp-compact-v3-durable-promotion-test")
+    assert compact_v3_promotion.cwd == "client/nbsr-go-client"
+    assert compact_v3_promotion.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=30s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3ActualDurablePromotion$", "./internal/authority",
+    )
+    compact_v3_normal = go_tests.pop("go-acp-compact-v3-normal-source-confirmation-test")
+    assert compact_v3_normal.cwd == "client/nbsr-go-client"
+    assert compact_v3_normal.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=35s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3ActualAnchorReadbackConfirmation$", "./internal/authority",
+    )
+    compact_v3_unified = go_tests.pop("go-acp-compact-v3-unified-source-test")
+    assert compact_v3_unified.cwd == "client/nbsr-go-client"
+    assert compact_v3_unified.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=75s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3ActualUnifiedSourceCAS$", "./internal/authority",
+    )
+    compact_v3_admission = go_tests.pop("go-acp-compact-v3-mandatory-admission-test")
+    assert compact_v3_admission.cwd == "client/nbsr-go-client"
+    assert compact_v3_admission.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=55s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3Actual(MandatoryAdmission|StaleAdmissionDenial)$", "./internal/authority",
+    )
+    compact_v3_unified_admission = go_tests.pop("go-acp-compact-v3-unified-admission-test")
+    assert compact_v3_unified_admission.cwd == "client/nbsr-go-client"
+    assert compact_v3_unified_admission.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=75s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3ActualUnifiedAdmission$", "./internal/authority",
+    )
+    compact_v3_three = go_tests.pop("go-acp-compact-v3-three-promotions-test")
+    assert compact_v3_three.cwd == "client/nbsr-go-client"
+    assert compact_v3_three.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=55s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3ActualThreePromotions$", "./internal/authority",
+    )
+    compact_v3_atomic = go_tests.pop("go-acp-compact-v3-atomic-retirement-test")
+    assert compact_v3_atomic.cwd == "client/nbsr-go-client"
+    assert compact_v3_atomic.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=55s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3ActualAtomicRetirement$", "./internal/authority",
+    )
+    compact_v3_fourth = go_tests.pop("go-acp-compact-v3-fourth-after-retirement-test")
+    assert compact_v3_fourth.cwd == "client/nbsr-go-client"
+    assert compact_v3_fourth.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=70s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3ActualFourthAfterRetirement$", "./internal/authority",
+    )
+    compact_v3_lost = go_tests.pop("go-acp-compact-v3-lost-retirement-confirmation-test")
+    assert compact_v3_lost.cwd == "client/nbsr-go-client"
+    assert compact_v3_lost.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=55s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3(ActualLostRetirementConfirmation|SourceCAS|SourceCASInterruptedPrepare|SourceCASGenesis)$", "./internal/authority",
+    )
+    compact_v3_fault = go_tests.pop("go-acp-compact-v3-promotion-provider-failure-test")
+    assert compact_v3_fault.cwd == "client/nbsr-go-client"
+    assert compact_v3_fault.argv == (
+        "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+        "-timeout=30s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+        "-run=^TestCompactV3ActualPromotionProviderFailure$", "./internal/authority",
     )
     anchored = go_tests.pop("go-desktop-anchored-authority-test")
     assert anchored.cwd == "client/nbsr-go-client"
@@ -610,3 +856,37 @@ def test_multi_desktop_https_ci_requires_native_binary():
     commands={cmd.name:cmd for cmd in command_groups('go')}
     command=commands['go-multi-client-https-lab-test']
     assert command.argv[1:] == ('-B','scripts/ci/check_multi_pairing.py')
+
+def test_multi_desktop_ci_rejects_omitted_renewal_scenario():
+    from scripts.ci.check_multi_pairing import native_suite_passed
+    old = "test_shared_gateway_two_independent_https_clients ... ok\nRan 1 test\nOK"
+    both = ("test_shared_gateway_two_independent_https_clients ... ok\n"
+            "test_renewable_controller_check_open_hold ... ok\nRan 2 tests\nOK")
+    assert not native_suite_passed(0, old)
+    assert native_suite_passed(0, both)
+    assert not native_suite_passed(1, both)
+    assert not native_suite_passed(0, both.replace("... ok", "... skipped", 1))
+    assert not native_suite_passed(0, both.replace("test_renewable_controller_check_open_hold", "test_other"))
+
+
+def test_commissioned_gateway_process_ci_linux_only(monkeypatch):
+    name = "go-acp-commissioned-gateway-process-test"
+    for platform in ("linux", "win32"):
+        with monkeypatch.context() as patch:
+            patch.setattr(sys, "platform", platform)
+            matches = [c for c in command_groups("go") if c.name == name]
+            if platform == "linux":
+                assert len(matches) == 1
+                assert matches[0].cwd == "client/nbsr-go-client"
+                assert matches[0].argv == (
+                    "go", "test", "-mod=readonly", "-modfile=roadmap-join.mod", "-p=2", "-count=1",
+                    "-timeout=100s", "-tags=roadmap_fixture,roadmap_join,connector_development,stage6_quic,stage11_quic,nbsr_live_enrollment_lab",
+                    "-run=^TestCommissioned(GatewaySourceProcess|SourceBinaryBootstrap|LiveSourceBootstrap|GatewayIPCClient|GatewayBinaryBootstrap|PairFrames|ActiveAdminSignature|PreEnrollment(RealMTLS|OperatorProof|Bounds)|Launcher(WorkerPins|RejectsStaleAndWrongRoles))$", "./internal/authority", "./cmd/nbsr-commissioned-source-lab", "./cmd/nbsr-commissioned-gateway-lab", "./cmd/nbsr-commissioned-pair-lab",
+                )
+            else:
+                assert not matches
+
+def test_commercial_distribution_gate_regressions_are_selected():
+    core = command_groups("python-core")[0].argv
+    assert core.count("tests/test_release_packaging.py") == 1
+    assert core.count("tests/test_commercial_zip_gate.py") == 1

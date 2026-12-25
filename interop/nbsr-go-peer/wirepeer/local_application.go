@@ -31,23 +31,53 @@ func servePinnedLocalApplication(ctx context.Context, conn *quic.Conn, pin route
 func servePinnedLocalApplicationWithTrace(ctx context.Context, conn *quic.Conn, pin routeOpenPin,
 	scope routeHandshakeScope, peer *x509.Certificate, origin netip.AddrPort, permit func([32]byte) bool,
 	trace func(*http.Request) (string, bool),
+) error {
+	return servePinnedLocalApplicationWithBoundary(ctx, conn, pin, scope, peer, origin, permit, trace, nil)
+}
+
+// An optional separately enabled lab profile may bind its authority to the
+// already verified ROUTE_ACCEPT. Nil preserves the frozen/default path.
+func servePinnedLocalApplicationWithBoundary(ctx context.Context, conn *quic.Conn, pin routeOpenPin,
+	scope routeHandshakeScope, peer *x509.Certificate, origin netip.AddrPort, permit func([32]byte) bool,
+	trace func(*http.Request) (string, bool), observed func(Envelope) bool,
 ) (result error) {
+	stream, err := acceptPinnedLocalRoute(ctx, conn, pin, scope, peer, origin, permit, observed, nil)
+	if err != nil {
+		return err
+	}
+	return forwardPinnedLocalApplication(ctx, stream, pin, origin, permit, trace)
+}
+
+func acceptPinnedLocalRoute(ctx context.Context, conn *quic.Conn, pin routeOpenPin, scope routeHandshakeScope, peer *x509.Certificate, origin netip.AddrPort, permit func([32]byte) bool, observed func(Envelope) bool, bound *[16]byte, controlOut ...**quic.Stream) (*quic.Stream, error) {
 	if ctx == nil || conn == nil || peer == nil || permit == nil ||
 		origin.Addr() != netip.AddrFrom4([4]byte{127, 0, 0, 1}) || origin.Port() == 0 {
-		return errIngress
+		return nil, errIngress
 	}
 	state := conn.ConnectionState()
 	if state.Used0RTT || state.TLS.DidResume || state.TLS.Version != tls.VersionTLS13 ||
 		state.TLS.NegotiatedProtocol != ALPN || len(state.TLS.VerifiedChains) == 0 ||
 		len(state.TLS.PeerCertificates) != 1 || !state.TLS.PeerCertificates[0].Equal(peer) {
-		return errIngress
+		return nil, errIngress
 	}
-	stream, err := acceptPinnedRoute(ctx, conn, pin, scope, nil, func(Envelope) bool { return !permit(pin.digest) })
-	if err != nil {
-		return err
+	return acceptPinnedRoute(ctx, conn, pin, scope, bound, func(reply Envelope) bool { return !permit(pin.digest) || (observed != nil && !observed(reply)) }, controlOut...)
+}
+
+func forwardPinnedLocalApplication(ctx context.Context, stream *quic.Stream, pin routeOpenPin, origin netip.AddrPort, permit func([32]byte) bool, trace func(*http.Request) (string, bool)) error {
+	return forwardPinnedLocalApplicationWithAdmission(ctx, stream, pin, origin, permit, nil, trace)
+}
+
+// New-use authorization is checked immediately before originating the request;
+// ongoing authorization is checked separately for each response chunk.
+func forwardPinnedLocalApplicationWithAdmission(ctx context.Context, stream *quic.Stream, pin routeOpenPin, origin netip.AddrPort, permit, admit func([32]byte) bool, trace func(*http.Request) (string, bool), finished ...func()) (result error) {
+	strict := admit != nil
+	if !strict {
+		admit = permit
 	}
 	defer stream.CancelRead(0)
 	defer func() {
+		if len(finished) == 1 && finished[0] != nil {
+			finished[0]()
+		}
 		if result != nil && pin.dynamicTime {
 			stream.CancelWrite(0)
 		}
@@ -75,7 +105,7 @@ func servePinnedLocalApplicationWithTrace(ctx context.Context, conn *quic.Conn, 
 	if _, err := reader.Peek(1); err != io.EOF {
 		return errIngress
 	}
-	if ctx.Err() != nil || !permit(pin.digest) {
+	if ctx.Err() != nil || !admit(pin.digest) {
 		return errIngressRevoked
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+origin.String()+"/", nil)
@@ -94,6 +124,9 @@ func servePinnedLocalApplicationWithTrace(ctx context.Context, conn *quic.Conn, 
 	transport := &http.Transport{DisableKeepAlives: true}
 	defer transport.CloseIdleConnections()
 	client := http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if strict && (ctx.Err() != nil || !admit(pin.digest)) {
+		return errIngressRevoked
+	}
 	reply, err := client.Do(request)
 	if err != nil {
 		return errIngress

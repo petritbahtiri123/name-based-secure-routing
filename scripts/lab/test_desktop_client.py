@@ -50,6 +50,25 @@ class DesktopStateTest(unittest.TestCase):
         s.checked(True)
         self.assertFalse(s.may_open)
 
+    def test_late_check_cannot_restore_access_after_newer_denial(self):
+        a, b = ViewState(multi_client=True), ViewState(multi_client=True)
+        a.stream_active = b.stream_active = True
+        a.stream_proof, b.stream_proof = "a"*64, "b"*64
+        old = a.begin_check()
+        newer = a.begin_check()
+        a.checked(403, generation=newer)
+        a.checked(200, generation=old)
+        self.assertFalse(a.may_open)
+        self.assertEqual(a.status, "Access denied (last check)")
+        a.stream_result("reset", {"stream_proof":"a"*64,"reset":True})
+        a.checked(200, generation=newer)
+        self.assertFalse(a.may_open)
+        self.assertTrue(b.stream_active)
+        self.assertEqual(b.stream_proof, "b"*64)
+        a.disconnect()
+        a.checked(200, generation=a.check_generation)
+        self.assertFalse(a.may_open)
+
     def test_pair_code_expires(self):
         s = ViewState()
         s.pair_result("95778274", now=100)
@@ -229,13 +248,15 @@ class MultiDesktopStateTest(unittest.TestCase):
             if msg['op']=='ready':
                 return {'Op':'ready','PageDigest':digest,'Instance':'e'*64,'Server':'fixture','Issuer':'fixture','Installation':[1]*16}
             if msg['op']=='submit':
+                self.assertEqual(msg['metadata'],{'device':'PC-test','user':'synthetic'})
                 return {'Op':'pending','Device':'B'}
             if msg['op']=='take':
                 return {'Op':'grant','Device':'B','Service':'service.example','Grant':'fixture','Epoch':1}
             return {'Op':'unavailable'}
         ctrl=MultiClientController(worker,remote,'10.0.0.2:44333')
         self.assertEqual(ctrl.check(),403)
-        self.assertEqual(ctrl.pair()['label'],'B')
+        self.assertIsNone(ctrl.pair('', 'synthetic'))
+        self.assertEqual(ctrl.pair('PC-test','synthetic')['label'],'B')
         self.assertEqual(ctrl.fetch(),(200,body))
         held=ctrl.hold()
         self.assertEqual(held['stream_proof'],'c'*64)

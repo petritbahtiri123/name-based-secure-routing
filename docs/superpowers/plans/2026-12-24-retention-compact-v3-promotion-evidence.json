@@ -1,0 +1,119 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "working_candidate": true,
+  "profile": "lab-only compact V3 typed evidence publisher using actual existing V2 gate/source proof; still no V3 data-path activation",
+  "predecessor_review_archive_sha256": "b169dfdc90742dbe0ed138ac0db267411cb0a659f56d27e26176c847c5bc083e",
+  "tests": [
+    {
+      "name": "Exact actual joined V3 durable promotion selector",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 13.259,
+      "notes": "Both target directions; 4 real signed source ACKs and anchor readback proofs, independent gate state, reserve pending -> typed durable promotion/current+prior and source/gateway/clock floor via V3 signed checkpoint/anchor. Source anchor signing callback verified signed gateway checkpoint, independent source-held expected pin and monotone revision; gateway got only signed bytes, both actual mutation locks tested obtainable. Bad ACK/wrong previous floor no new pin; exact latest retry no write; old pin denied. Source matched current/prior against actual issued/lastRenew and checked its own separately held compact anchor; public-only fresh process verifies signed state, wrong expected pin/profile denied, no authorization restoration. V2 actual remote target reset and unaffected original stream."
+    },
+    {
+      "name": "Actual durable promotion race",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 15.486
+    },
+    {
+      "name": "Prior actual V3 evidence adapter selector",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 13.974
+    },
+    {
+      "name": "V3 store/profile/anchor/typed transition/byte reserve selector",
+      "result": "PASS",
+      "pass_events": 14,
+      "seconds": 0.168,
+      "notes": "7 top-level cases including 7 invalid provider replies: wrong signer, previous, checkpoint, profile, revision, tampered, cooperative late; prior bytes unchanged. Typed transition second generation: reject foreign/missing pending, stale lineage/source/gate/clock, reused request, wrong session, old promoted reference, terminal retry/revival; preserve other owner and historical refs. Worst-shaped four-owner high-byte canonical state 12,961 bytes with eight history metadata records and four terminal reserves; bounded state 14,336 bytes, signed record max16,384. This is synthetic shape, not actual 32 owners/elapsed endurance."
+    },
+    {
+      "name": "V3 store/transition/anchor race",
+      "result": "PASS",
+      "pass_events": 14,
+      "seconds": 1.778
+    },
+    {
+      "name": "Exact prior mathematical compaction model selector",
+      "result": "PASS",
+      "pass_events": 26,
+      "seconds": 24.414
+    },
+    {
+      "name": "Tagged vet authority/wirepeer and default wirepeer",
+      "result": "PASS"
+    },
+    {
+      "name": "CI Python selector + protected Linux checks",
+      "result": "PASS",
+      "tests": 8,
+      "seconds": 0.44
+    }
+  ],
+  "red": [
+    "External anchor provider API absent",
+    "Typed promotion transition absent",
+    "Actual joined durable promotion hook/API absent",
+    "CI selector expansion missing"
+  ],
+  "limitations": [
+    "The public evidence adapter validates existing V2 legacy proof only (cap 256); V3 logical 65,536 configured bound and 32 terminal revisions remain untested as live capacity. No V3 gate activation, no permission restoration or history-release API. Typed state retains accepted/pending hash links and prior/current metadata; exact full public evidence remains in existing V2 journal, not a new independent compact evidence archive.",
+    "Source anchor callback is separate role with its own expected pin in memory, not independently durable fault domain or physical UTC. Cooperative context handling only, not arbitrary provider preemption. Actual V3 provider rejection on target under active traffic and durable terminal/source disposition remain next; standalone negative provider and partial/rollback store tests passed.",
+    "No actual >256 V3 gateway logical revisions, no 30/64/8h/package validation; no hosted CI, production, SPHERE, benchmark or push."
+  ],
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_profile_v3_lab.go",
+      "sha256": "11923a3584a6cc848874be066b955ad611bbad92c3cd0c19d2d8172e4c9ed7b6",
+      "bytes": 8348
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_profile_v3_lab_test.go",
+      "sha256": "554576fe72a73c8463b214f47b7b4a4f2a2270c6216154f84e3e982bfe1b853f",
+      "bytes": 12113
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_store_v3_lab.go",
+      "sha256": "9fad4d8da185fe228c318610905355ab3586acf41290b12b9e3019493dfa2166",
+      "bytes": 13195
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_store_v3_lab_test.go",
+      "sha256": "4fdeefbd94b87c1bcdd028dac29857f0c4be974c709366b2aacdc5568cf81f78",
+      "bytes": 11394
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_evidence_v3_lab.go",
+      "sha256": "475de6550ce7262230a95f37396e90318a6f261d692c6fd264ebe6fe48db04f8",
+      "bytes": 14580
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_promotion_v3_lab.go",
+      "sha256": "e078b58d400a9bf02629fc78b15b38c7e7bab281dee11826c43b8bd980fcd181",
+      "bytes": 12099
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "sha256": "48b41e6fe3bd4b4c73207e0a1062040c48ff5de73baf0159539b422a88ada55d",
+      "bytes": 43474
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha256": "d1b400a84d416feae271287d413d1b261facdf68d72b01207f363a7fd650fa13",
+      "bytes": 70609
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha256": "b63d15c36f35330b01c0b975a266b18661aefefcec0867a0d3f78eb36498721e",
+      "bytes": 37667
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha256": "831131884507d95aebdaa92aab39de25665a0b899b4f45739c7756c7110feddd",
+      "bytes": 37943
+    }
+  ]
+}

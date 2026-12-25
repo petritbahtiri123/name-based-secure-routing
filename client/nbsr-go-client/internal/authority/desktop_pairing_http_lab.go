@@ -50,7 +50,7 @@ func desktopLabParsePairBody(body []byte, proofLen int) (wire, csr, proof []byte
 	return body[8 : 8+w], body[8+w : 8+w+c], body[8+w+c:], true
 }
 
-func desktopLabPairingHandler(gate *desktopBootstrapLab, acp http.Handler) http.HandlerFunc {
+func desktopLabPairingHandler(gate desktopLabExchange, acp http.Handler) http.HandlerFunc {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != desktopLabSubmitPath && r.URL.Path != desktopLabIssuePath {
 			acp.ServeHTTP(w, r)

@@ -5,6 +5,7 @@ The standard-library HTTPS exchange exists only to remove the admin SSH key
 from the lab client. Existing Go worker still decides enrollment and grants.
 """
 import argparse
+import base64
 import hashlib
 import hmac
 import http.client
@@ -94,6 +95,41 @@ class PairingBridge:
             return dict(UNAVAILABLE)
 
 
+LAB_MAX_DEVICES = 32
+LAB_INVENTORY_PAGE_SIZE = 12
+
+
+def multi_device_number(label):
+    """Legacy B-Q plus D017-D032; no ambiguous shell punctuation."""
+    if type(label) is not str:
+        return 0
+    if re.fullmatch(r"[B-Q]", label):
+        return ord(label) - ord("A")
+    if re.fullmatch(r"D0(?:1[7-9]|2[0-9]|3[0-2])", label):
+        return int(label[1:])
+    return 0
+
+
+def pairing_metadata(value):
+    """Bounded, printable *claimed* display data; never an authorization identity."""
+    if type(value) is not dict or set(value) != {"device", "user"}:
+        raise ValueError("device and user labels required")
+    if any(type(v) is not str or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._@ -]{0,31}", v) or v != v.strip() for v in value.values()):
+        raise ValueError("use 1-32 printable ASCII label characters")
+    return dict(value)
+
+
+def renewal_bootstrap_fields(ready):
+    """An explicitly selected synthetic loopback profile only."""
+    url, operator = ready.get("RenewalURL"), ready.get("Operator")
+    match = re.fullmatch(r"https://127\.0\.0\.1:([1-9][0-9]{0,4})/reauthorize", url) if type(url) is str else None
+    if not match or int(match[1]) > 65535 or type(operator) is not str or len(operator) != 44:
+        raise ValueError("renewal bootstrap not verified")
+    raw = base64.b64decode(operator, validate=True)
+    if len(raw) != 32 or base64.b64encode(raw).decode("ascii") != operator:
+        raise ValueError("renewal signer not verified")
+    return {"RenewalURL":url,"Operator":operator}
+
 class MultiPairingBridge:
     """Bounded opt-in bridge. The Go authority owns verified device state.
 
@@ -101,12 +137,15 @@ class MultiPairingBridge:
     verified by the existing backend. A caller cannot supply a device label.
     """
 
-    def __init__(self, local, *, capacity=4, loopback=False):
-        if type(capacity) is not int or not 2 <= capacity <= 16:
+    def __init__(self, local, *, capacity=4, loopback=False, renewal=False):
+        if type(renewal) is not bool or (renewal and loopback is not True):
+            raise ValueError("renewal requires explicit synthetic loopback")
+        if type(capacity) is not int or not 2 <= capacity <= LAB_MAX_DEVICES:
             raise ValueError("bounded multi-client capacity required")
         self._local = local
         self._capacity = capacity
         self._loopback = loopback is True
+        self._renewal = renewal
         self._lock = threading.Lock()
         # Each digest is reserved, pending (label), busy, or spent. Never
         # reuse an ambiguous reservation within this bounded installation.
@@ -126,12 +165,15 @@ class MultiPairingBridge:
                     return dict(UNAVAILABLE)
                 if self._loopback:
                     required.add("Endpoint")
-                return {key: result[key] for key in required}
+                public = {key: result[key] for key in required}
+                if self._renewal:
+                    public.update(renewal_bootstrap_fields(result))
+                return public
             except Exception:
                 return dict(UNAVAILABLE)
         if op not in ("submit", "take"):
             return dict(UNAVAILABLE)
-        keys = {"op", "token", "pair"} if op == "submit" else {"op", "token"}
+        keys = {"op", "token", "pair", "metadata"} if op == "submit" else {"op", "token"}
         token = request.get("token")
         if set(request) != keys or type(token) is not str or not re.fullmatch(r"[0-9a-f]{64}", token):
             return dict(UNAVAILABLE)
@@ -139,13 +181,17 @@ class MultiPairingBridge:
         if op == "submit":
             if type(request["pair"]) is not dict:
                 return dict(UNAVAILABLE)
+            try:
+                metadata = pairing_metadata(request["metadata"])
+            except ValueError:
+                return dict(UNAVAILABLE)
             with self._lock:
                 if digest in self._owners or len(self._owners) >= self._capacity:
                     return dict(UNAVAILABLE)
                 self._owners[digest] = None
             # Local IPC may block. Only reserve state under the bridge lock.
             try:
-                result = self._local({"Op": "submit", "Pair": request["pair"], "Capability": digest})
+                result = self._local({"Op": "submit", "Pair": request["pair"], "Capability": digest, "Metadata": metadata})
             except Exception:
                 return dict(UNAVAILABLE)
             with self._lock:
@@ -153,7 +199,7 @@ class MultiPairingBridge:
                     self._owners.pop(digest, None)
                     return dict(UNAVAILABLE)
                 label = result.get("Device") if type(result) is dict and result.get("Op") == "pending" else None
-                if type(label) is not str or not re.fullmatch(r"[B-Q]", label) or label in self._labels:
+                if not multi_device_number(label) or label in self._labels:
                     return dict(UNAVAILABLE)
                 self._labels.add(label)
                 self._owners[digest] = label
@@ -183,7 +229,7 @@ class MultiPairingBridge:
 def private_peer_allowlist(host, peers):
     """Explicit private addresses only; no wildcard, CIDR, or loopback mixing."""
     host = private_v4(host)
-    if type(peers) not in (list, tuple) or not 1 <= len(peers) <= 16:
+    if type(peers) not in (list, tuple) or not 1 <= len(peers) <= LAB_MAX_DEVICES:
         raise ValueError("bounded explicit peer list required")
     if any(type(peer) is not str for peer in peers):
         raise ValueError("private IPv4 peer required")

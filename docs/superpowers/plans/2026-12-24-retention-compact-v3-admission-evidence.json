@@ -1,0 +1,79 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "remote_head": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "profile": "isolated two-owner actual V2+mandatory V3 renewal gate; no independent V3 authority above 256",
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_admission_v3_lab.go",
+      "old": null,
+      "sha": "d73d0a7f105ffb0a506f66a3ca84522e05d5a967e35bd4d5d408d41388e9d5f0"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_admission_v3_lab_test.go",
+      "old": null,
+      "sha": "954f113b4026edfdcecd7808c7fccb8cc3183f20f4c190ea3977a4880774ca74"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_live_enrollment_lab.go",
+      "old": "beff0556868074bf9bd2f9bd3e4d34718369b420e8a76ecd4638e58d8e0e537e",
+      "sha": "a27c0b528f5243224d0030733c128dcbc9bc915e7ccea659f7fafeccb605c829"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_pending_v2_lab.go",
+      "old": "a00fc8c324ed2d6adc3d1f5e10cb8da8026cf14fbb5aa7d08f6d19541f57c98d",
+      "sha": "1ff8b4725c77012c8ec29948beb9c910ca093e296515de9c703b690d5ff64984"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_promotion_v3_lab.go",
+      "old": "9032da787e8729f6cc3edc41e972050ccfe11e0f85f5667c7f86e8a90223e7d2",
+      "sha": "5809d4f45704e808537cc339c4ec775dbe210cd420fa4f69fc75aa73b94f9668"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_evidence_v3_lab.go",
+      "old": "0de191349713e3b4fee56bb2034595fcc09ec3e1b599dcf1f8a3352630a80690",
+      "sha": "2442d3d268d73990787b265ee016374188bfe1ef5db91e69c0629c28b717a40c"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "old": "d0ac63f88801dcc4bb6f348e0733430f594df8d82d5e1746c52538ed28893953",
+      "sha": "08e7e5c8c4eee6b30ac78030a8f12123b41d3050bbe4a9f80c66e109fd6b5248"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "old": "974bd63800a529a715599297f5cca31c6ab1d80cedf343ca9c41db36429a040f",
+      "sha": "d6cd828dbfe9c189bd239e33b44eda1955d729eaeffbda44b2b77386684705db"
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "old": "d11bdc947d6293dc2700e3e7f11698d5000bbc9745f80be0384817f813428728",
+      "sha": "a854e83cea6aa465cfc8909478864f62aff45954bce030232b8b86748fc9dcd6"
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "old": "4c271886c4ea565873fb48a177d69fb3d1c2bfda2079be717ea8e08fd5d5aa5d",
+      "sha": "aaa495a2ea88e2ea610b917b2a25dc0bbe857bcfc437ef78da915891fab267d3"
+    }
+  ],
+  "predecessor_backup_sha256": "1036136898232e5d0c9438685446d96a31d42eca75adaac7555366d6740bcc12",
+  "red": [
+    "new bootstrap test failed to compile before implementation",
+    "same-channel additional-stream fixture initially used first-stream-only helper, then disallowed nonroot URI: actual gate rejected as designed; corrected to frozen GET / with bounded existing trace ID and valid slot1 credit, reran"
+  ],
+  "pass_results": {
+    "actual_positive_and_stale": "6 PASS 27.963s",
+    "actual_positive_and_stale_race": "6 PASS 28.718s",
+    "actual_unified_gate": "3 PASS 45.591s",
+    "actual_unified_gate_race": "3 PASS 54.807s",
+    "prior_actual_normal_and_provider_fault": "6 PASS 27.324s",
+    "focused_wirepeer": "20 PASS 0.385s",
+    "tagged_authority_wirepeer_default_vet": "PASS",
+    "staged_python": "8 PASS 0.62s"
+  },
+  "actual": "Explicit opt-in gate with bounded fixed owner records and mandatory source-confirmed V3 lineage before renewal activation, exact device/PoP/binding/session/channel/prior/current digest/generation/deadline/source and gateway revision/profile/clock/checkpoint. Initial ACP artifact still independently verified + signed V2 policy bootstrap; unknown owner/no implicit commissioning/revive rejected; live signed policy cannot add arbitrary successor. V3 candidate produced only after independently source-confirmed signed checkpoint and replay readback outside mutation locks; stored immutable pending state after authority recheck; V2 signed ACK retained as ordering barrier even if V3 admission denies. Gate validates exact candidate before lifting fence, updates only targeted row; permit/pool/authorize and pending old lease check bounded cached lineage; terminal removes owner; no new per-packet filesystem/provider or mutex. In both positive orders renewed connection and new credit stream ID8 on original connection/channel after predecessor deadline, GET / allowed, marker V3 via separately counted trace, original streams continue; target revoked remotely. In both negative orders genuine source-confirmed but stale reservation checkpoint substituted for actual promotion evidence, after genuine V2 source ACK, mandatory V3 gate rejects HTTP403 and repeat, same original channel STREAM_OPEN explicit credit denial 1, target stream remote reset, exact candidate fresh use denied; unaffected sibling original and new stream marker V3; two original origin hits plus authorized probes only. Unified fourth postretirement both orders revision19/source seq38 with actual V3 mandatory gate active, lost confirmations recovered, same connection/channel extra application succeeds, selective revocation. Old mode unchanged.",
+  "not_run": [
+    "actual independent V3 bootstrap/policy/floor/proof/withdrawal above legacy256; V2 remains necessary coauthority",
+    "external durable source expectation service and independent trusted time",
+    "32-owner signed layout and 30 clients,64 simultaneous authorized streams, real8h",
+    "packaging; hosted CI; no push"
+  ]
+}

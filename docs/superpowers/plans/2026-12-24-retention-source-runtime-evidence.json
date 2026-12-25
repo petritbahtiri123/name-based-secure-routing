@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-24T15:54:25.393453+00:00",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "scope": "isolated same-host Ubuntu real HTTP2 ACP and QUIC, pre-enrolled commissioned profile, no packaged worker, no SPHERE or pilot",
+  "profile": "authority-retention-v3-commissioned32",
+  "runtime": {
+    "status": "PASS",
+    "real_non_test_SourceOperatorAuthority": true,
+    "real_non_test_ACPRequestKeyResolver": true,
+    "opaque_pinned_issuer_exact_legacy_wire": true,
+    "explicit_admin_grant_required": true,
+    "independent_anchor_before_releasing_artifact": true,
+    "authenticated_key_lookup_time_mutation_anchored": true,
+    "wrong_policy_generation_denied": true,
+    "concurrent_acquire_one_success_one_denial": true,
+    "wrong_pop_stale_predecessor_duplicate_renew_denied": true,
+    "issuer_bad_signature_no_source_mutation": true,
+    "anchor_failure_after_issue_no_artifact_and_fenced": true,
+    "no_raw_grants_persisted": true
+  },
+  "initial_race_failure": {
+    "status": "FAIL_REPRODUCED_THEN_FIXED",
+    "observed": "pre-authorization acquire returned provider unavailable because request-key lookup observed wall time and advanced durable floor outside commissioned anchor path",
+    "resolution": "commissioned resolver uses same bounded control serialization and sync, preserving existing legacy resolver and fail closed constraints"
+  },
+  "tests": {
+    "initial_actual_normal_directions": 2,
+    "initial_actual_normal_seconds": 42.267,
+    "final_focused_normal": "PASS",
+    "final_actual_normal_and_previous_refill_regressions": "PASS",
+    "final_normal_combined_seconds": 77.76,
+    "final_race_actual_directions": 2,
+    "final_race_runtime_and_issuer": "PASS",
+    "final_race_combined_seconds": 45.59,
+    "ordered_original_QUIC_streams": true,
+    "final_gateway_revision": 10,
+    "tagged_non_test_go_build": "PASS",
+    "tagged_go_vet": "PASS",
+    "local_CI_selector_assertions": "8 PASS, 64 deselected",
+    "full_sparse_checkout_CI_test_file": "51 PASS, 21 FAIL (unrelated absent vectors/workflows in sparse checkout; not a full-checkout qualification)",
+    "git_diff_check": "PASS",
+    "hosted_CI": "NOT RUN"
+  },
+  "remaining": {
+    "reusable_renewal_outcome_signing_and_terminal_confirmation": "NOT RUN",
+    "worker_bridge": "NOT RUN",
+    "actual_live_pairing": "NOT RUN",
+    "packaged_worker_Windows_Linux": "NOT RUN",
+    "upgrade_rollback": "NOT RUN",
+    "physical_independent_pilot": "NOT RUN"
+  },
+  "8h": "separate pinned run untouched; verified 16:45 23 renewals/416 pulses, not final pass",
+  "file_sha256": {
+    "client/nbsr-go-client/internal/authority/demo_route_grant.go": "031d6b8e4fdb3106dd5c1adb0ff267ae5eef76f37a16f5775fbedeb6a5e105b1",
+    "client/nbsr-go-client/internal/authority/desktop_multi_policy_store_lab.go": "b2ecee47a1be25902e408627f52bdeecd09a5c13251f2b5357b534d6517c04a5",
+    "client/nbsr-go-client/internal/authority/desktop_authority_v3_commissioned_lab.go": "1a1b9840a3b24b8f6583ca16f9d22ee876abb8025b8324c0d1c4bcd7088df8c3",
+    "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go": "9ac66cfcb068d9aa4f12adc6b9b412462528d7de13db1e22639049dcba4d5917",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_runtime_lab.go": "21eae5bb14a421a7666f9c31593634ead70fc9a87f33c2b497801448b8cd4994",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_runtime_lab_test.go": "c77a6f4857206c93008937f626999040e5aebe71de07a928d6ed918ab8bb7d9d",
+    "scripts/ci/check.py": "a8dceac40969301f4e5c1c8ad8c154bfba3e9c32defe887148ecceaf03b60ad3",
+    "tests/ci/test_ci.py": "2c5f775f4305e1098d910dd3cc603eed4f71c8c3382832f51fd82d57d2c88222"
+  }
+}

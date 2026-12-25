@@ -1,0 +1,60 @@
+{
+  "date": "2026-12-24",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "prior_snapshot_sha256": "b50455489edcaf68f4e26573cdb66e9fce1cc96160d8c6a378f9b3e17a05ffc1",
+  "scope": "isolated control-only held-client lab; no physical GUI, external service or application traffic",
+  "status": "PARTIAL",
+  "source_sha256": {
+    "LICENSE": "930d2056ccf1ca1a74998e03ab5b479a34d5a548001f0c5b9d354b13a9267ef7",
+    "client/nbsr-go-client/cmd/nbsr-commissioned-client-lab/main.go": "789df6e53f0f0e8ae0576ad7dd38f19f9d5a75dc1f5a40c693375b525e221082",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux.go": "47bbaa6d16c41187951984c9d207d2f24c5fcf6d810966227b3380ae058edbc9",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_source_lab_linux_test.go": "f6c62efb5d32caf441612db27e3a66ef7e375cb5b6999d14a31a4b0fa2c31a1b",
+    "client/nbsr-go-client/internal/authority/desktop_held_client_lab.go": "5c830dc7ab2f2ac8885e21c8860e9e16a7ecb0162b6f13aed424ab6d54c91b4f",
+    "client/nbsr-go-client/internal/authority/desktop_held_client_lab_test.go": "5787793bd01fe0a4d01cd5e59ca3228f0c9c4f94c162b0526478d026310a80b2",
+    "client/nbsr-go-client/internal/authority/desktop_held_client_process_lab_linux_test.go": "d4d0eeabe65c33e77db546c32cf01c4d753986214c29b0257853514776462aef",
+    "scripts/lab/desktop_client.py": "a21bee1358e5cbc3fd09db29d960352c03f152cff8dab2e0d91f0f6210c20785",
+    "scripts/lab/held_desktop_control.py": "3dd1add8dc0abf1ba1b6fd74e754760d11b772941a603dcdbda99872420edb8c",
+    "scripts/lab/package_desktop_lab.py": "aa1ef0641a5fe513656896385b2adfa4de758d09d2bf67fbe353b2cb9c21eff8",
+    "scripts/lab/pairing_https.py": "7e5099444de9d6cfa23720f954a7a4f2db8d18dd5c3db4a34f598a6062ae6059",
+    "scripts/lab/test_held_desktop_control.py": "4026b4dd613fca4c36883eab1a5c36463c3698d2e1eec289f7111211597eb011",
+    "scripts/lab/test_package_desktop_lab.py": "23316f46d740ab066ff814f259743c67241eb22142c9c78d29e42b9da83f6054"
+  },
+  "linux": {
+    "worker_sha256": "6b23a012a2acd2140ec808882438070387b97857c4c3f2c4f9205aed647249a5",
+    "race_worker_sha256": "6320cdc0101f94d6f58f32e7b1cf12b90515d378826cc63fee7bab639ea1efa0",
+    "two_client_enrollment_and_signed_denial": {
+      "status": "PASS",
+      "duration_s": 89.678
+    },
+    "race": {
+      "status": "PASS",
+      "duration_s": 97.358
+    },
+    "tagged_vet": "PASS",
+    "package_native_extract": "NOT RUN"
+  },
+  "windows": {
+    "native_worker_sha256": "813a20a0f0f6ba526b6c5cdd270ccf680a9ae68b06e63198c69d899fdc0a38d9",
+    "archive_sha256": "853fcf5b0beb685231597054d9904a927b6e0e8539e01b1a493087b5412e513e",
+    "package_and_python_tests": {
+      "status": "PASS",
+      "passed": 26,
+      "linux_only_skipped": 3
+    },
+    "native_packaged_smoke": {
+      "status": "FAIL",
+      "reason": "worker exited 1 before provision response; generic rejection, not a verified authorization decision; Python cleanup surfaced OSError 22"
+    }
+  },
+  "desktop_viewstate_and_bridge": {
+    "status": "PASS",
+    "tests": 13
+  },
+  "not_run": [
+    "new held-client native application stream and selective revocation",
+    "physical GUI acceptance",
+    "held-client Linux package reproof",
+    "new held-client CI wiring"
+  ],
+  "push": "NOT RUN"
+}

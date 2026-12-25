@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-24T16:31:42.981900+00:00",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "scope": "isolated same-host Linux, real source child/actual QUIC gateway parent process with two pre-enrolled clients, explicit separate inherited gateway/admin channels; not installed GUI or physical pilot",
+  "profile": "authority-retention-v3-commissioned32",
+  "gateway_ipc": {
+    "status": "PASS",
+    "actual_distinct_source_process": true,
+    "real_HTTP2_TLS13_source_ACP": true,
+    "source_private_keys_not_exported": true,
+    "gateway_private_key_not_exported": true,
+    "public_scope_and_pin_from_private_bootstrap": true,
+    "canonical_existing_profile_WideOwners_codec": true,
+    "exact_owned_gateway_checkpoint_dir": true,
+    "gateway_no_admin_grant": true,
+    "authenticated_same_owner_ACP_renew": true,
+    "source_real_first_grant_and_terminal_CAS": true,
+    "tampered_first_wire_wrong_gateway_applied_pin_bad_terminal_and_replay_denied": true,
+    "source_and_gateway_process_cleanup_verified": true,
+    "negative_sequence_duplicate_wrong_profile_fenced": true,
+    "sibling_original_QUIC_stream_continued_both_directions": true,
+    "fresh_revoked_denial_and_exact_old_grant_replay_denial": true,
+    "actual_shared_origin_correlation": true,
+    "stream64_profile": "selected original streams plus fresh authorized stream; not 128 simultaneously active"
+  },
+  "tests": {
+    "red_compile_missing_gateway_pipe": "EXPECTED FAIL",
+    "initial_normal": "2/2 gateway+5/5 source PASS 42.227s",
+    "final_normal_gateway": "5/5 PASS 42.159s (2 real directions, 3 negative framing)",
+    "final_race_gateway_and_source": "10/10 PASS 51.309s",
+    "final_old_source_refill_regressions": "PASS 77.203s",
+    "tagged_non_test_build_vet": "PASS",
+    "CI_selector_assertions": "9 PASS, including exact Linux-only new selector and Windows absence",
+    "hosted_CI": "NOT RUN"
+  },
+  "remaining": {
+    "OS_protected_keys_in_actual_child": "NOT RUN",
+    "packaged_gateway_and_source_worker": "NOT RUN",
+    "live_enrollment_mTLS_and_GUI": "NOT RUN",
+    "commissioned_pending_late_ACK_recovery": "NOT RUN",
+    "upgrade_rollback": "NOT RUN",
+    "physical_independent_pilot": "NOT RUN"
+  },
+  "8h": "separate pinned run untouched; 17:30 verified 42 renewals/761 pulse, not final PASS",
+  "file_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab.go": "3357293c52b3dafc32ee19136f5ebd9f08b0254ed0157ea52a0e1e2abd3d3c53",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "5e461e144b557506cc446d333b39c3c726adcd92aae61c5bc5752d7b0e2b6071",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_worker_lab_test.go": "a61edc4c03961a0e7ae48628d21fabd98c4c5d998e53fd73f47fb9eb684c8612",
+    "scripts/ci/check.py": "451506600c0ec11ebda5c030f418b38b60630285cdc95f4774b2cdc8662f6dab",
+    "tests/ci/test_ci.py": "f88ca631a503a7f955657cccd7cd39c0a7c033358956dcbdfec582fefc424d43"
+  }
+}

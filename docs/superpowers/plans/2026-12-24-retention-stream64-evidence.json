@@ -1,0 +1,121 @@
+{
+  "date": "2026-12-24T14:12:59.294023+00:00",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "scope": "isolated Linux loopback lab; cryptographic roles same host, no physical or performance claim",
+  "profile": "authority-retention-v3-stream64",
+  "wire_unchanged": true,
+  "legacy_limits": {
+    "slots": 48,
+    "active": 4
+  },
+  "profile_limits": {
+    "slots": 64,
+    "active": 64,
+    "admission_workers": 65,
+    "quic_incoming_including_control": 66,
+    "single_epoch": true
+  },
+  "test_results": {
+    "two_client": {
+      "status": "PASS",
+      "normal_trials": 2,
+      "race_trials": 2,
+      "normal_seconds_final": 34.03,
+      "race_seconds": 34.06,
+      "target_active": 64,
+      "sibling_active": 63,
+      "sibling_fresh_after_revoke": 1,
+      "paired_origin_correlations": 128,
+      "final_revision": 8
+    },
+    "combined": {
+      "status": "PASS",
+      "normal_trials": 2,
+      "race_trials": 2,
+      "normal_seconds": 135.77,
+      "race_seconds": 144.39,
+      "clients": 30,
+      "gateway_instances": 1,
+      "active_streams_per_client": 64,
+      "simultaneous_streams": 1920,
+      "target_clients": 3,
+      "target_remote_resets": 192,
+      "sibling_clients": 27,
+      "unaffected_original_streams": 1728,
+      "unique_origin_count": 1920,
+      "renewals_per_client": 1,
+      "final_revision": 94,
+      "exact_origin_id_once_each": true,
+      "source_reopen_no_restore": true,
+      "new_use_denial": "explicit credit1 and cached successor fresh TLS rejection",
+      "profile_resource_opt_in": "NBSR_TEST_STREAM64_WIDE30=1 on Linux, otherwise SKIP",
+      "normal_max_rss_kib": 399648,
+      "race_max_rss_kib": 2332204,
+      "normal_fixture_soft_fd": 8192,
+      "race_fixture_soft_and_hard_fd": 8192,
+      "gomaxprocs": 2,
+      "go_heap_soft_limit": "1GiB",
+      "normal_preflight_available_kib": 7642424,
+      "race_preflight_available_kib": 7652456
+    },
+    "gateway_credit_and_wide_boundary_race": {
+      "status": "PASS",
+      "tests": 5,
+      "seconds": 33.118,
+      "concurrent_credit_contenders": 126,
+      "accepted": 63
+    },
+    "narrow_joined_pending_regressions": {
+      "status": "PASS",
+      "directions": 6,
+      "seconds": 65.08
+    },
+    "old_renewable_and_profile_regression": {
+      "status": "PASS",
+      "seconds": 77.518
+    },
+    "vet": {
+      "status": "PASS",
+      "tagged_source": true,
+      "tagged_gateway": true,
+      "default_gateway": true
+    },
+    "ci_selector_assertions": {
+      "status": "PASS",
+      "count": 8
+    },
+    "combined_without_optin": {
+      "status": "SKIP",
+      "expected": true
+    },
+    "hosted_ci": {
+      "status": "NOT RUN"
+    },
+    "physical_devices": {
+      "status": "NOT RUN"
+    },
+    "8_hour_endurance": {
+      "status": "NOT RUN"
+    },
+    "credit_refill_across_epochs": {
+      "status": "NOT RUN"
+    },
+    "new_profile_package": {
+      "status": "NOT RUN"
+    }
+  },
+  "initial_fixture_failure": "65 QUIC bidi limit counted control stream; 65th application timed out, not accepted as denial. Explicit opt-in 66 includes existing control stream and a bounded denial lane; no legacy change.",
+  "file_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_lab.go": "4d9b4bb3e02e2a03183beef9497db70b6cc73587194bf286c8535cea840c8ebb",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_wide_lab.go": "5e16b86fc037c88bedc0e6f661161dbd4f1a554c58f290351f4b7dba2b8fde48",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_joined_lab.go": "f5b40d444cbafca1264b1ac3b783324e50973d4d7da03f48cefaf896e8e25709",
+    "interop/nbsr-go-peer/wirepeer/stage11_live_enrollment_lab.go": "c9a40045b4428089ef3ad597f252767d2090207fcd84520cdad40b41b7cfc688",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_renewal_channel_lab.go": "bd6c29e8b70faaa6012f151f243383af83c6c20a277f4a52f603f545c18eeda5",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_stream64_lab.go": "f319658d37cefdf2157aae5e58de6db5c37662f050e164aeaa9842e8f3a395a5",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_stream64_lab_test.go": "664aa880ca0c57aa2534a2650970958577e33c9f22288b50699895028af4a40e",
+    "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go": "656331c33f8b7c6112496fd3099281a60d507241f9131ea088fd0dd1877547b5",
+    "scripts/ci/check.py": "7361ca951a52cb819b292d9e42ced9b6d3a6687ed9b576de19a0c2331cb6eaa2",
+    "tests/ci/test_ci.py": "1a01bf6af4327104262b88226545ef8907767f8cfad846c27b07827d6eb95e4c",
+    "docs/superpowers/plans/2026-12-24-retention-pending-gateway-design.md": "00573a399a5a6a54534ce03711b27c8bbe5f085852890da4b1757ad9c2345efb"
+  }
+}

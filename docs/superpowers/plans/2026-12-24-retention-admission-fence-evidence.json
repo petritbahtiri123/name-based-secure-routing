@@ -1,0 +1,43 @@
+{
+  "base": "83f5c5b905c147836635eac3a757767ae1526354",
+  "predecessor_backup_sha256": "cedde8b99711d0c3a0712dc898b3503f7c0b43611a2ed67ae30a40dd26d3a0f5",
+  "scope": "explicit lab v2 actual gateway provisional deny fence; no activation or outside-lock confirmation",
+  "results": {
+    "focused_v2_pass": 3,
+    "race": "3 named tests x3 PASS",
+    "tagged_vet": "PASS",
+    "default_wirepeer": "PASS",
+    "previous_exact_multi_CI_pass": 79,
+    "final_fence_full_CI": "NOT RUN",
+    "hosted_ci": "NOT RUN",
+    "live_interleaved_streams": "NOT RUN",
+    "activation": "NOT IMPLEMENTED"
+  },
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_live_enrollment_lab.go",
+      "sha256": "beff0556868074bf9bd2f9bd3e4d34718369b420e8a76ecd4638e58d8e0e537e",
+      "bytes": 30564
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_renewal_lab.go",
+      "sha256": "c70cc29bd9cc879a82926632762d4061d66402ae8d1c1a023afb81f887ca4364",
+      "bytes": 43424
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_withdrawal_v2_lab.go",
+      "sha256": "f355dadaef253b984d600ae8cdb273dd2e5bcd31dbeedc1cbf9a36db7226ff83",
+      "bytes": 12348
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_withdrawal_v2_lab_test.go",
+      "sha256": "9b66117f3056fdc69cdde05b9b09a23c39ee7d27515cc35280fc577a6677a2c5",
+      "bytes": 10403
+    },
+    {
+      "path": "docs/superpowers/plans/2026-12-24-retention-pending-gateway-design.md",
+      "sha256": "1af62e343efb911c7e3e4500d00002492b9434352dbb2b5dd659f8e01f0b25a4",
+      "bytes": 15023
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "file_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_retention_clock_store_lab.go": "b167e9f171f82483cf1e5189d70b8b22971747b055eb9e0a25c601828c34f68b",
+    "client/nbsr-go-client/internal/authority/desktop_retention_clock_store_lab_test.go": "f5cc9169f5e00d9bf42e70682b66a6bb7b3e568ef09f7eafa6d22315d73d7691",
+    "client/nbsr-go-client/internal/authority/desktop_retention_independent_lab_linux.go": "b1e9d684e49d131ec5e767194e5bb292f45ba5c812fc1f177511859ee6006133",
+    "client/nbsr-go-client/internal/authority/desktop_retention_independent_lab_linux_test.go": "ed299ac7a4e67a8b8cf987026472baf883c86e6965177757b97e8c31cd446273",
+    "scripts/ci/check.py": "1f33141dbac68dcc1f17f14b4414f4309a1f5be0eb8a218af89b43fbb231f746",
+    "scripts/ci/check_linux_protected.py": "b08a5d08d75b5f5645215a44eda2dc197e831d96df70591143db7c9fdb4b10ba",
+    "tests/ci/test_ci.py": "a4ad65920f41cd11c35ade98ad98e4c9e4965e6ee7c7ecfcd9708816a1239aed",
+    "tests/ci/test_linux_protected_ci.py": "285a4bfc3c18df6a0a08f3bcb40688ce6b82ea24118875feea196da974f46f60"
+  },
+  "red": [
+    "Missing durable clock and independent role APIs: compile RED",
+    "Initial protected process positive reached source enrollment but real-time synthetic identity had historical credential validity (error17); fixed test fixture valid interval only and reran.",
+    "Protected selector RED missing INDEPENDENT_TESTS; fixed. Unrelated sparse checkout missing .github/workflows/ci.yml in overbroad Python selection; that test NOT RUN; exact affected selectors passed."
+  ],
+  "remaining": [
+    "Standalone pinned independent role binary, private bounded IPC and trusted controller owns external pair pins; no source self-pinning.",
+    "Source/gateway runtime integration, safe durable cold recovery with retained external pins and no old grant/session resurrection.",
+    "Native GUI packaging and final regressions; independent physical trust domain/time not proven; hosted CI NOT RUN; no push."
+  ],
+  "scope": "Opt-in same-host lab. Independent directory/protected keys and distinct test child processes, external holder retains exact paired pins. Not a physically independent failure domain, externally trusted UTC, standalone packaged role or source/gateway restart.",
+  "tests": [
+    {
+      "name": "Durable signed clock",
+      "notes": "Exact pin CAS, monotonic interval and seq, duplicate nonce, stale/forged source, uncertainty, concurrent one-winner, signed state rollback and reprovision refused.",
+      "result": "PASS",
+      "seconds": 0.02
+    },
+    {
+      "name": "Actual protected separate process independent role reopen",
+      "notes": "Actual protected anchor/clock keys separately provisioned, private test child requests, process reopen seq1/2/3 and exact signed readback, old external pins, stale source, replay, changed anchor pin, copied old state refused.",
+      "result": "PASS",
+      "seconds": 36.67
+    },
+    {
+      "name": "Focused race both",
+      "result": "PASS",
+      "seconds": 46.757
+    },
+    {
+      "name": "Go vet",
+      "result": "PASS"
+    },
+    {
+      "name": "Prior anchor/readback focused",
+      "result": "PASS",
+      "seconds": 0.084
+    },
+    {
+      "count": 10,
+      "name": "Focused Python CI selectors",
+      "result": "PASS"
+    }
+  ]
+}

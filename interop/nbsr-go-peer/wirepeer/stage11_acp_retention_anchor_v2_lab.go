@@ -1,0 +1,426 @@
+//go:build connector_development && stage6_quic && stage11_quic && roadmap_join && roadmap_fixture && nbsr_live_enrollment_lab
+
+package wirepeer
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"runtime"
+	"strconv"
+	"time"
+)
+
+// Gateway-side public reader of the existing local retention evidence.
+// These field names/order match the source's canonical signed JSON. No
+// frozen ACP or QUIC fields are added. A clock proof authenticates only
+// the configured clock role's asserted interval, not physical UTC.
+const roadmapRetentionV2MaxBytes = 16384
+const roadmapRetentionV2MaxUnix = uint64(253402300799)
+
+type RoadmapACPRetentionConfigV2 struct {
+	Scope                          [32]byte
+	SourceOperator, Profile        string
+	SourcePin, AnchorPin, ClockPin [32]byte
+}
+type RoadmapACPRetentionFloorV2 struct {
+	SourceOperator string
+	Profile        string
+	Generation     uint64
+	Checkpoint     [32]byte
+	SignedEvidence []byte
+}
+
+// Head is supplied independently of the readback responder. No digest
+// or source trust key supplied by a responder can provision this head.
+type RoadmapACPRetentionHeadV2 struct {
+	Floor RoadmapACPRetentionFloorV2
+	Pin   [32]byte
+}
+type RoadmapACPRetentionChallengeV2 struct {
+	Scope, PriorPin, Nonce [32]byte
+	SourceRevision         uint64
+	SourceCheckpoint       [32]byte
+}
+type RoadmapACPRetentionClockFloorV2 struct{ Sequence, Lower, Upper uint64 }
+type roadmapRetentionClockSampleV2 struct {
+	Challenge              RoadmapACPRetentionChallengeV2
+	Sequence, Lower, Upper uint64
+	Signature              [64]byte
+}
+type roadmapRetentionAnchorBodyV2 struct {
+	Config           RoadmapACPRetentionConfigV2
+	SourceRevision   uint64
+	SourceCheckpoint [32]byte
+	SourceSignature  [64]byte
+	Clock            roadmapRetentionClockSampleV2
+}
+type roadmapRetentionAnchorRecordV2 struct {
+	Body      roadmapRetentionAnchorBodyV2
+	Signature [64]byte
+}
+type roadmapRetentionReadbackV2 struct {
+	Record    roadmapRetentionAnchorRecordV2
+	Clock     roadmapRetentionClockSampleV2
+	Signature [64]byte
+}
+
+func retentionV2Text(s string) bool {
+	if len(s) == 0 || len(s) > 64 || s[0] < 'a' || s[0] > 'z' {
+		return false
+	}
+	sep := false
+	for i := 1; i < len(s); i++ {
+		x := s[i]
+		if (x >= 'a' && x <= 'z') || (x >= '0' && x <= '9') {
+			sep = false
+			continue
+		}
+		if x == '.' || x == '_' || x == '-' {
+			if sep || i == len(s)-1 {
+				return false
+			}
+			sep = true
+			continue
+		}
+		return false
+	}
+	return true
+}
+func validRoadmapRetentionConfigV2(c RoadmapACPRetentionConfigV2) bool {
+	z := [32]byte{}
+	return c.Scope != z && retentionV2Text(c.SourceOperator) && retentionV2Text(c.Profile) &&
+		c.SourcePin != z && c.AnchorPin != z && c.ClockPin != z && c.SourcePin != c.AnchorPin && c.SourcePin != c.ClockPin && c.AnchorPin != c.ClockPin
+}
+func roadmapRetentionFloorOK(c RoadmapACPRetentionConfigV2, f RoadmapACPRetentionFloorV2) bool {
+	if f.SourceOperator != c.SourceOperator || f.Profile != c.Profile || f.Generation == 0 || f.Checkpoint == ([32]byte{}) || len(f.SignedEvidence) != 64 {
+		return false
+	}
+	m := append([]byte("NBSR-DESKTOP-LAB-POLICY-ANCHOR-v1\x00"), c.Scope[:]...)
+	m = append(m, f.Checkpoint[:]...)
+	m = binary.BigEndian.AppendUint64(m, f.Generation)
+	return ed25519.Verify(c.SourcePin[:], m, f.SignedEvidence)
+}
+func roadmapRetentionSignBytesV2(domain string, v any) []byte {
+	raw, e := json.Marshal(v)
+	if e != nil || len(raw) > roadmapRetentionV2MaxBytes {
+		return nil
+	}
+	return append([]byte(domain), raw...)
+}
+func roadmapRetentionClockOK(c RoadmapACPRetentionConfigV2, s roadmapRetentionClockSampleV2, ch RoadmapACPRetentionChallengeV2) bool {
+	if ch.Scope != c.Scope || ch.Nonce == ([32]byte{}) || ch.SourceRevision == 0 || ch.SourceCheckpoint == ([32]byte{}) ||
+		s.Challenge != ch || s.Sequence == 0 || s.Lower == 0 || s.Upper > roadmapRetentionV2MaxUnix || s.Upper < s.Lower || s.Upper-s.Lower > 2 {
+		return false
+	}
+	msg := roadmapRetentionSignBytesV2("NBSR retention lab clock sample v1\x00", struct {
+		Challenge              RoadmapACPRetentionChallengeV2
+		Sequence, Lower, Upper uint64
+	}{ch, s.Sequence, s.Lower, s.Upper})
+	return msg != nil && ed25519.Verify(c.ClockPin[:], msg, s.Signature[:])
+}
+func NewRoadmapACPRetentionChallengeV2(c RoadmapACPRetentionConfigV2, h RoadmapACPRetentionHeadV2, ackRevision uint64) (RoadmapACPRetentionChallengeV2, error) {
+	if !validRoadmapRetentionConfigV2(c) || !roadmapRetentionFloorOK(c, h.Floor) || h.Pin == ([32]byte{}) || h.Floor.Generation != ackRevision {
+		return RoadmapACPRetentionChallengeV2{}, errLiveLab
+	}
+	ch := RoadmapACPRetentionChallengeV2{Scope: c.Scope, PriorPin: h.Pin, SourceRevision: h.Floor.Generation, SourceCheckpoint: h.Floor.Checkpoint}
+	if _, e := rand.Read(ch.Nonce[:]); e != nil {
+		return RoadmapACPRetentionChallengeV2{}, e
+	}
+	return ch, nil
+}
+
+// Public verifier. The nonce must have been generated by the gateway for
+// this specific ACK and expected source head. It rejects noncanonical,
+// stale, rolled-back, cross-role or cross-ACK evidence.
+func VerifyRoadmapACPRetentionV2(c RoadmapACPRetentionConfigV2, h RoadmapACPRetentionHeadV2, ackRevision uint64, ch RoadmapACPRetentionChallengeV2, raw []byte, previous RoadmapACPRetentionClockFloorV2) (RoadmapACPRetentionClockFloorV2, error) {
+	var zero RoadmapACPRetentionClockFloorV2
+	if !validRoadmapRetentionConfigV2(c) || !roadmapRetentionFloorOK(c, h.Floor) || h.Pin == ([32]byte{}) || h.Floor.Generation != ackRevision ||
+		ch.Scope != c.Scope || ch.PriorPin != h.Pin || ch.Nonce == ([32]byte{}) || ch.SourceRevision != ackRevision || ch.SourceCheckpoint != h.Floor.Checkpoint ||
+		len(raw) == 0 || len(raw) > roadmapRetentionV2MaxBytes {
+		return zero, errLiveLab
+	}
+	var r roadmapRetentionReadbackV2
+	if json.Unmarshal(raw, &r) != nil {
+		return zero, errLiveLab
+	}
+	canon, e := json.Marshal(r)
+	if e != nil || !bytes.Equal(canon, raw) {
+		return zero, errLiveLab
+	}
+	record, e := json.Marshal(r.Record)
+	if e != nil || len(record) > 8192 || sha256.Sum256(record) != h.Pin {
+		return zero, errLiveLab
+	}
+	b := r.Record.Body
+	if b.Config != c || b.SourceRevision != ackRevision || b.SourceCheckpoint != h.Floor.Checkpoint || !bytes.Equal(b.SourceSignature[:], h.Floor.SignedEvidence) ||
+		b.Clock.Challenge.SourceRevision != b.SourceRevision || b.Clock.Challenge.SourceCheckpoint != b.SourceCheckpoint ||
+		!roadmapRetentionClockOK(c, b.Clock, b.Clock.Challenge) || !roadmapRetentionClockOK(c, r.Clock, ch) ||
+		r.Clock.Sequence <= b.Clock.Sequence || r.Clock.Lower < b.Clock.Lower || r.Clock.Upper < b.Clock.Upper ||
+		(previous.Sequence == 0 && (previous.Lower != 0 || previous.Upper != 0)) ||
+		(previous.Sequence != 0 && (previous.Lower == 0 || previous.Upper < previous.Lower || r.Clock.Sequence <= previous.Sequence || r.Clock.Lower < previous.Lower || r.Clock.Upper < previous.Upper)) {
+		return zero, errLiveLab
+	}
+	anchorMsg := roadmapRetentionSignBytesV2("NBSR retention lab independent head v1\x00", b)
+	readMsg := roadmapRetentionSignBytesV2("NBSR retention lab fresh head readback v1\x00", struct {
+		Pin   [32]byte
+		Clock roadmapRetentionClockSampleV2
+	}{h.Pin, r.Clock})
+	if anchorMsg == nil || readMsg == nil || !ed25519.Verify(c.AnchorPin[:], anchorMsg, r.Record.Signature[:]) || !ed25519.Verify(c.AnchorPin[:], readMsg, r.Signature[:]) {
+		return zero, errLiveLab
+	}
+	return RoadmapACPRetentionClockFloorV2{r.Clock.Sequence, r.Clock.Lower, r.Clock.Upper}, nil
+}
+
+// Only the opt-in isolated profile configures these two separate providers.
+// The expected head is supplied by the independently configured holder,
+// never selected from the responder's returned proof.
+type RoadmapACPRetentionHooksV2 struct {
+	Config       RoadmapACPRetentionConfigV2
+	ExpectedHead func(context.Context, uint64) (RoadmapACPRetentionHeadV2, error)
+	Readback     func(context.Context, RoadmapACPRetentionChallengeV2) ([]byte, error)
+}
+type acpRetentionRecordV2 struct {
+	ACK       RoadmapACPCommitOutcome
+	Head      RoadmapACPRetentionHeadV2
+	Challenge RoadmapACPRetentionChallengeV2
+	Readback  []byte
+}
+
+const acpRetentionRecordV2Max = 32768
+const acpRetentionProofBudgetV2 = 2 * time.Second
+
+// Called outside BOTH authority and gateway mutation locks.
+func queryACPRetentionV2(ctx context.Context, h *RoadmapACPRetentionHooksV2, ack RoadmapACPCommitOutcome, proof RoadmapACPCommitProof, gateway, source [32]byte) (acpRetentionRecordV2, time.Time, error) {
+	var zero acpRetentionRecordV2
+	if ctx == nil || h == nil || h.ExpectedHead == nil || h.Readback == nil || !validRoadmapRetentionConfigV2(h.Config) || h.Config.SourcePin != source || verifyACPCommitOutcome(ack, proof, gateway, source) != nil {
+		return zero, time.Time{}, errLiveLab
+	}
+	bounded, cancel := context.WithTimeout(ctx, acpRetentionProofBudgetV2)
+	defer cancel()
+	deadline, _ := bounded.Deadline()
+	head, e := h.ExpectedHead(bounded, ack.SourceRevision)
+	if e != nil || bounded.Err() != nil || len(head.Floor.SignedEvidence) != 64 {
+		return zero, time.Time{}, errLiveLab
+	}
+	head.Floor.SignedEvidence = bytes.Clone(head.Floor.SignedEvidence)
+	ch, e := NewRoadmapACPRetentionChallengeV2(h.Config, head, ack.SourceRevision)
+	if e != nil {
+		return zero, time.Time{}, e
+	}
+	raw, e := h.Readback(bounded, ch)
+	if e != nil || bounded.Err() != nil || len(raw) == 0 || len(raw) > roadmapRetentionV2MaxBytes {
+		return zero, time.Time{}, errLiveLab
+	}
+	raw = bytes.Clone(raw)
+	if _, e = VerifyRoadmapACPRetentionV2(h.Config, head, ack.SourceRevision, ch, raw, RoadmapACPRetentionClockFloorV2{}); e != nil || bounded.Err() != nil {
+		return zero, time.Time{}, errLiveLab
+	}
+	return acpRetentionRecordV2{ACK: ack, Head: head, Challenge: ch, Readback: raw}, deadline, nil
+}
+func verifyACPRetentionRecordV2(r acpRetentionRecordV2, expected RoadmapACPCommitOutcome, proof RoadmapACPCommitProof, gateway [32]byte, c RoadmapACPRetentionConfigV2, previous RoadmapACPRetentionClockFloorV2) (RoadmapACPRetentionClockFloorV2, error) {
+	if r.ACK.SourceRevision != expected.SourceRevision || r.ACK.Signature != expected.Signature || verifyACPCommitOutcome(r.ACK, proof, gateway, c.SourcePin) != nil {
+		return RoadmapACPRetentionClockFloorV2{}, errLiveLab
+	}
+	return VerifyRoadmapACPRetentionV2(c, r.Head, r.ACK.SourceRevision, r.Challenge, r.Readback, previous)
+}
+func readACPRetentionRecordV2(dir, floor string, expected RoadmapACPCommitOutcome, proof RoadmapACPCommitProof, gateway [32]byte, c RoadmapACPRetentionConfigV2, previous RoadmapACPRetentionClockFloorV2) (acpRetentionRecordV2, RoadmapACPRetentionClockFloorV2, error) {
+	var zero acpRetentionRecordV2
+	var clock RoadmapACPRetentionClockFloorV2
+	if dir == floor || !coldOwnedDir(dir) || !validACPCommitProof(proof, gateway) || !acpCommitFloorOK(floor, proof) {
+		return zero, clock, errLiveLab
+	}
+	p := acpCommitPath(dir, proof.Body.Revision)
+	st, e := os.Lstat(p)
+	if e != nil || !st.Mode().IsRegular() || st.Size() < 1 || st.Size() > acpRetentionRecordV2Max || (runtime.GOOS != "windows" && st.Mode().Perm() != 0600) {
+		return zero, clock, errLiveLab
+	}
+	f, e := os.Open(p)
+	if e != nil {
+		return zero, clock, e
+	}
+	defer f.Close()
+	actual, e := f.Stat()
+	if e != nil || !os.SameFile(st, actual) {
+		return zero, clock, errLiveLab
+	}
+	raw, e := io.ReadAll(io.LimitReader(f, acpRetentionRecordV2Max+1))
+	if e != nil || len(raw) > acpRetentionRecordV2Max {
+		return zero, clock, errLiveLab
+	}
+	var record acpRetentionRecordV2
+	if json.Unmarshal(raw, &record) != nil {
+		return zero, clock, errLiveLab
+	}
+	canon, e := json.Marshal(record)
+	if e != nil || !bytes.Equal(raw, canon) {
+		return zero, clock, errLiveLab
+	}
+	verified, e := verifyACPRetentionRecordV2(record, expected, proof, gateway, c, previous)
+	if e != nil || !acpCommitFloorOK(floor, proof) {
+		return zero, clock, errLiveLab
+	}
+	return record, verified, nil
+}
+
+// Immutable local publication and exact readback under mutation locks;
+// previously verified externally obtained evidence, no provider or network I/O.
+func persistACPRetentionRecordV2(dir, floor string, r acpRetentionRecordV2, expected RoadmapACPCommitOutcome, proof RoadmapACPCommitProof, gateway [32]byte, c RoadmapACPRetentionConfigV2, previous RoadmapACPRetentionClockFloorV2) (RoadmapACPRetentionClockFloorV2, error) {
+	var zero RoadmapACPRetentionClockFloorV2
+	if dir == floor || !coldOwnedDir(dir) || !validACPCommitProof(proof, gateway) || !acpCommitFloorOK(floor, proof) {
+		return zero, errLiveLab
+	}
+	checked, e := verifyACPRetentionRecordV2(r, expected, proof, gateway, c, previous)
+	if e != nil {
+		return zero, e
+	}
+	d, e := os.Open(dir)
+	if e != nil {
+		return zero, e
+	}
+	rows, e := d.ReadDir(splitMultiMaxRevisions + 1)
+	ce := d.Close()
+	if (e != nil && e != io.EOF) || ce != nil || len(rows) >= splitMultiMaxRevisions {
+		return zero, errLiveLab
+	}
+	raw, e := json.Marshal(r)
+	if e != nil || len(raw) > acpRetentionRecordV2Max {
+		return zero, errLiveLab
+	}
+	f, e := os.OpenFile(acpCommitPath(dir, proof.Body.Revision), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if e != nil {
+		return zero, e
+	}
+	n, we := f.Write(raw)
+	if n != len(raw) && we == nil {
+		we = io.ErrShortWrite
+	}
+	if e = errors.Join(we, f.Sync(), f.Close()); e != nil {
+		return zero, e
+	}
+	if runtime.GOOS != "windows" {
+		d, e = os.Open(dir)
+		if e != nil {
+			return zero, e
+		}
+		if e = errors.Join(d.Sync(), d.Close()); e != nil {
+			return zero, e
+		}
+	}
+	reopened, observed, e := readACPRetentionRecordV2(dir, floor, expected, proof, gateway, c, previous)
+	check, e2 := json.Marshal(reopened)
+	if e != nil || e2 != nil || observed != checked || !bytes.Equal(check, raw) {
+		return zero, errLiveLab
+	}
+	return checked, nil
+}
+
+// Retained by the independent expected-evidence holder from the live
+// signed outcome, head and challenge/readback exchange, NOT from disk.
+type RoadmapACPRetentionExpectationV2 struct {
+	ACK        RoadmapACPCommitOutcome
+	HeadPin    [32]byte
+	Challenge  RoadmapACPRetentionChallengeV2
+	RecordHash [32]byte
+}
+
+func NewRoadmapACPRetentionExpectationV2(ack RoadmapACPCommitOutcome, head RoadmapACPRetentionHeadV2, challenge RoadmapACPRetentionChallengeV2, readback []byte) (RoadmapACPRetentionExpectationV2, error) {
+	if len(readback) == 0 || len(readback) > roadmapRetentionV2MaxBytes || len(head.Floor.SignedEvidence) != 64 || ack.SourceRevision == 0 || head.Pin == ([32]byte{}) || challenge.PriorPin != head.Pin || challenge.SourceRevision != ack.SourceRevision || challenge.SourceCheckpoint != head.Floor.Checkpoint {
+		return RoadmapACPRetentionExpectationV2{}, errLiveLab
+	}
+	raw, e := json.Marshal(acpRetentionRecordV2{ACK: ack, Head: head, Challenge: challenge, Readback: readback})
+	if e != nil || len(raw) > acpRetentionRecordV2Max {
+		return RoadmapACPRetentionExpectationV2{}, errLiveLab
+	}
+	return RoadmapACPRetentionExpectationV2{ack, head.Pin, challenge, sha256.Sum256(raw)}, nil
+}
+
+// Public-only recovery for the full, uncompacted local v2 profile.
+// Expectation list must contain every authenticated commit, in gateway
+// revision order, from genesis. Missing/uncertain or extra evidence is
+// rejected, never interpreted as permission or as a source CAS result.
+func VerifyRoadmapACPRetentionRecoveryV2(r RoadmapACPCommitRecoveryContext, dir string, c RoadmapACPRetentionConfigV2, expected []RoadmapACPRetentionExpectationV2) ([]RoadmapACPRetentionClockFloorV2, error) {
+	if len(expected) == 0 || len(expected) > splitMultiMaxRevisions || dir == r.FloorDir || dir == r.OutcomeDir || dir == r.CheckpointDir || !coldOwnedDir(dir) || !validRoadmapRetentionConfigV2(c) || c.SourcePin != r.SourcePin {
+		return nil, errLiveLab
+	}
+	commits, e := VerifyRoadmapACPCommitRecovery(r)
+	if e != nil {
+		return nil, e
+	}
+	d, e := os.Open(dir)
+	if e != nil {
+		return nil, e
+	}
+	rows, e := d.ReadDir(splitMultiMaxRevisions + 1)
+	ce := d.Close()
+	if (e != nil && e != io.EOF) || ce != nil || len(rows) != len(expected) {
+		return nil, errLiveLab
+	}
+	present := make(map[uint64]bool, len(rows))
+	for _, row := range rows {
+		rev, e := strconv.ParseUint(row.Name(), 10, 64)
+		if e != nil || rev == 0 || rev > r.Anchor.Revision || strconv.FormatUint(rev, 10) != row.Name() || !row.Type().IsRegular() {
+			return nil, errLiveLab
+		}
+		present[rev] = true
+	}
+	result := make([]RoadmapACPRetentionClockFloorV2, 0, len(expected))
+	var previous RoadmapACPRetentionClockFloorV2
+	var lastGateway, lastSource uint64
+	for _, commit := range commits {
+		if commit.SourceRevision == 0 {
+			continue
+		}
+		if len(result) >= len(expected) {
+			return nil, errLiveLab
+		}
+		x := expected[len(result)]
+		proof := x.ACK.Proof
+		rev := proof.Body.Revision
+		if rev <= lastGateway || x.ACK.SourceRevision <= lastSource || !present[rev] || x.RecordHash == ([32]byte{}) || x.HeadPin == ([32]byte{}) || x.ACK.SourceRevision != commit.SourceRevision || proof.ReceiptDigest != commit.ReceiptDigest || !validACPCommitProof(proof, r.Anchor.ReceiptPin) {
+			return nil, errLiveLab
+		}
+		dec, ok := acpSuccessorDecisionFor(proof.Body)
+		if !ok || dec != commit.Decision || *proof.Body.ACP.Checkpoint != commit.CheckpointDigest {
+			return nil, errLiveLab
+		}
+		verified, e := readACPCommitOutcome(r.OutcomeDir, r.FloorDir, proof, r.Anchor.ReceiptPin, r.SourcePin)
+		if e != nil || verified.Signature != x.ACK.Signature || verified.SourceRevision != x.ACK.SourceRevision {
+			return nil, errLiveLab
+		}
+		record, clock, e := readACPRetentionRecordV2(dir, r.FloorDir, x.ACK, proof, r.Anchor.ReceiptPin, c, previous)
+		if e != nil || record.Head.Pin != x.HeadPin || record.Challenge != x.Challenge {
+			return nil, errLiveLab
+		}
+		raw, e := json.Marshal(record)
+		if e != nil || sha256.Sum256(raw) != x.RecordHash {
+			return nil, errLiveLab
+		}
+		previous = clock
+		lastGateway, lastSource = rev, x.ACK.SourceRevision
+		result = append(result, clock)
+		delete(present, rev)
+	}
+	if len(result) != len(expected) || len(present) != 0 {
+		return nil, errLiveLab
+	}
+	// Recheck the pinned checkpoint, historical markers and ACK inventory
+	// after reading retention evidence. This is historical evidence only.
+	again, e := VerifyRoadmapACPCommitRecovery(r)
+	if e != nil || len(again) != len(commits) {
+		return nil, errLiveLab
+	}
+	for i := range again {
+		if again[i] != commits[i] {
+			return nil, errLiveLab
+		}
+	}
+	return result, nil
+}

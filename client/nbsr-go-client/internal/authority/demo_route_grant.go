@@ -26,6 +26,12 @@ func SignDemoRouteGrant(ctx context.Context, input DemoRouteGrantInput, private 
 		}
 		return nil, ErrInvalidAuthority
 	}
+	return encodeDemoRouteGrant(input, func(structure []byte) ([]byte, error) { return ed25519.Sign(private, structure), nil })
+}
+
+// The frozen CBOR/COSE encoding is shared with the isolated protected issuer.
+// Signing and authorization remain distinct operations.
+func encodeDemoRouteGrant(input DemoRouteGrantInput, signer func([]byte) ([]byte, error)) ([]byte, error) {
 	payload, err := encodeCBOR(map[uint64]any{
 		0: uint64(1), 1: input.Intent.RouteID[:], 2: input.Key.ServiceDigest[:], 3: input.Intent.ServiceIdentity,
 		4: input.Key.SourceOperator, 5: input.Key.SourceEdge, 6: input.Key.TargetOperator,
@@ -44,7 +50,11 @@ func SignDemoRouteGrant(ctx context.Context, input DemoRouteGrantInput, private 
 	if err != nil {
 		return nil, ErrInvalidAuthority
 	}
-	wire, err := encodeCBOR([]any{protected, map[uint64]any{}, payload, ed25519.Sign(private, structure)})
+	signature, err := signer(structure)
+	if err != nil || len(signature) != ed25519.SignatureSize {
+		return nil, ErrInvalidAuthority
+	}
+	wire, err := encodeCBOR([]any{protected, map[uint64]any{}, payload, signature})
 	if err != nil {
 		return nil, ErrInvalidAuthority
 	}

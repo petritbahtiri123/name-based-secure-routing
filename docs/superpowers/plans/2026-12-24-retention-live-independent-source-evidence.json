@@ -1,0 +1,48 @@
+{
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "file_sha256": {
+    "client/nbsr-go-client/cmd/nbsr-commissioned-source-lab/main.go": "c882a368d238b934466e6aa3a4f48d8667be39349f8e2e6b2c161fec2c2768d6",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux.go": "3600bf067e85b5d3fa91ba2474da7835ffc0c077c0dec3c6b117655df200afd2",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_source_lab_linux_test.go": "56f07d8838ab5e7996e586a677c36d673c693d01517c52f9571870ec590125b9",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_source_binary_lab_linux.go": "ea88b9fd2112c8d050b4844d58ff3a5083b9a89a7b9e8af3b59c24cee5a97f58",
+    "scripts/ci/check_linux_protected.py": "8fd721c6c695c10eb5de0184ef381a2d3236f26ef2de6c4014297e4493358558",
+    "tests/ci/test_linux_protected_ci.py": "2536bfcf642144de28832b27232225f94702d577e0eef34e3c9f7602e359eb6d"
+  },
+  "independent_race_sha256": "333fc71a678247d0112b109c4a9847ced7d189b3d20d0a0d9dec6f08bbeef9fa",
+  "independent_sha256": "4727dbbee0d2be5feec78682d707b3a25bf127e7273508de0ecf353bc780d5ee",
+  "red": [
+    "Missing provisionCommissionedPinnedRoleOperation compile RED before implementation",
+    "Protected CI selector and env propagation RED before fix"
+  ],
+  "remaining": [
+    "Actual pair supervisor provision/serve independent mode, private FIFO worker+source+gateway, real selective directions and fail-closed role cleanup; actual cold source restart durable quarantine",
+    "Windows/Linux GUI and clean package; final local CI; hosted CI NOT RUN; no push."
+  ],
+  "scope": "Actual separate pinned source and independent role binaries in isolated local lab, private supervisor FIFO; gateway not commissioned in this substep. No persistent source recovery or physically independent fault domain claim.",
+  "source_race_sha256": "76b2a9decc16ac8cee1b705bd9ad3ce820292241efab1f6ea02060c196a44222",
+  "source_sha256": "37ed8eaefb151de57ed77fd5fa3f0cd3abbaebfd413c3d626616336dbf8d8430",
+  "tests": [
+    {
+      "details": "Old 27.04s; independent 26.91s: actual two mTLS enrollment, signed admin approval and deny before freeze; protected source five keys, external anchor signed current floor; no retention private blobs/local anchor, independent worker loss causes signed status operation to fail and source exits.",
+      "name": "Old actual source live and explicit independent actual source",
+      "result": "PASS",
+      "seconds": 53.955
+    },
+    {
+      "details": "Legacy 28.25s; independent 29.29s.",
+      "name": "Race-instrumented source, independent worker and harness",
+      "result": "PASS",
+      "seconds": 58.563
+    },
+    {
+      "name": "Tagged vet and scoped original launcher/bootstrap regression",
+      "result": "PASS",
+      "seconds": 0.022
+    },
+    {
+      "count": 11,
+      "name": "Affected Python CI selectors",
+      "result": "PASS"
+    }
+  ]
+}

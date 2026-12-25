@@ -1,0 +1,102 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "working_candidate": true,
+  "profile": "opt-in isolated local lab only",
+  "predecessor_review_archive_sha256": "f48cf9f74aba5f7b48d50acd68c422e5d7dfd3d61251008a379b9a2499324725",
+  "tests": [
+    {
+      "name": "Exact gateway-anchor CI selector (pure verifier + joined activation/rejection)",
+      "result": "PASS",
+      "pass_events": 7,
+      "seconds": 27.287,
+      "directions": 4,
+      "notes": "Real source durable floor/anchor proof parsed canonical by gateway public verifier. 11 negatives: wrong nonce/pin/floor/role/ACK revision, noncanonical, repeated clock, altered anchor sig, signed stale sequence/rollback/wide interval. Positive actual QUIC/HTTP2 two target orders, fresh source ACK+source anchor proof independently checked by gateway, exact proof persisted/readback before activation, original stream pulses and selective revoke. Negative source commits and signs valid ACK but actual gateway detects modified anchor readback signature, no preemptive fixture revoke, HTTP403+retry, both old and exact candidate remote TLS denied (provisional and terminal), target remote reset, sibling original W/M/Q, 2 origin requests, no accepted evidence file and source v2 terminal expiry recovery (synthetic source time)."
+    },
+    {
+      "name": "Gateway-anchor focused race exact cases",
+      "result": "PASS",
+      "pass_events": 7,
+      "seconds": 29.481
+    },
+    {
+      "name": "Exact old source-anchor/new outside-confirmation positive regression",
+      "result": "PASS",
+      "pass_events": 6,
+      "seconds": 28.108
+    },
+    {
+      "name": "Exact committed late source recovery regression",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 13.446
+    },
+    {
+      "name": "Exact TestSplitMulti CI selector",
+      "result": "PASS",
+      "pass_events": 92,
+      "seconds": 80.121
+    },
+    {
+      "name": "Tagged go vet authority/wirepeer and default wirepeer",
+      "result": "PASS"
+    },
+    {
+      "name": "Focused CI Python selectors and protected Linux selector",
+      "result": "PASS",
+      "tests": 8,
+      "seconds": 0.42
+    }
+  ],
+  "red": [
+    "Gateway public proof/config/challenge APIs absent",
+    "Actual gateway activation opt-in and proof hook absent",
+    "New dedicated CI selector absent"
+  ],
+  "limitations": [
+    "Gateway reads independently supplied expected source floor/pin and proof responder separately, verifies public source/anchor/clock pins, fresh nonce and exact source ACK revision. Same-host fixture roles only; no independent failure domain or certified UTC. Clock assertion bounded 2-second verification budget with old verified deadline, not admitted as physical packet clock.",
+    "Gateway evidence immutable local record and readback before clearing fence; current runtime monotonic clock floor in memory. Cold public-only gateway anchor proof recovery with independent expected head/record pins, storage-failure and deadline fault tests remain. Prepared/expiry regression selectors last passed preceding snapshot, not rerun on this one; legacy positive, committed late and 92 multi cases rerun.",
+    "Fixed 256 logical revision cap unchanged; no actual history compaction, 8h/64 streams, independent 30-client anchored renewals, hosted CI, production, SPHERE or push."
+  ],
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_renewal_lab.go",
+      "sha256": "69a45b5fac522bc4f53d3f41c6ce50bd1fd7c47975f36c6ba96fa2245969e0bc",
+      "bytes": 43767
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_pending_v2_lab.go",
+      "sha256": "a00fc8c324ed2d6adc3d1f5e10cb8da8026cf14fbb5aa7d08f6d19541f57c98d",
+      "bytes": 6321
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "sha256": "d6dd2e24a8c1f8df3fa7059bad60ff9c494c5e7225c1311674a3ac71dc38a990",
+      "bytes": 37593
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_retention_anchor_v2_lab.go",
+      "sha256": "1e55b6c9659a77057f1c78fe4bfb699ed7db2522a853b373601024f5875998cf",
+      "bytes": 13637
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha256": "97fd8bce46caedd93649eee81e4f640c66137e364ecd214fdd201f6a9e96217e",
+      "bytes": 63225
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_retention_gateway_v2_join_test.go",
+      "sha256": "39362026d2298fdb1b90ccec401932105ca93d0af919ed70062354832cccb1f4",
+      "bytes": 5295
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha256": "86bb0d40a44162b9d385916c6aa15eb111e3688e3cd3f5b46454e3dd96d6a506",
+      "bytes": 35284
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha256": "1ea13169e885f2e0f779e5f3ac591050c0387f810707c581063553af71d15b06",
+      "bytes": 35401
+    }
+  ]
+}

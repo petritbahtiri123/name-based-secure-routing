@@ -1,0 +1,74 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "working_candidate": true,
+  "profile": "opt-in isolated local lab only",
+  "predecessor_review_archive_sha256": "1485b522e94899aa98fedcfe4815dd4f8b3df2a0c02686c6a88a5a2fe55572f0",
+  "tests": [
+    {
+      "name": "TestRetentionV2LateConfirmationWithdrawal exact CI selector",
+      "result": "PASS",
+      "directions": 2,
+      "pass_events": 3,
+      "seconds": 14.071,
+      "notes": "Genuine late source signed ACK denied after explicit revoke; source signed immutable expectation stored before ACK, exact source checkpoint, public proof only, pinned hash; fresh child checks both source record and gateway terminal receipt, rejects 9 corrupt/incorrect contexts; source store reopened after actual streams verified and before terminal CAS; wrong/missing proof blocks CAS; exact recovered proof terminalizes committed revoked row; duplicate denied; reopen retains revoked identity. Sibling source issuance quarantined at source restart, not during actual sibling application stream."
+    },
+    {
+      "name": "Joined late source recovery race",
+      "result": "PASS",
+      "seconds": 14.796
+    },
+    {
+      "name": "Exact combined old/new positive retention selector",
+      "result": "PASS",
+      "pass_events": 6,
+      "seconds": 28.125
+    },
+    {
+      "name": "Exact TestSplitMulti CI selector",
+      "result": "PASS",
+      "pass_events": 92,
+      "seconds": 80.15
+    },
+    {
+      "name": "Tagged Go vet authority/wirepeer and default wirepeer",
+      "result": "PASS"
+    },
+    {
+      "name": "Focused CI Python selector and protected Linux selector",
+      "result": "PASS",
+      "tests": 8,
+      "seconds": 0.46
+    }
+  ],
+  "red": [
+    "Missing persisted source record/recovery APIs and cold source CAS dependency"
+  ],
+  "limitations": [
+    "Committed explicit revoke only; prepared and non-admin terminal dispositions not yet implemented in v2 method. Source record is create-only one owner per isolated run bounded 32 total, not scalable retention compaction.",
+    "Fresh public-only verifier new process, source store reopened in test process. Expected source record hash retained by parent public consumer, not independent fault-domain durable anchor; gateway latest checkpoint provided by same-host fixture. No independent UTC or physical restart/production claim.",
+    "Record is signed source scope, issuer/policy/service and source/gateway pins, exact gateway proof and signed source floor at committed row. Later current source floor/row checked before CAS. No raw grants/key stored; no restoration of either grant.",
+    "No hosted CI, frozen protocol change, capacity/TTL change, commit/push, deployment, SPHERE/benchmark."
+  ],
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_withdrawal_v2_lab.go",
+      "sha256": "f982b50be9a7899db1fdefbfdf976617bb0d1e8517938ff5ff9194b0da16c051",
+      "bytes": 13553
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_multi_policy_v2_lab.go",
+      "sha256": "a4c6dbe01f9a553308474a9dd9d1b9dcd8d1faf7bcc53414558c730ae415ba79",
+      "bytes": 8806
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha256": "abf556fe8fd14de38fea022fa34c25fb32fbf46fa169ae46bf3ceb0a2c2459ef",
+      "bytes": 57554
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_multi_policy_v2_join_test.go",
+      "sha256": "6c56707bb8f5ec29985bdc00b3f3909f07828fef3ecd885a67e19706727a239d",
+      "bytes": 4086
+    }
+  ]
+}

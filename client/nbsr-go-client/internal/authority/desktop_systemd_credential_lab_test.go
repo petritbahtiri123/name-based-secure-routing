@@ -23,6 +23,10 @@ func TestDesktopSystemdCredentialCommandContract(t *testing.T) {
 			t.Fatalf("unsafe credential args: %v, %v", args, err)
 		}
 	}
+	receiptArgs, err := desktopSystemdCredentialArgs("nbsr-desktop-gateway-receipt-v1", true, []byte{1})
+	if err != nil || !reflect.DeepEqual(receiptArgs, []string{"--user", "--uid=self", "--with-key=host", "--name=nbsr-desktop-gateway-receipt-v1", "encrypt", "-", "-"}) {
+		t.Fatal("gateway receipt role not isolated")
+	}
 	for _, name := range []string{"", "--with-key=null", "../device", "nbsr-unknown", "nbsr-desktop-device-seed-v1\n"} {
 		if _, err := desktopSystemdCredentialArgs(name, true, []byte{1}); err == nil {
 			t.Fatal("accepted unknown purpose")

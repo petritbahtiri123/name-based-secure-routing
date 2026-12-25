@@ -1,0 +1,64 @@
+{
+  "archive_sha256": {
+    "gateway": "5f3d210ca78b3071aeb186d6dada6e76e9231582b9e69cc08fd938d419255d9d",
+    "pair": "34fcf912e7558ed5075ce3e91c30d23cfff4c77d3ce5631e0ac462d1a7e23622",
+    "source": "6f59ff8f6c62d1129bd4a40d70558c8994f7b11bc24865c1a3b72e7160173988"
+  },
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "file_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_active_admin_lab.go": "fc47346d2564556160cb62065a18e0bad377c899d3f01193b9a5608065837407",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_active_admin_lab_test.go": "324d419734e73bdf92e1f32d67589b6a8a1a42690f8428a5df6a555ba6e696fd",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "8320bb2cb0e8137b5993d5626808427ccdd21e4da6509e4bc8940fa9772d556c",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux.go": "c046d492f124cdedd8be44a9fe49ffbf51630c5add4dc591da34cbbd0c4ee6a3",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_launcher_lab_linux.go": "1617524723a372d89f25c3e238618168eaefb6e951b8ac5f50a1c9561aebe2db",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_pair_lab_linux_test.go": "8fdac2561b0a36480770dbdd39b64f50c84f8cc49847e0b536e4754861aa47e0",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_source_lab_linux.go": "0e9e465cd4c592b968f603093f2bb71dc4ab92e6963bf3fb26331614a180e9f9",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_pair_binary_lab_linux.go": "9251811a4177e9a64b345cf43e0abf734228aabbeeb7239cc4f3307296e9a2b4",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_source_binary_lab_linux.go": "cfcca7191933979e4f1d4cb8d080c3371a01e8ef78d902e53f380795f0606de7",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_worker_lab.go": "d7fa72a36f8f6e508e991ac2292789bea4e18c17809bda198ddace15dc9e982a",
+    "scripts/ci/check.py": "0e041d16c14b71d986b9aa20deb7bd1825e91e8f52e87d1892a48bde35dc8439",
+    "scripts/ci/check_linux_protected.py": "1bc4b5f6690f1f4d0cead1f78772d4bcf34973deda2f588c8b10d450463e2e64",
+    "scripts/lab/package_desktop_lab.py": "45f1c17a183eb70387ef7ae63254d2eefc7496ab3462b2ac79f0baff719dae39",
+    "scripts/lab/test_package_desktop_lab.py": "a5c6432f805a4f9f3342641cdbcf0c8b1c846c6d6a5c2a8156f7a5d86f027169",
+    "tests/ci/test_ci.py": "66dea42fb26c6b14fe8386c5a3575f85177260268cd8425bb8b5deaa48f81bec",
+    "tests/ci/test_linux_protected_ci.py": "c8808696db521a0646266fbd5c4f627be78bf34ab1b53726d6888f7dec106309"
+  },
+  "gateway_build_snapshot_sha256": "152be6f71e54a859c8942e8451b40f6a88e4d3aabd12b27b63e660f35cd04920",
+  "normal_worker_sha256": {
+    "gateway": "e5af91fb642f3c5c6d14ba1899bbe02b2dce77d7b1d8dd684bf13919a2760b02",
+    "pair": "c6c1cceab5f233576ac6df61e71697d74cc344473d906b354402831d12bebd8f",
+    "source": "5c7310b4777ea2365fc99a2234ae863cc3e69786b41f690bac5431c9b2af1c6d"
+  },
+  "race_worker_sha256": {
+    "gateway": "29a6b5197f62db4b7875ab76f68653214a43308393d7143539bc3e8b0a0fed8a",
+    "pair": "11b5789fe8bd3b5e5dccffcadc5308973758fa08285c78116f0b29aa25bab0ca",
+    "source": "df23211028b0bffd175b6b16f435939f793c6e48e5a875a698ca2496b7de35a3"
+  },
+  "remaining": [
+    "Packaged pending/late ACK and explicit restart/rollback recovery",
+    "External trusted latest-head and clock sequence across restart; no fallback",
+    "Clean Windows/Linux GUI installation and independent physical acceptance",
+    "Real 8h in progress; separate profile; not proven here",
+    "Hosted CI; no push/merge/release"
+  ],
+  "scope": "Isolated Linux lab, three independent source/pair/gateway processes, one shared gateway, two synthetic real QUIC clients; not physical packaged GUI or pilot",
+  "snapshot_note": "Worker build input snapshot before CI-only edits; gateway unchanged and separately pinned",
+  "source_snapshot_paths": 608,
+  "source_snapshot_sha256": "edbfb8144bb0956890fc818ad08519b9e7bedb220a051b33fd41217148f29a9e",
+  "verification": {
+    "ci_selector_tests": "3 PASS; hosted CI NOT RUN",
+    "exact_extracted_live_first_seconds": 54.482,
+    "go_vet": "PASS",
+    "independent_race_both_seconds": [
+      61.571,
+      62.118
+    ],
+    "normal_both_directions_seconds": [
+      54.697,
+      54.833
+    ],
+    "package_tests": "11 PASS, 1 Linux-only SKIP on Windows",
+    "static_mode_exact_same_binaries_first_seconds": 48.314,
+    "verified": "actual mTLS PoP enrollment, separate signed admin/auditor identities, early freeze and auditor mutations/close denied, separate explicit grant, same original sibling QUIC stream and ordered application bytes across target revocation, fresh sibling stream, target reset and explicit deny, source/gateway continuity and exact orderly cleanup"
+  }
+}

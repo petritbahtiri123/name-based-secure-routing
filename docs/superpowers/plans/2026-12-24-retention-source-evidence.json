@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-24T15:21:20.322520+00:00",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "scope": "isolated Ubuntu loopback pre-enrolled commissioned identities, actual authenticated ACP/QUIC; reusable source role proof, not packaged worker",
+  "profile": "authority-retention-v3-commissioned32",
+  "source_role": {
+    "status": "PASS",
+    "non_test_lab_tagged_helper": true,
+    "opaque_crypto_signer_roster_and_first_grant": true,
+    "protected_signer_invalid_or_wrong_signature_rejected": true,
+    "route_scope_verified": true,
+    "independent_pinned_fresh_readback_outside_state_locks": true,
+    "exact_durable_floor_readback_under_both_locks": true,
+    "source_mutation_after_readback_rejected": true,
+    "roster_approved_grant_rejected": true,
+    "first_grant_verified_acp_and_exact_issuer_signed_artifact": true,
+    "transient_raw_grant_only": true
+  },
+  "actual_acp": {
+    "status": "PASS",
+    "normal_directions": 2,
+    "normal_seconds": 42.147,
+    "race_directions": 2,
+    "race_seconds": 44.64,
+    "negative_wrong_roster_and_anchor": true,
+    "negative_missing_verified_acquire_wrong_pop_tampered_grant_wrong_issuer_kid_stale_prior_anchor_floor": true,
+    "first_grant": 2,
+    "renewal_per_owner": 1,
+    "final_revision": 10,
+    "origin_correlations": 3,
+    "sibling_original_continuity": true,
+    "source_reopen_no_restore": true
+  },
+  "regressions": {
+    "wirepeer_pure_and_gate_race": 13,
+    "seconds": 10.981,
+    "prior_source_actual_directions": 8,
+    "seconds_actual": 55.309,
+    "source_roster_readback_model_normal_race": "PASS",
+    "tagged_source_gateway_default_vet": "PASS",
+    "ci_selectors": 8,
+    "hosted_ci": "NOT RUN"
+  },
+  "remaining": {
+    "source_runtime_delegate_renewal_terminal": "NOT RUN",
+    "protected_issuer_signer": "NOT RUN",
+    "actual_live_pairing": "NOT RUN",
+    "packaged_worker_windows_linux": "NOT RUN",
+    "upgrade_rollback": "NOT RUN",
+    "dynamic_registry": "NOT RUN",
+    "physical_independent_pilot": "NOT RUN"
+  },
+  "actual8h": "separate pinned process RUNNING last check16:15 11 cycles/199 pulses, not final PASS",
+  "file_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_commissioned_lab.go": "74d04d92fc1376d142ab8e1c0af51afefc936be41c7bdb4dc680d69f06b9e503",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_commissioned_lab_test.go": "ac7c568409a6da8026c3afd874b4f348277f5975a25787d8206f7e0c67d3f40b",
+    "client/nbsr-go-client/internal/authority/desktop_authority_v3_commissioned_lab.go": "e08c96a2cbec2cd26c0fce8efb9092e2a8fa6a9f9db2abaacdcf50ca3ac8a822",
+    "client/nbsr-go-client/internal/authority/desktop_authority_v3_commissioned_lab_test.go": "7a3610d98e80c9f5070bb25336ce2c4ad6cbd541d331649ec4630a45cee1a698",
+    "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go": "27e75ba53cd3885b581bc0168cc69ee3c1f1f82c29a89fca894fd5ffbac499e6",
+    "scripts/ci/check.py": "30287ebad2b1638f63daa3e50512dbd37c30a99646fb8673f6ee11146c31c40c",
+    "tests/ci/test_ci.py": "b6f00f8b7132780a872130f07757ef71ba323bad7bb984c727d7463aa7f1707a"
+  }
+}

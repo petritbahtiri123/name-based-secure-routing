@@ -1,0 +1,66 @@
+{
+  "scope": "isolated Ubuntu same-host laboratory only; no standalone gateway process or whole package yet",
+  "base": "83f5c5b905c147836635eac3a757767ae1526354",
+  "remote_last_checked": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "source_files": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_commissioned_runtime_lab.go": "550c3faa6bcdde41256831b1616e966226e2d2b40125631cebf2eeb42311ac19",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_commissioned_runtime_lab_test.go": "70360f3fa41663ece527d33c3ca3ad68e18d05a1e0fe148eaa5026599a43450c",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_joined_lab.go": "4f416f5fb9361a635d1e332cf3812bb9a79c0c41aa488d4c669df6a1984f6449",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_client_lab_linux.go": "11f0083e5e82dc70e589828a0b4a70d60cfcc2d760c9b2c75ff0e7d1f2374e6f",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_client_lab_linux_test.go": "f0c0e2dcadef5083081ae7735ffb2f149ab9e231c29e013e1f30df4a65430d6a",
+    "scripts/ci/check.py": "0817739ab0df3f131a6cd2fd47ddaff3126065f42c55e513245d2bd02ef8e0f3",
+    "tests/ci/test_ci.py": "887c02a99ff5c962039b33786a2ba57a448bc2ee6733345f262419de1a39a6cc"
+  },
+  "source_worker_sha256": "80634052088a9988a3d16bb128ae68fa0b38d91b71fa5ecfa0bf1b4e8f8e6625",
+  "source_race_worker_sha256": "6e76d6d20b02937e0c162535b4ce42ee9014b844fd4e8f39642f0430f1bb96b6",
+  "results": [
+    {
+      "test": "concurrent Close",
+      "red": "two premature success failures",
+      "green": "PASS 0.188s",
+      "race": "PASS 1.466s"
+    },
+    {
+      "test": "GatewayIPCClient",
+      "red": "undefined constructor",
+      "green": "PASS 9 cases 0.509s",
+      "race": "PASS 1.527s"
+    },
+    {
+      "test": "PrepareFirst",
+      "red": "undefined method",
+      "green": "both directions actual source worker and actual gateway runtime PASS 89.349s",
+      "race": "PASS 97.933s",
+      "negative": "wrong owner/proof/signature/hard cutoff; deny prior to source signed CAS"
+    },
+    {
+      "test": "exact wirepeer CI selector",
+      "result": "PASS 1.523s"
+    },
+    {
+      "test": "tagged go vet",
+      "result": "PASS"
+    },
+    {
+      "test": "CI Linux-only and bounded quick selector",
+      "result": "2 PASS 0.48s; Linux command asserted"
+    },
+    {
+      "test": "full CI Python suite in sparse checkout",
+      "result": "52 PASS, 21 FAIL due absent skip-worktree workflow/vector fixtures; not claim hosted CI. Repeated narrowed -k selected only workflow file dependent test and also failed due missing ci.yml. All verified missing workflow/vector paths marked S. No restore or sparse setting changed."
+    },
+    {
+      "test": "CI workflow validate",
+      "result": "PASS local contracts, not hosted execution"
+    }
+  ],
+  "remaining": [
+    "actual standalone gateway worker/protected TLS and receipt key provisioning",
+    "real process-to-process source IPC in positive harness, independent launcher, package pins",
+    "live mTLS enrollment/RBAC, pending/late ACK and restart recovery/upgrade rollback",
+    "independent deployment and GUI acceptance"
+  ],
+  "pilot_authorized": false,
+  "push": false,
+  "benchmark_or_8h_modified": false
+}

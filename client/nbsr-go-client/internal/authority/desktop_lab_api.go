@@ -55,7 +55,18 @@ func (o *DesktopLabOperator) DispatchAuthenticatedLocalCommand(words []string) (
 		return "", ErrNotReady
 	}
 	if len(words) == 1 && words[0] == "help" {
-		return "pending | approve C CODE FINGERPRINT | grant C " + o.operator.route.Intent.ServiceIdentity + " | revoke C | status", nil
+		grant := "grant C " + o.operator.route.Intent.ServiceIdentity
+		if o.operator.store != nil {
+			grant += " [--ttl DURATION]"
+		}
+		return "pending | approve C CODE FINGERPRINT | " + grant + " | revoke C | status", nil
+	}
+	if len(words) == 2 && ((words[0] == "help" && words[1] == "grant") || (words[0] == "grant" && words[1] == "--help")) {
+		help := "Usage: grant C " + o.operator.route.Intent.ServiceIdentity + "\nPurpose: Explicitly approve a single commissioned service after enrollment."
+		if o.operator.store != nil {
+			help += "\nOptional: --ttl DURATION (1s through 8h; administrative deadline only). Example: grant C " + o.operator.route.Intent.ServiceIdentity + " --ttl 8h"
+		}
+		return help, nil
 	}
 	return o.operator.dispatch(words)
 }

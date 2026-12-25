@@ -100,7 +100,7 @@ type routeHandshakeScope struct{ sourceOperator, sourceEdge, destinationOperator
 
 // acceptPinnedRoute admits the first authenticated stream of one connection.
 // The caller owns the TLS connection and supplies the exact provisioned scope.
-func acceptPinnedRoute(ctx context.Context, c *quic.Conn, pin routeOpenPin, scope routeHandshakeScope, bound *[16]byte, denied func(Envelope) bool) (*quic.Stream, error) {
+func acceptPinnedRoute(ctx context.Context, c *quic.Conn, pin routeOpenPin, scope routeHandshakeScope, bound *[16]byte, denied func(Envelope) bool, controlOut ...**quic.Stream) (*quic.Stream, error) {
 	if ctx == nil || c == nil || scope.sourceOperator == "" || scope.sourceEdge == "" || scope.destinationOperator == "" {
 		return nil, errIngress
 	}
@@ -184,5 +184,8 @@ func acceptPinnedRoute(ctx context.Context, c *quic.Conn, pin routeOpenPin, scop
 		return nil, errIngress
 	}
 	_, err = stream.Write([]byte{0})
+	if err == nil && len(controlOut) == 1 && controlOut[0] != nil {
+		*controlOut[0] = ctrl
+	}
 	return stream, err
 }

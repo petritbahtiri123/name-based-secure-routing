@@ -1,0 +1,78 @@
+{
+  "scope": "same-host Ubuntu isolated pre-enrolled source role only, actual standalone binary and separate packaged extraction verified; gateway/client fixture; no GUI/physical/pilot",
+  "base": "83f5c5b905c147836635eac3a757767ae1526354",
+  "candidate_dirty": true,
+  "source_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_source_binary_lab_linux.go": "97fc100c18bf208a48156a01baf4b94d28dd0fb5cbaa59b14b0d11b3be42661f",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_source_binary_lab_linux_test.go": "86a75ee8da279052405c5f80545f6e804093e3a794243def15ce8f1dc1afda59",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "928e78944327a6099e1df3435789b8d725c94a152c20b77806f1f32b17b897dd",
+    "client/nbsr-go-client/cmd/nbsr-commissioned-source-lab/main.go": "2e788b48fba77bdad229c9bb77273bed736cfb3ffed60c56c2d51c0c2f756b95",
+    "scripts/lab/package_desktop_lab.py": "857ae1e103b4633e93a3703f2cc7e3f1ab4f7abdd5cc245f7ce8f881e61d397a",
+    "scripts/lab/test_package_desktop_lab.py": "8036a1eb34df890a4afb939bb597e0348aad1bc4a79668d0ecb41edb1192994a",
+    "scripts/ci/check.py": "c567cc2d149f0311baad15edb8ace45cb6f78d067a91b2eb36e1ce8a45061288",
+    "tests/ci/test_ci.py": "b9ba0d4f4fdef6ecd526599c22dc4247065ef21390ecbbfa94abe35a24ff7ca1"
+  },
+  "source_snapshot": {
+    "file_count": 582,
+    "sha256": "c3c4ae9014d1d0759355ed8a700aa4ff39728285b1add0a30b4b8ca6e01b31eb"
+  },
+  "worker_sha256": "80634052088a9988a3d16bb128ae68fa0b38d91b71fa5ecfa0bf1b4e8f8e6625",
+  "package_sha256": "772a7208f9a6a89f0670cdcc2b4daf707fccacce47e4990e3f589db530edc80a",
+  "race_worker_sha256": "6e76d6d20b02937e0c162535b4ce42ee9014b844fd4e8f39642f0430f1bb96b6",
+  "result": "PASS",
+  "normal": {
+    "bootstrap_parser": {
+      "status": "PASS",
+      "capacity": "accept 1 and 32, reject 33; exact canonical; wrong pub, empty, duplicate, bad directory, missing pin, pin reuse, no KID",
+      "invalid_binary_launches": 5,
+      "seconds": 0.07
+    },
+    "actual_source_gateway": {
+      "status": "PASS",
+      "cases": 5,
+      "seconds": 154.5,
+      "both_selective_directions": true,
+      "original_sibling_stream_continued": true,
+      "negative": [
+        "sequence replay",
+        "duplicate field",
+        "wrong profile"
+      ]
+    },
+    "extracted_package": {
+      "status": "PASS",
+      "seconds": 45.156,
+      "worker_identical_to_normal": true,
+      "source_binary_no_toolchain_or_repo_in_run_root": true,
+      "gateway_client_fixture": true
+    },
+    "package_python": {
+      "status": "PASS",
+      "cases": 7
+    },
+    "offline_CI_selector": {
+      "status": "PASS",
+      "python": 9,
+      "Go_command": 41.702,
+      "cmd_compile": true
+    }
+  },
+  "race": {
+    "status": "PASS",
+    "cases": 2,
+    "seconds": 97.052,
+    "both_source_binary_and_harness_race": true
+  },
+  "tagged_vet": "PASS",
+  "limits": "fresh single-use externally preverified roster 1..32, private 0700 root, 64KiB canonical bootstrap, fixed separate IPC, 10-minute loopback TLS1.3 HTTP2 source lab, source role only; no live enrollment, no persistence restart or privilege separation, no signature claim for package externally pinned SHA",
+  "not_run": [
+    "standalone packaged gateway/client",
+    "real mTLS live enrollment",
+    "admin RBAC launcher",
+    "physical devices",
+    "independent time/fault domain",
+    "Windows new profile runtime",
+    "upgrade/rollback",
+    "hosted CI"
+  ]
+}

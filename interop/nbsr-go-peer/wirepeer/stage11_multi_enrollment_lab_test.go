@@ -56,19 +56,19 @@ func TestSplitMultiDeviceRegistryIndependentPairing(t *testing.T) {
 	if registry.status(now, lb).Fingerprint == registry.status(now, lc).Fingerprint {
 		t.Fatal("identities not independent")
 	}
-	if registry.approve(now, lb, "87654321") == nil {
+	if registry.approve(now, lb, "87654321", sha256.Sum256(b.Leaf)) == nil {
 		t.Fatal("cross-client pairing code accepted")
 	}
-	if err := registry.approve(now, lb, "12345678"); err != nil {
+	if err := registry.approve(now, lb, "12345678", sha256.Sum256(b.Leaf)); err != nil {
 		t.Fatal(err)
 	}
 	if registry.status(now, lc).State != "pending" || registry.status(now, lb).State != "enrolled" {
 		t.Fatal("approval leaked across clients or granted access")
 	}
-	if registry.approve(now, lb, "12345678") == nil {
+	if registry.approve(now, lb, "12345678", sha256.Sum256(b.Leaf)) == nil {
 		t.Fatal("duplicate approval accepted")
 	}
-	if err := registry.approve(now, lc, "87654321"); err != nil {
+	if err := registry.approve(now, lc, "87654321", sha256.Sum256(c.Leaf)); err != nil {
 		t.Fatal(err)
 	}
 	if len(registry.pending(now)) != 0 || registry.status(now, lc).State != "enrolled" {
@@ -79,7 +79,7 @@ func TestSplitMultiDeviceRegistryIndependentPairing(t *testing.T) {
 func TestSplitMultiDeviceRegistryCapacityExpiryReplay(t *testing.T) {
 	now := time.Now()
 	installation := randomFixtureID()
-	if _, err := newSplitDeviceRegistry(installation, 17, 2); err == nil {
+	if _, err := newSplitDeviceRegistry(installation, 33, 2); err == nil {
 		t.Fatal("unbounded capacity")
 	}
 	if _, err := newSplitDeviceRegistry(installation, 2, 3); err == nil {
@@ -105,7 +105,7 @@ func TestSplitMultiDeviceRegistryCapacityExpiryReplay(t *testing.T) {
 	if _, err := registry.submit(now, d); err == nil {
 		t.Fatal("pending bound not enforced")
 	}
-	if err := registry.approve(now.Add(30*time.Second), lb, "11111111"); err == nil {
+	if err := registry.approve(now.Add(30*time.Second), lb, "11111111", sha256.Sum256(b.Leaf)); err == nil {
 		t.Fatal("expired approval accepted")
 	}
 	if registry.status(now.Add(30*time.Second), lb).State != "expired" || len(registry.pending(now.Add(30*time.Second))) != 0 {

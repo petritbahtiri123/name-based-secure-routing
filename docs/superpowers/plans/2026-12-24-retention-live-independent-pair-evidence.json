@@ -1,0 +1,91 @@
+{
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "binary_sha256": {
+    "gateway": "e5af91fb642f3c5c6d14ba1899bbe02b2dce77d7b1d8dd684bf13919a2760b02",
+    "gateway_race": "29a6b5197f62db4b7875ab76f68653214a43308393d7143539bc3e8b0a0fed8a",
+    "independent": "4727dbbee0d2be5feec78682d707b3a25bf127e7273508de0ecf353bc780d5ee",
+    "independent_race": "333fc71a678247d0112b109c4a9847ced7d189b3d20d0a0d9dec6f08bbeef9fa",
+    "pair": "5aa192e421f4203aa5520a26d33f32775ba0766857a67b55275ab1456833a1f8",
+    "pair_race": "44c1ed8c6774e4d4f4c768022477a02f086beca0783ee3d6663c8e78eeb3bbb4",
+    "source": "37ed8eaefb151de57ed77fd5fa3f0cd3abbaebfd413c3d626616336dbf8d8430",
+    "source_race": "76b2a9decc16ac8cee1b705bd9ad3ce820292241efab1f6ea02060c196a44222"
+  },
+  "file_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "a3082d09721253e6e3a6510edb6e3dbb96bc01a575159719470f668fdcea01a6",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux.go": "ef75990103399ea9a35dd4f8fad61908480a0ce7443d0c4594870bf573e1023a",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_launcher_lab_linux.go": "ef4affecf00a71f933f1450e2beec12646e1938dae77a8b8c7a030b365540f0b",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_pair_lab_linux_test.go": "0cec137a1b7cdb370335b943c89b4ebd2e06640943528c8656e0fbae1df90a74",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_pair_binary_lab_linux.go": "799c7bbdcc9ee92687ed5ef730f5c8c02ab1ad04574bc3b1e920a115c78f59f3",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_pair_external_lab_linux_test.go": "1855292a83f520b5291f0d26d86a52c0802ecb63a01704a48bb52c813d355d36",
+    "scripts/ci/check_linux_protected.py": "4702d569f2a4353a5d4c4243c4bc927054058b73e9820566acc18bc4045da217",
+    "tests/ci/test_linux_protected_ci.py": "3116055941c072f3921085db69d92d4d828d36167be4cc8ca14606ec967e2f98"
+  },
+  "red": [
+    "Compile missing independent provision config",
+    "CI select missing both directions/worker fault; red then green"
+  ],
+  "remaining": [
+    "external durable complete pair holder, cold source recovery and safe quarantine",
+    "new GUI and clean Windows/Linux artifact verification, final regression and remote reconciliation",
+    "8h separate process not complete; no push"
+  ],
+  "remote_last_observed": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "scope": "Same-host isolated live mTLS, pinned desktop source/pair/gateway/independent worker binaries. No new complete packaged GUI or physical independent fault domain.",
+  "tests": [
+    {
+      "name": "independent two revocation directions",
+      "result": "PASS",
+      "seconds": 110.119
+    },
+    {
+      "name": "same plus exact 3 child pidfd normal cleanup",
+      "result": "PASS",
+      "seconds": 110.42
+    },
+    {
+      "name": "independent race all four roles and test",
+      "result": "PASS",
+      "seconds": 131.502
+    },
+    {
+      "name": "independent worker loss during active streams",
+      "result": "PASS",
+      "seconds": 33.89
+    },
+    {
+      "detail": "Authority error5; not attributed conclusively. Found harness assumption audit status revision cannot advance; clock crossing can legitimately advance.",
+      "name": "initial race worker loss",
+      "result": "FAIL",
+      "seconds": 36.139
+    },
+    {
+      "name": "race worker loss retry diagnostic",
+      "result": "PASS",
+      "seconds": 40.998
+    },
+    {
+      "name": "race forced wall-clock tick; verify unchanged rows and latest revision",
+      "result": "PASS",
+      "seconds": 41.888
+    },
+    {
+      "name": "normal forced audit clock tick fault",
+      "result": "PASS",
+      "seconds": 33.81
+    },
+    {
+      "name": "legacy live both directions after harness fix",
+      "result": "PASS",
+      "seconds": 108.57
+    },
+    {
+      "ci_count": 10,
+      "name": "tagged vet and local CI selector tests",
+      "result": "PASS"
+    },
+    {
+      "name": "hosted CI/current packaged GUI/native clean install",
+      "result": "NOT RUN"
+    }
+  ]
+}

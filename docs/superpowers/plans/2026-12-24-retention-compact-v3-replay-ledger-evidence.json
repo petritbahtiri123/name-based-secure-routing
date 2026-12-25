@@ -1,0 +1,73 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "remote_head": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "profile": "lab only",
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_profile_v3_lab.go",
+      "sha": "7a0c6372828b4e15adf077c476bb7bda34a68e01e2bab8fca27d24a548ca5f73",
+      "old": "33c0147892517d1c6f1592cced51ea2165306df806a9d68c2b3e977cc5c71daa"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_store_v3_lab.go",
+      "sha": "357207dc08e558c417d0d4d224c72eac0d9d223f9555577b872a8a2dc997eca1",
+      "old": "cece56e9646c10bc2520ddffb67b31d80c6c8e00bdc61c79882fee91601d31cb"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_promotion_v3_lab.go",
+      "sha": "b87fec9fb902d725cd861d13c072d2383974e5cdcb4580caefde8a4701ebcded",
+      "old": "03d097e0dc0cfdf6b0691ec91b2af277067348f38abe14c0ccd2bfc198cce755"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_replay_v3_lab.go",
+      "sha": "c3a94d4ef4174e0e7f75500d757be498ef95292513fc3e660252ea62c0dc6ef1",
+      "old": null
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_replay_v3_lab_test.go",
+      "sha": "3663d413a2f0425f90aeb1b126ae5a23eba0ffe722baa5f32eb7daa4e01c93c1",
+      "old": null
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha": "1d4854188c03e2065a98e355e5f58352ce4258e7982c6edf9cfeff54bff7d87d",
+      "old": "cdfee77e9dde1fc4ffa070369c2b1dacac65227d0bb1127c9700bbcb0fb7829c"
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha": "c9b06e2702357a655c2b8ada66ac82c746e2314d9b96f412cdd3f3911ea77ef8",
+      "old": "7b8f8208380aff6b2061495aecdac5fa646a4e644c619e2b4ff6356d2a18f478"
+    }
+  ],
+  "predecessor_backup_sha256": "564133d489373e1ec4be707f6f3081962abd3150d96e69c822769723b2aa7d0a",
+  "red": "new replay tests fail on missing exact codec; no retirement implementation bypass",
+  "pass": {
+    "focused": "18 PASS 0.423s",
+    "race": "18 PASS 2.928s",
+    "actual_three_renewals_and_disposition": "3 PASS 27.842s",
+    "actual_previous_positive": "3 PASS 13.250s",
+    "actual_refusal": "3 PASS 13.363s",
+    "vet_both_tagged": "PASS",
+    "default_wirepeer": "PASS",
+    "python_staged": "8 PASS 0.45s"
+  },
+  "capacity": {
+    "profile_ceiling": 65536,
+    "terminal_reserve": 32,
+    "max_retirement_records": 21834,
+    "record_bytes": 232,
+    "header_bytes": 40,
+    "max_bytes_per_slot": 5065528,
+    "two_persistent_slots": 10131056,
+    "transient_at_most_three_slots_bytes": 15196584,
+    "checkpoint_high_byte_shape_zero_ledger": 16809,
+    "signed_checkpoint_limit": 21504
+  },
+  "replay": "exact global refs and grant digests; owner-scoped requests; adjacent retired lineage repeat permitted only as prior, next successor never repeated; prune/retired revisions unique, signed count/root, strict canonical decode, per-owner first gen2 and consecutive, expected root/profile/length, exact selected slot parity, previous pinned version preserved when staging or provider refuses, tamper fails before signer, synthetic fourth promotion gen5 only with correct ledger; stale head and competing writers one winner",
+  "not_run": [
+    "actual prune transaction and independently source validated append",
+    "source head publication prepare-confirm crash recovery",
+    "V3 authoritative traffic or >256",
+    "independent time/fault domain, actual 30/64/8h, packages and pilot"
+  ]
+}

@@ -17,6 +17,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -28,6 +29,7 @@ import (
 	"time"
 
 	quic "github.com/quic-go/quic-go"
+	"nbsr.local/interop/nbsr-go-peer/internal/streamowner"
 )
 
 const splitMultiWorkerPage = "NBSR MULTI-CLIENT SYNTHETIC PAGE"
@@ -35,7 +37,7 @@ const splitMultiWorkerMaxCommands = 256
 const splitMultiWorkerMaxReceipts = 128
 
 type splitMultiWorkerConfig struct {
-	loopback          bool
+	loopback, renewal bool
 	bind, dial        string
 	capacity, pending int
 	lifetime          time.Duration
@@ -49,6 +51,11 @@ func splitMultiWorkerPlacement(getenv func(string) string) (splitMultiWorkerConf
 		return splitMultiWorkerConfig{}, errLiveLab
 	}
 	p := splitMultiWorkerConfig{loopback: loop == "1", capacity: 4, pending: 2, lifetime: 20 * time.Second}
+	renewal := getenv("NBSR_MULTI_LAB_RENEWAL")
+	if renewal != "" && (renewal != "1" || !p.loopback) {
+		return splitMultiWorkerConfig{}, errLiveLab
+	}
+	p.renewal = renewal == "1"
 	for _, option := range []struct {
 		key string
 		to  *int
@@ -194,7 +201,11 @@ func (o *splitMultiWorkerOrigin) audit() []splitReceipt {
 	return append([]splitReceipt(nil), o.receipts...)
 }
 func splitMultiWorkerAdmin(t *testing.T, ctx context.Context, pipe *splitMultiWorkerPipe, placement splitMultiWorkerConfig) {
-	authority, err := newSplitMultiAuthority(time.Now(), randomFixtureID(), placement.capacity, placement.pending, t.TempDir())
+	create := newSplitMultiAuthority
+	if placement.renewal {
+		create = newSplitMultiRenewalAuthority
+	}
+	authority, err := create(time.Now(), randomFixtureID(), placement.capacity, placement.pending, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,6 +238,34 @@ func splitMultiWorkerAdmin(t *testing.T, ctx context.Context, pipe *splitMultiWo
 		ready.Endpoint = placement.dial
 	}
 	ready.Instance = hex.EncodeToString(instance[:])
+	if placement.renewal {
+		control := httptest.NewUnstartedServer(authority.renewalHTTP())
+		control.EnableHTTP2 = true
+		base := &tls.Config{Certificates: []tls.Certificate{server}, MinVersion: tls.VersionTLS13, ClientAuth: tls.RequireAndVerifyClientCert, SessionTicketsDisabled: true, NextProtos: []string{"h2"}}
+		control.TLS = base.Clone()
+		control.TLS.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
+			authority.mu.Lock()
+			defer authority.mu.Unlock()
+			if !authority.expireLocked(time.Now()) {
+				return nil, errLiveLab
+			}
+			roots := x509.NewCertPool()
+			for _, g := range authority.grants {
+				cert, err := x509.ParseCertificate(g.binding.Leaf)
+				if err != nil {
+					return nil, errLiveLab
+				}
+				roots.AddCert(cert)
+			}
+			config := base.Clone()
+			config.ClientCAs = roots
+			return config, nil
+		}
+		control.StartTLS()
+		defer control.Close()
+		ready.RenewalURL = control.URL + "/reauthorize"
+		ready.Operator = authority.operator.Public().(ed25519.PublicKey)
+	}
 	pipe.send(t, ready)
 	for ctx.Err() == nil {
 		m, ok := pipe.next(t)
@@ -245,10 +284,12 @@ func splitMultiWorkerAdmin(t *testing.T, ctx context.Context, pipe *splitMultiWo
 			r.Audit = o.audit()
 			r.Receipts = int32(len(r.Audit))
 			r.Instance = ready.Instance
+			authority.mu.Lock()
 			r.Revision = authority.revision
+			authority.mu.Unlock()
 			pipe.send(t, r)
 		case "pulse":
-			if authority.revision < 4 {
+			if !authority.hasRevokedDevice() {
 				pipe.send(t, splitMultiIPCOp("unavailable"))
 				continue
 			}
@@ -260,10 +301,29 @@ func splitMultiWorkerAdmin(t *testing.T, ctx context.Context, pipe *splitMultiWo
 			r := splitMultiIPCOp("pulsed")
 			r.Digest = digest
 			r.Instance = ready.Instance
+			authority.mu.Lock()
 			r.Revision = authority.revision
+			authority.mu.Unlock()
 			pipe.send(t, r)
+		case "grant":
+			if placement.renewal {
+				ttl, valid := splitMultiTTL(m.TTLSeconds)
+				if !valid || m.Device == "" || m.Code != "" || m.Pair != nil || m.Capability != "" || m.Group != "" || m.ApprovalFingerprint != "" {
+					pipe.send(t, splitMultiIPCOp("rejected"))
+					continue
+				}
+				now := time.Now()
+				revision, expiry, err := authority.grantRenewalEntitlement(now, m.Device, m.Service, placement.lifetime, ttl)
+				if err != nil {
+					pipe.send(t, splitMultiIPCOp("rejected"))
+					continue
+				}
+				pipe.send(t, splitMultiIPC{splitMultiReply: splitMultiReply{splitPairMsg: splitPairMsg{Op: "grant_applied", Service: m.Service, Revision: revision, At: now.UTC()}, Device: m.Device, GrantExpires: expiry}})
+				continue
+			}
+			fallthrough
 		default:
-			r := authority.dispatch(time.Now(), splitMultiCommand{Op: m.Op, Device: m.Device, Code: m.Code, Service: m.Service, Capability: m.Capability, Pair: m.Pair})
+			r := authority.dispatch(time.Now(), splitMultiCommand{Op: m.Op, Device: m.Device, Code: m.Code, Service: m.Service, Capability: m.Capability, Pair: m.Pair, ApprovalFingerprint: m.ApprovalFingerprint, TTLSeconds: m.TTLSeconds, Group: m.Group})
 			pipe.send(t, splitMultiIPC{splitMultiReply: r})
 		}
 	}
@@ -295,6 +355,107 @@ func splitMultiWorkerAuthDenied(err error) bool {
 	}
 	return false
 }
+
+var errRenewalLabStreamDenied = errors.New("renewable lab stream explicitly denied")
+
+type renewalLabWorkerChannel struct {
+	peer      *TransportSession
+	channel   *ServiceChannel
+	scheduler *renewalLabClient
+	nextSlot  uint8
+}
+
+func (c *renewalLabWorkerChannel) close() { c.scheduler.close(); _ = c.peer.Close() }
+func (c *renewalLabWorkerChannel) proof() string {
+	session, channel := c.peer.config.SessionID, c.channel.ChannelID()
+	h := sha256.New()
+	h.Write(session[:])
+	h.Write(channel[:])
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+type renewalLabAdmissionWire struct {
+	*quic.Stream
+	decision byte
+	received bool
+}
+
+func (w *renewalLabAdmissionWire) Read(b []byte) (int, error) {
+	n, err := w.Stream.Read(b)
+	if n > 0 && !w.received {
+		w.decision = b[0]
+		w.received = true
+	}
+	return n, err
+}
+func (c *renewalLabWorkerChannel) open(ctx context.Context, id string) (*splitMultiActiveStream, error) {
+	if c.nextSlot >= renewalLabSlots {
+		return nil, errLiveLab
+	}
+	// The worker's request pipe is serial. Slot reservation is monotone;
+	// failed opens consume the slot, and there is no implicit refill.
+	slot := c.nextSlot
+	c.nextSlot++
+	var raw *quic.Stream
+	var admitted *renewalLabAdmissionWire
+	_, err := streamowner.Admit(ctx, streamowner.ProfileID, func(openCtx context.Context) (streamowner.Wire, uint64, error) {
+		candidate, e := c.channel.OpenApplication(openCtx)
+		if e != nil {
+			return nil, 0, e
+		}
+		var ok bool
+		raw, ok = candidate.(*quic.Stream)
+		if !ok {
+			_ = candidate.Close()
+			return nil, 0, errLiveLab
+		}
+		deadline, ok := openCtx.Deadline()
+		if !ok || raw.SetDeadline(minTimeRenewal(deadline, time.Now().Add(3*time.Second))) != nil {
+			raw.CancelRead(0)
+			raw.CancelWrite(0)
+			return nil, 0, errLiveLab
+		}
+		admitted = &renewalLabAdmissionWire{Stream: raw}
+		return admitted, uint64(raw.StreamID()), nil
+	}, c.channel.ChannelID(), 1, 1, slot)
+	if err != nil {
+		if raw != nil {
+			raw.CancelRead(0)
+			raw.CancelWrite(0)
+		}
+		if errors.Is(err, streamowner.ErrCreditRejected) && admitted != nil && admitted.received && admitted.decision == 1 {
+			return nil, errRenewalLabStreamDenied
+		}
+		return nil, err
+	}
+	success := false
+	defer func() {
+		if !success {
+			raw.CancelRead(0)
+			raw.CancelWrite(0)
+		}
+	}()
+	deadline, ok := ctx.Deadline()
+	if !ok || raw.SetDeadline(deadline) != nil {
+		return nil, errLiveLab
+	}
+	if _, err = fmt.Fprintf(raw, "GET / HTTP/1.1\r\nHost: %s\r\nX-NBSR-Lab-Request-ID: %s\r\n\r\n", serviceName, id); err != nil {
+		return nil, err
+	}
+	if err = raw.Close(); err != nil {
+		return nil, err
+	}
+	response, err := http.ReadResponse(bufio.NewReader(raw), nil)
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode != http.StatusOK {
+		_ = response.Body.Close()
+		return nil, errLiveLab
+	}
+	success = true
+	return &splitMultiActiveStream{peer: c.peer, channel: c.channel, stream: raw, body: response.Body}, nil
+}
 func splitMultiWorkerClient(t *testing.T, ctx context.Context, pipe *splitMultiWorkerPipe, placement splitMultiWorkerConfig) {
 	ready, ok := pipe.next(t)
 	if !ok || ready.Op != "ready" {
@@ -314,13 +475,54 @@ func splitMultiWorkerClient(t *testing.T, ctx context.Context, pipe *splitMultiW
 		t.Fatal(err)
 	}
 	client.ready.Endpoint = ready.Endpoint
+	if placement.renewal != (ready.RenewalURL != "" && len(ready.Operator) == 32) || (!placement.renewal && (ready.RenewalURL != "" || len(ready.Operator) != 0)) {
+		t.Fatal("renewal profile mismatch")
+	}
 	pipe.send(t, splitMultiIPCOp("client_ready"))
 	var active *splitMultiActiveStream
-	defer func() {
+	var shared *renewalLabWorkerChannel
+	attemptedChannel := false
+	closeActive := func() {
 		if active != nil {
-			active.close()
+			if shared != nil {
+				_ = active.body.Close()
+				if stream, ok := active.stream.(*quic.Stream); ok {
+					stream.CancelRead(0)
+				}
+			} else {
+				active.close()
+			}
+			active = nil
+		}
+	}
+	defer func() {
+		closeActive()
+		if shared != nil {
+			shared.close()
 		}
 	}()
+	openShared := func(openCtx context.Context) (*renewalLabWorkerChannel, error) {
+		if shared != nil {
+			return shared, nil
+		}
+		if attemptedChannel || client.client == nil {
+			return nil, errLiveLab
+		}
+		attemptedChannel = true
+		endpoint := *client.client.Transport
+		endpoint.policy.now = uint64(time.Now().Unix())
+		peer, channel, e := endpoint.dial(openCtx)
+		if e != nil {
+			return nil, e
+		}
+		scheduler, e := startRenewalLabClient(ctx, ready.RenewalURL, cert, client.tls, client.proof, ed25519.PublicKey(ready.Operator), ed25519.PublicKey(ready.Issuer), ready.Installation, peer, channel, endpoint.wire)
+		if e != nil {
+			_ = peer.Close()
+			return nil, e
+		}
+		shared = &renewalLabWorkerChannel{peer: peer, channel: channel, scheduler: scheduler}
+		return shared, nil
+	}
 	paired := false
 	for ctx.Err() == nil {
 		m, ok := pipe.next(t)
@@ -379,11 +581,29 @@ func splitMultiWorkerClient(t *testing.T, ctx context.Context, pipe *splitMultiW
 				continue
 			}
 			req, cancel := context.WithTimeout(ctx, 4*time.Second)
-			body, err := splitFetch(req, client.client, m.RequestID)
+			var body []byte
+			var err error
+			if placement.renewal {
+				channel, e := openShared(req)
+				err = e
+				if e == nil {
+					stream, e := channel.open(req, m.RequestID)
+					err = e
+					if e == nil {
+						body, err = io.ReadAll(io.LimitReader(stream.body, 8193))
+						_ = stream.body.Close()
+						if len(body) > 8192 {
+							err = errLiveLab
+						}
+					}
+				}
+			} else {
+				body, err = splitFetch(req, client.client, m.RequestID)
+			}
 			expired := req.Err() != nil
 			cancel()
 			if err != nil {
-				if !expired && splitMultiWorkerAuthDenied(err) {
+				if !expired && (splitMultiWorkerAuthDenied(err) || errors.Is(err, errRenewalLabStreamDenied)) {
 					pipe.send(t, splitMultiIPCOp("denied"))
 				} else {
 					pipe.send(t, unavailable)
@@ -398,13 +618,24 @@ func splitMultiWorkerClient(t *testing.T, ctx context.Context, pipe *splitMultiW
 			r := splitMultiIPCOp("page")
 			r.Digest = ready.PageDigest
 			r.Body = body // only after digest verification of the synthetic service
+			if shared != nil {
+				r.ChannelProof = shared.proof()
+			}
 			pipe.send(t, r)
 		case "hold":
 			if active != nil || client.client == nil || !splitRequestIDValid(m.RequestID) || m.RequestID[0] != '0' {
 				pipe.send(t, unavailable)
 				continue
 			}
-			active, err = splitMultiOpen(ctx, client.client, m.RequestID)
+			if placement.renewal {
+				channel, e := openShared(ctx)
+				err = e
+				if e == nil {
+					active, err = channel.open(ctx, m.RequestID)
+				}
+			} else {
+				active, err = splitMultiOpen(ctx, client.client, m.RequestID)
+			}
 			if err != nil {
 				pipe.send(t, unavailable)
 				continue
@@ -412,12 +643,28 @@ func splitMultiWorkerClient(t *testing.T, ctx context.Context, pipe *splitMultiW
 			splitMultiWorkerReadDeadline(active)
 			var first [1]byte
 			if _, err = io.ReadFull(active.body, first[:]); err != nil || first[0] != 'P' {
-				active.close()
-				active = nil
+				closeActive()
 				pipe.send(t, unavailable)
 				continue
 			}
 			r := splitMultiIPCOp("held")
+			r.StreamProof = splitMultiWorkerStreamProof(active)
+			if shared != nil {
+				r.ChannelProof = shared.proof()
+			}
+			pipe.send(t, r)
+		case "renewal_status":
+			if shared == nil || active == nil {
+				pipe.send(t, unavailable)
+				continue
+			}
+			gen, rev, deadline, live := shared.scheduler.snapshot()
+			if !live || gen < 2 {
+				pipe.send(t, unavailable)
+				continue
+			}
+			r := splitMultiIPCOp("renewed")
+			r.Revision, r.RenewalGeneration, r.RenewalDeadline = rev, gen, deadline
 			r.StreamProof = splitMultiWorkerStreamProof(active)
 			pipe.send(t, r)
 		case "reset":
@@ -430,8 +677,7 @@ func splitMultiWorkerClient(t *testing.T, ctx context.Context, pipe *splitMultiW
 			n, err := active.body.Read(one[:])
 			var reset *quic.StreamError
 			confirmed := n == 0 && errors.As(err, &reset) && reset.Remote && reset.ErrorCode == 0
-			active.close()
-			active = nil
+			closeActive()
 			if confirmed {
 				pipe.send(t, splitMultiIPCOp("reset_confirmed"))
 			} else {
@@ -445,8 +691,7 @@ func splitMultiWorkerClient(t *testing.T, ctx context.Context, pipe *splitMultiW
 			splitMultiWorkerReadDeadline(active)
 			data, err := io.ReadAll(io.LimitReader(active.body, 17))
 			proof := splitMultiWorkerStreamProof(active)
-			active.close()
-			active = nil
+			closeActive()
 			if err != nil || len(data) != 16 {
 				pipe.send(t, unavailable)
 				continue

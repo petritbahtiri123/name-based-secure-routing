@@ -75,7 +75,9 @@ class MultiAdminControlTest(unittest.TestCase):
         parsed=parse_multi_admin_config(cfg)
         self.assertEqual(parsed.peers,('10.234.20.7','10.234.20.8'))
         self.assertEqual(parsed.capacity,4)
-        for overrides in ({'peers':['0.0.0.0']},{'peers':['10.234.20.7']*2},{'capacity':17},{'pending_limit':5},{'mode':'production'},{'peer':'10.234.20.7'},{'dial':'10.234.20.6:44334'}):
+        large=dict(cfg,capacity=32,pending_limit=30,peers=[f"10.234.20.{i}" for i in range(10,40)])
+        self.assertEqual(parse_multi_admin_config(large).capacity,32)
+        for overrides in ({'peers':['0.0.0.0']},{'peers':['10.234.20.7']*2},{'capacity':33},{'pending_limit':5},{'mode':'production'},{'peer':'10.234.20.7'},{'dial':'10.234.20.6:44334'}):
             with self.assertRaises(ValueError):
                 parse_multi_admin_config(dict(cfg,**overrides))
 
@@ -87,7 +89,7 @@ class MultiAdminControlTest(unittest.TestCase):
             if message['Op']=='list':
                 return {'Op':'clients','Clients':[{'Label':'B','Fingerprint':'a'*16,'State':'granted'},{'Label':'C','Fingerprint':'b'*16,'State':'pending'}]}
             if message['Op']=='grant':
-                return {'Op':'grant_applied','Device':message['Device'],'Revision':2,'Grant':None}
+                return {'Op':'grant_applied','Device':message['Device'],'Revision':2,'Grant':None,'GrantExpires':1893456000}
             if message['Op']=='revoke':
                 return {'Op':'revoked','Device':message['Device'],'Revision':3}
             if message['Op']=='submit':
@@ -101,7 +103,7 @@ class MultiAdminControlTest(unittest.TestCase):
         self.assertIn('C',ctrl.dispatch(['get','clients']))
         self.assertIn('2',ctrl.dispatch(['grant','B','service.example']))
         self.assertIn('3',ctrl.dispatch(['revoke','C']))
-        self.assertEqual(ctrl.remote({'Op':'submit','Pair':{},'Capability':'a'*64})['Device'],'C')
+        self.assertEqual(ctrl.remote({'Op':'submit','Pair':{},'Capability':'a'*64,'Metadata':{'device':'PC-test','user':'synthetic'}})['Device'],'C')
         with self.assertRaises(ValueError):
             ctrl.dispatch(['grant','B','wrong.example'])
         self.assertEqual([m['Op'] for m in calls],['list','list','grant','revoke','submit'])

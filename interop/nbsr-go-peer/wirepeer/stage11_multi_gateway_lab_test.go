@@ -178,3 +178,53 @@ func TestSplitMultiGatewayBoundsAndConcurrentAdmission(t *testing.T) {
 		t.Fatal("concurrent cleanup and revoke damaged sibling")
 	}
 }
+
+// The current lab gate binds channel lifetime to the exact grant digest.
+// This negative test proves why a new digest alone is not same-stream renewal.
+func TestSplitMultiGatewayGrantReplacementIsNotStreamRenewal(t *testing.T) {
+	gate, sign := splitMultiGate(t, 4)
+	now := time.Now()
+	expiry := now.Add(40 * time.Second).Unix()
+	b, c := splitMultiBinding(t, expiry), splitMultiBinding(t, expiry)
+	snapshot := liveSnapshot{Installation: gate.installation, Service: serviceName, Revision: 1, Expires: expiry, Routes: []liveBinding{b, c}}
+	if err := gate.apply(snapshot, sign(snapshot)); err != nil {
+		t.Fatal(err)
+	}
+	_, activeB, releaseB, ok := gate.authorize(t.Context(), b.Leaf)
+	if !ok {
+		t.Fatal("B denied")
+	}
+	defer releaseB()
+	_, activeC, releaseC, ok := gate.authorize(t.Context(), c.Leaf)
+	if !ok {
+		t.Fatal("C denied")
+	}
+	defer releaseC()
+	oldDeadline, ok := activeB.Deadline()
+	if !ok {
+		t.Fatal("B lacks original grant deadline")
+	}
+	extension := b
+	extension.Expires = now.Add(60 * time.Second).Unix()
+	candidate := liveSnapshot{Installation: gate.installation, Service: serviceName, Revision: 2, Expires: extension.Expires, Routes: []liveBinding{extension, c}}
+	if gate.apply(candidate, sign(candidate)) == nil {
+		t.Fatal("same digest expiry extension accepted")
+	}
+	if deadline, ok := activeB.Deadline(); !ok || deadline != oldDeadline || activeB.Err() != nil || activeC.Err() != nil || gate.revision != 1 {
+		t.Fatal("rejected extension altered existing authority")
+	}
+	replacement := extension
+	replacement.Digest = sha256.Sum256(append([]byte("distinct-synthetic-grant:"), b.Leaf...))
+	candidate.Routes = []liveBinding{replacement, c}
+	if err := gate.apply(candidate, sign(candidate)); err != nil {
+		t.Fatal(err)
+	}
+	if activeB.Err() == nil || activeC.Err() != nil || gate.permits(b.Digest) || !gate.permits(replacement.Digest) || !gate.permits(c.Digest) {
+		t.Fatal("replacement did not retire only the predecessor")
+	}
+	_, freshB, releaseFreshB, ok := gate.authorize(t.Context(), replacement.Leaf)
+	if !ok || freshB.Err() != nil {
+		t.Fatal("fresh replacement not admitted")
+	}
+	defer releaseFreshB()
+}

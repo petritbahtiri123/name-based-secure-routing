@@ -26,6 +26,16 @@ func desktopLabProtectedKeyPurpose(path string) (string, error) {
 		return "nbsr-desktop-tls-v1", nil
 	case "transport-proof.key":
 		return "nbsr-desktop-transport-proof-v1", nil
+	case "retention-anchor.key":
+		return "nbsr-desktop-retention-anchor-v1", nil
+	case "retention-clock.key":
+		return "nbsr-desktop-retention-clock-v1", nil
+	case "precommission-admin.key":
+		return "nbsr-desktop-precommission-admin-v1", nil
+	case "precommission-auditor.key":
+		return "nbsr-desktop-precommission-auditor-v1", nil
+	case "gateway-receipt.key":
+		return "nbsr-desktop-gateway-receipt-v1", nil
 	default:
 		return "", ErrInvalidAuthority
 	}

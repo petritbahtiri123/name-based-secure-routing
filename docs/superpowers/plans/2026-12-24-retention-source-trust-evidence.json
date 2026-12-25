@@ -1,0 +1,43 @@
+{
+  "actual_worker_sha256": "9b9afcb67ce234a7fae93f3bb13d7bf1834355d376faa1c5c3c5df90de3869a1",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "ci": "Existing exact protected standalone worker selector includes expanded source path; hosted NOT RUN.",
+  "file_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_outcome_lab.go": "28e77b67bc6abb53c181706591249c15129eefe1efa09d78faf458e54a6d8066",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_retention_remote_lab_linux.go": "922bbe910a6c5a9f19c2b5947d371253a677a3507ad10af0fd1da807e66c0f29",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_retention_trust_lab.go": "b6b2259d38504c3398d2e6e13d92be3da0ea47cdd31fe473dbb0ed46e00ef20e",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_runtime_lab.go": "0306501f429eacb48446dd0c9689675288a4e3e02130c85777cfd2882ad0e408",
+    "client/nbsr-go-client/internal/authority/desktop_retention_independent_worker_lab_linux_test.go": "9c71c486521c584f8cd7e318cc22ac0db5b8928da4a08ee3e48308243e5e6f1a"
+  },
+  "race_worker_sha256": "b9076b00d196b0b5ac311f2054a4bd7f5b39b0688bc1f8816eda291fb4821166",
+  "red": [
+    "New constructor, adapter, snapshot compile RED expected before implementation."
+  ],
+  "remaining": [
+    "Actual separate source+gateway role process private source-facing trust channel and dedicated external source provision (no local anchor/clock keys), exact source public pins, role supervisor holding independent clock head.",
+    "Explicit durable source restart and quarantine, preserve policy/identity; no old session/authorization restore. Real independent fault-domain/time not established.",
+    "GUI/clean packages and final CI; no push."
+  ],
+  "scope": "Actual signed source authority in same-host test harness calls exact pinned protected independent worker via remote controller. Not standalone source/gateway process wiring or persistent source restart proof, not pilot.",
+  "tests": [
+    {
+      "details": "Real signed ACP request deny before grant, explicit admin grant, validated signed artifact, source revoke denies access, latest signed source floor correlated; role closed no decision/artifact; prior worker rollback denied. Old local normal/issuer fault/anchor fault 3/3 pass.",
+      "name": "Actual source remote authority and old local runtime",
+      "result": "PASS",
+      "seconds": 14.657
+    },
+    {
+      "name": "Race independent worker and harness+source",
+      "result": "PASS",
+      "seconds": 18.38
+    },
+    {
+      "name": "Tagged vet authority",
+      "result": "PASS"
+    },
+    {
+      "name": "Windows amd64 authority test cross-compile",
+      "result": "PASS"
+    }
+  ]
+}

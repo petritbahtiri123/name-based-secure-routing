@@ -1,0 +1,56 @@
+{
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "file_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "99e8bc5db9ff7c2ee91b353fe5133c33bfeed9cb68d35f3abbcd1d37d79ffabd",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux.go": "7c18db072e0bc60700ee6384c476918ec2effdca1ce8ce5609bee8d3000af3aa",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_launcher_lab_linux.go": "b084138779f0e3fa9c92b9a5bbaef7071037bdabaa903906343e8f622fe2d6d2",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_pair_lab_linux_test.go": "18e3b477dfb008b712c2b7a51be5de39c230dc44cf19ec542d291b35e20e924c",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_pair_binary_lab_linux.go": "30056e4547931623d2e41edbeae8242e334702ddee67e20f6fe4de2a4c348f47",
+    "client/nbsr-go-client/internal/authority/desktop_retention_independent_worker_lab_linux.go": "1a4a192edf5c42c3ae0bc301a3fa3834411311b0a9b598ebfa9f87d4d21b42af",
+    "client/nbsr-go-client/internal/authority/desktop_retention_pair_holder_lab_linux.go": "214ef01a0e0a4f8654ea38d26e7ff6ac549f6dad2ffe27313bdbfe9f0d318d00",
+    "client/nbsr-go-client/internal/authority/desktop_retention_pair_holder_lab_linux_test.go": "e7ba70ab0ba41a4dfe25d6960b496af11ca265f962ea9c1de6dde55d3b68e193",
+    "scripts/ci/check_linux_protected.py": "113fb952b5ec7303a00514c1e3347490a3a563b52290c4b3f638288d52d55f99",
+    "tests/ci/test_linux_protected_ci.py": "c87454e5b60ea59a39fef3ad429297ef8079f719d741eb8368b249884fc305e0"
+  },
+  "pair_race_sha256": "fafdb5064b7917d044ad42523aa0b128dacf718fd0283dca71ed3ccbd8ed0e0b",
+  "pair_sha256": "1a02ecf536f10e006d5aa7f8535cbad0d39a8eb9e744d4080cb08cbf17f989a0",
+  "red": [
+    "missing holder API, missing held pair fields, CI selector assertions"
+  ],
+  "remaining": [
+    "actual source cold recovery with exact latest held pair and no stale grant",
+    "GUI/native install and local regression, remote reconciliation, 8h gate"
+  ],
+  "scope": "Isolated same-host lab externally held signed pair and actual pinned four roles, trusted caller independently retains exact acknowledged SHA. No independently deployed fault domain or recovery of source yet.",
+  "tests": [
+    {
+      "name": "Held live gateway selective",
+      "result": "PASS",
+      "seconds": 55.35
+    },
+    {
+      "name": "actual holder process and injected CAS failure",
+      "result": "PASS",
+      "seconds": 14.09
+    },
+    {
+      "name": "all roles and harness race held",
+      "result": "PASS",
+      "seconds": 67.22
+    },
+    {
+      "name": "holder race",
+      "result": "PASS",
+      "seconds": 16.47
+    },
+    {
+      "ci_count": 10,
+      "name": "tagged vet and CI selectors",
+      "result": "PASS"
+    },
+    {
+      "name": "Hosted CI, source cold restart, new GUI/native package",
+      "result": "NOT RUN"
+    }
+  ]
+}

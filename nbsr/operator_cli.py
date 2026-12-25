@@ -297,6 +297,34 @@ def run_operator_socket(path: str, expected_uid: int) -> int:
         return 2
 
 
+
+def _shell_command_help(words: list[str]) -> str | None:
+    """Read-only help for the interactive development shell, not live execution."""
+    if not 2 <= len(words) <= 3:
+        return None
+    key = tuple(words[:-1]) if words[-1] == "--help" else tuple(words[1:]) if words[0] == "help" else ()
+    entries = {
+        ("help",): ("help [COMMAND] or COMMAND --help", "List commands or show detailed help without executing them.", "help lab-resolve"),
+        ("quickstart",): ("quickstart", "Create a fresh Windows-only loopback lab with no project selected; requires cached Go dependencies.", "quickstart"),
+        ("enroll",): ("enroll", "Register a synthetic device after quickstart, without application access.", "enroll"),
+        ("grant",): ("grant", "Issue a separate signed synthetic grant and verify one application request after enrollment.", "grant"),
+        ("rehearse-revoke",): ("rehearse-revoke", "Verify the target is revoked and an unaffected stream continues in the isolated rehearsal.", "rehearse-revoke"),
+        ("status",): ("status", "Read the recorded quickstart stage; this is not live production health.", "status"),
+        ("logs",): ("logs", "Show recorded actions in the current quickstart shell, without raw credentials.", "logs"),
+        ("export",): ("export", "Save redacted evidence.json after the required quickstart stages; refuses overwrite.", "export"),
+        ("get", "components"): ("get components", "Inspect only the explicitly selected local Docker development project; does not verify authorization readiness.", "get components"),
+        ("get", "clients"): ("get clients", "Available inside the nbsr-lab> rehearsal prompt; enter lab first.", "get clients"),
+        ("lab",): ("lab", "Start the isolated interactive revocation rehearsal; requires a terminal.", "lab"),
+        ("lab-live",): ("lab-live", "Start isolated late enrollment in a fresh interactive terminal without a project or existing quickstart lab.", "lab-live"),
+        ("lab-restart",): ("lab-restart [--docker | --signed-start-quic]", "Run the isolated restart rehearsal; choose at most one mode and do not select a project.", "lab-restart --signed-start-quic"),
+        ("lab-resolve",): ("lab-resolve [--service NAME.test [--app inventory]]", "Run a local QUIC resolver lab; use only a .test service and no selected project. --app inventory selects the alternate synthetic application.", "lab-resolve --service orders.nbsr.test --app inventory"),
+        ("exit",): ("exit", "Leave this development terminal.", "exit"),
+    }
+    if key not in entries:
+        return None
+    usage, purpose, example = entries[key]
+    return f"Usage: {usage}\nPurpose: {purpose}\nExample: {example}"
+
 def shell(project: str | None) -> int:
     print(f"NBSR local development terminal ({project or 'no project selected'}). Type help for commands.")
     if project is None and _WINDOWS_LAB:
@@ -306,7 +334,10 @@ def shell(project: str | None) -> int:
     try:
         while True:
             command = input("nbsr> ").split()
-            if command == ["quickstart"]:
+            detail = _shell_command_help(command)
+            if detail is not None:
+                print(detail)
+            elif command == ["quickstart"]:
                 if project:
                     print("Open the terminal without --project for quickstart.", file=sys.stderr)
                 elif work:
@@ -377,7 +408,7 @@ def shell(project: str | None) -> int:
             elif command == ["get", "clients"]:
                 print("get clients works only at nbsr-lab>. Type lab to start a fresh run.")
             elif command == ["help"]:
-                print((_GUIDED_HELP if not project else "") + _HELP)
+                print((_GUIDED_HELP if not project else "") + _HELP + "\nDetails: help COMMAND or COMMAND --help")
             elif command == ["exit"]:
                 return 0
             elif command:

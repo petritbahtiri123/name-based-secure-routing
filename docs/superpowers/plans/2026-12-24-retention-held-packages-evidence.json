@@ -1,0 +1,60 @@
+{
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "file_sha256": {
+    "scripts/ci/check_linux_protected.py": "6955e2d7eb3e7912339f800d0f913ae87be492eae23e27a5dabe63c92f020e21",
+    "scripts/lab/package_desktop_lab.py": "bfdd05a95b28a10135abd8c6634bd0be582ac456d9cf799f162c4bd535c34bb2",
+    "scripts/lab/test_package_desktop_lab.py": "7c8d21d7deceb51eb2128bde74f65161a9e59c3f9a014ab0c6e854b69d497600",
+    "tests/ci/test_linux_protected_ci.py": "a0f435ea552f3de02ca7278839b7ead48709e8a2af7f848d569b8f97b7c71755"
+  },
+  "packages": {
+    "gateway": {
+      "archive_sha256": "20c45f0fa48f2b341e1993cea5fd47ae55af935380aa0c3d376c86a63e642c68",
+      "worker_sha256": "e5af91fb642f3c5c6d14ba1899bbe02b2dce77d7b1d8dd684bf13919a2760b02"
+    },
+    "independent": {
+      "archive_sha256": "3dd90742e28648328fb85e90865d5fc47bc49d87e6ce36d02b67af9bdbefaddf",
+      "worker_sha256": "4727dbbee0d2be5feec78682d707b3a25bf127e7273508de0ecf353bc780d5ee"
+    },
+    "pair": {
+      "archive_sha256": "6ae57adb4f7940512222d1be70e614b1521a8993e1cb9e74f2d93eab90c0905d",
+      "worker_sha256": "1a02ecf536f10e006d5aa7f8535cbad0d39a8eb9e744d4080cb08cbf17f989a0"
+    },
+    "source": {
+      "archive_sha256": "0a020a7fe76147a6abf426572c5e38f7032559d3ae32e5ae1e9e980f37147eaa",
+      "worker_sha256": "b597d853c985ed6726d529d9e1feb574ecae286fb3864b465a41d1b540793350"
+    }
+  },
+  "remaining": [
+    "explicit actual held GUI integration, client native install/validation",
+    "final regressions, latest remote reconcile, 8h gate"
+  ],
+  "scope": "Actual Linux isolated clean four-role installation, extracted binaries actual source cold quarantine. GUI/Windows active connection not proven.",
+  "source_snapshot_sha256": "2f4aaacff0cee9409a5b1d778fc0d6763741722405c4fb7b2077d8b925c500ab",
+  "tests": [
+    {
+      "name": "Windows package focused",
+      "passed": 12,
+      "result": "PASS",
+      "skipped": 3
+    },
+    {
+      "name": "Linux exact private role extraction",
+      "passed": 4,
+      "result": "PASS"
+    },
+    {
+      "name": "actual extracted four-role cold source",
+      "result": "PASS",
+      "seconds": 84.516
+    },
+    {
+      "name": "hosted CI selector unit tests",
+      "passed": 10,
+      "result": "PASS"
+    },
+    {
+      "name": "hosted CI, actual held GUI, live Windows client",
+      "result": "NOT RUN"
+    }
+  ]
+}

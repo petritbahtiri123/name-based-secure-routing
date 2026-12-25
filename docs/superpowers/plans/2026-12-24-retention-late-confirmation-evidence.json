@@ -1,0 +1,92 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "working_candidate": true,
+  "profile": "opt-in isolated local lab only",
+  "predecessor_review_archive_sha256": "69f5b8e610bf76932b60bd97aec601ac5db1638d20e2908f233da1cf9aba7f23",
+  "tests": [
+    {
+      "name": "TestRetentionV2LateConfirmationWithdrawal",
+      "result": "PASS",
+      "directions": 2,
+      "seconds": 13.702,
+      "notes": "Actual TLS1.3/QUIC and HTTP2. Valid signed source ACK generated after committed source CAS, withheld while explicit source operator revoke and actual signed gateway target removal completed; late ACK returns HTTP403, exact replay 403, provisional and later candidate explicitly denied by remote TLS, original target remote reset and no additional origin requests, sibling original W/M/Q unchanged; exact v2 proof independently expected applied lineage, later sibling signed revision when target first; wrong pin and proof denied; terminal committed source CAS persisted and reopened, duplicate denied."
+    },
+    {
+      "name": "Exact new late-confirmation CI selector",
+      "result": "PASS",
+      "pass_events": 3,
+      "fail_events": 0,
+      "seconds": 14.118
+    },
+    {
+      "name": "Joined late-confirmation race",
+      "result": "PASS",
+      "seconds": 14.698
+    },
+    {
+      "name": "Exact combined old/new positive retention CI selector",
+      "result": "PASS",
+      "pass_events": 6,
+      "seconds": 27.312
+    },
+    {
+      "name": "Exact TestSplitMulti CI selector",
+      "result": "PASS",
+      "pass_events": 92,
+      "seconds": 79.764
+    },
+    {
+      "name": "Tagged go vet wirepeer/authority and default wirepeer/authority",
+      "result": "PASS",
+      "authority_seconds": 4.751
+    },
+    {
+      "name": "Focused Python CI selector and protected Linux selector",
+      "result": "PASS",
+      "tests": 8,
+      "seconds": 0.42
+    }
+  ],
+  "red": [
+    "Missing v2 reader/source CAS and opt-in joined late-ACK hook",
+    "New dedicated CI selector absent"
+  ],
+  "limitations": [
+    "Explicit source admin revoke committed-lineage only. Prepared, cancelled/expired without explicit source revoke and source terminal disposition of ACK-loss remain unimplemented in v2 source method; they remain quarantined.",
+    "Source terminal signed policy state reopened after CAS; independently retained applied proof held in test process, not yet durable source expectation after source restart before terminal CAS. Fresh process v2 receipt verifier and independently persisted source expectation still needed.",
+    "Gateway latest checkpoint supplied from same-host lab, source verifies independent configured signing pin and exact expected applied proof; no independent fault-domain/trusted time or 8h/64 streams claim.",
+    "No frozen protocol change, live capacity/TTL change, push, deployment, SPHERE or benchmark."
+  ],
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_withdrawal_v2_lab.go",
+      "sha256": "e8e07363762736fc9fcc2db372140322c212e9f5ec2aadb283ccf0862644bc01",
+      "bytes": 13154
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "sha256": "cf637e9376dc090b15f90bda58b3a601a1f18db7af1bde1605da7e1c3bf61b67",
+      "bytes": 33938
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha256": "c44a1012c078ab71259121ddecc256832eeda2fa1fc0fdd15b6aabcde16efe29",
+      "bytes": 55523
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_multi_policy_v2_lab.go",
+      "sha256": "ad34e6f39d1be48857fde73a99929b16a83077948b8536a8f99e6da3d5254aab",
+      "bytes": 2032
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha256": "c8b900f0286d83bb1843b203ad4853c224353f117a7f2825ac62de26380dd706",
+      "bytes": 33881
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha256": "31adf64bca39f24a3ba8b1dd29c5f39ef1079ecb7d1fcb3757ed257f37d0ab36",
+      "bytes": 33953
+    }
+  ]
+}

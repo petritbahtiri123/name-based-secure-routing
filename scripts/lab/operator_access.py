@@ -17,7 +17,7 @@ import threading
 import time
 from types import MappingProxyType
 
-from pairing_https import unique_json
+from pairing_https import unique_json, multi_device_number
 
 MAX_REQUEST = 1024
 MAX_REPLY = 2048
@@ -26,26 +26,95 @@ MAX_AUDIT_BYTES = 256 * 1024
 
 DENIED = {"status": "denied", "message": "Operator access denied."}
 ERROR = {"status": "error", "message": "Operator action could not be verified."}
-READ = frozenset({"help", "status", "receipts", "logs", "clients"})
-ADMIN = READ | {"pending", "approve", "grant", "revoke", "pulse"}
+READ = frozenset({"help", "status", "receipts", "logs", "clients", "groups"})
+ADMIN = READ | {"pending", "approve", "grant", "revoke", "pulse", "assign_group", "grant_group", "revoke_group"}
 RECOVERY = frozenset({"recovery_request", "recovery_approve", "recovery_execute"})
 ROLES = frozenset({"admin", "auditor", "recovery"})
 RECOVERY_SECONDS = 60
 
 
 def device_label(label, multi_client=False):
-    return type(label) is str and (re.fullmatch(r"[B-Q]", label) is not None if multi_client else label == "C")
+    return type(label) is str and (multi_device_number(label) != 0 if multi_client else label == "C")
+
+
+def help_topic(words, *, multi_client=False):
+    """Recognize exact documentation requests, never partial mutation commands."""
+    if type(words) is not list or not 2 <= len(words) <= 3 or any(type(w) is not str for w in words):
+        return None
+    topics = {(name,) for name in ("help", "pending", "status", "approve", "grant", "revoke", "receipts", "logs", "exit", "recover")}
+    topics |= {("recover", name) for name in ("request", "approve", "execute")}
+    if multi_client:
+        topics |= {("get", "clients"), ("get", "groups"), ("pulse",), ("group", "assign"), ("grant-group",), ("revoke-group",)}
+    topic = tuple(words[:-1]) if words[-1] == "--help" else tuple(words[1:]) if words[0] == "help" else None
+    return " ".join(topic) if topic in topics else None
+
+
+def operator_help(words, *, fingerprint_service=None, multi_client=False, recover=False):
+    topic = help_topic(words, multi_client=multi_client)
+    if topic is None or (topic.startswith("recover") and not recover):
+        return None
+    label = "DEVICE" if multi_client else "C"
+    example_label = "B" if multi_client else "C"
+    service = fingerprint_service or "service.example"
+    proof = " FINGERPRINT" if fingerprint_service is not None or multi_client else ""
+    proof_note = "; FINGERPRINT is the verified 64-character hexadecimal fingerprint" if proof else ""
+    entries = {
+        "help": ("help [COMMAND] or COMMAND --help", "List commands or display detailed help; never executes the command.", "help grant"),
+        "pending": ("pending [PAGE]" if multi_client else "pending", "Admin: list pending device pairing requests; this does not authorize access. Multi-client lists contain up to 12 rows per page.", "pending 2" if multi_client else "pending"),
+        "get clients": ("get clients [PAGE]", "List verified device labels, redacted fingerprints and lifecycle states, up to 12 rows per page.", "get clients 2"),
+        "get groups": ("get groups [PAGE]", "List the explicitly assigned lab groups and device/grant counts.", "get groups"),
+        "group assign": ("group assign DEVICE GROUP", "Admin: assign an already enrolled device to one lab group. Does not grant access or change active grants; group is 1-32 lowercase ASCII letters, digits or hyphens, starting with a letter.", "group assign B finance"),
+        "grant-group": ("grant-group GROUP service.example [--ttl SECONDSs]", "Admin: issue independent grants for the enrolled, previously ungranted members of this group in one signed policy revision. Already granted or revoked devices are not replaced or revived. Lab TTL 1-180 seconds.", "grant-group finance service.example --ttl 30s"),
+        "revoke-group": ("revoke-group GROUP", "Admin: revoke all current grants in this explicit lab group using one revision; other groups continue.", "revoke-group finance"),
+        "status": ("status [DEVICE]" if multi_client else "status", "Show the current verified device state; a targeted pending device includes its full fingerprint for independent confirmation. Status is not an authorization decision." if multi_client else "Show the current verified device state; status is not an authorization decision.", f"status {example_label}" if multi_client else "status"),
+        "approve": (f"approve {label} CODE{proof}", f"Admin: approve a pending pairing. CODE is the one-time 8-digit pairing code{proof_note}. Approval alone grants no access.", f"approve {example_label} <CODE>{' <FINGERPRINT>' if proof else ''}"),
+        "grant": (f"grant {label} {service}" + (" [--ttl SECONDSs]" if multi_client else ""), "Admin: grant the configured application to an enrolled device for the bounded lab lifetime. Does not grant other services." + (" Opt-in multi-client TTL: 1-180 seconds, never beyond credential expiry; default up to 180 seconds." if multi_client else ""), f"grant {example_label} {service}" + (" --ttl 30s" if multi_client else "")),
+        "revoke": (f"revoke {label}", "Admin: revoke this device's application grant, deny new use and terminate its active use.", f"revoke {example_label}"),
+        "receipts": ("receipts", "Display the verified synthetic application receipt count.", "receipts"),
+        "logs": ("logs", "Display the verified lab mutation or lifecycle count without exposing credentials.", "logs"),
+        "pulse": ("pulse REQUEST_ID", "Admin, synthetic test only: produce a fresh challenge on the identified held application stream. REQUEST_ID is its 32-character hexadecimal identifier starting with 0.", "pulse <REQUEST_ID>"),
+        "exit": ("exit", "Leave the current shell; the direct owner lab shell also ends its owned lab. An RBAC client exit does not stop the gateway.", "exit"),
+        "recover request": (f"recover request grant {label} {service} | recover request revoke {label}", "Recovery role only: propose one narrowly scoped grant or revoke; no change until a different recovery operator approves and the requester executes.", f"recover request revoke {example_label}"),
+        "recover approve": ("recover approve ID", "A distinct recovery operator approves the pending request before its 60-second expiry. ID is the one-time recovery request identifier.", "recover approve <ID>"),
+        "recover execute": ("recover execute ID", "The original recovery requester executes a previously approved request once; expiry, ownership and audit are checked again.", "recover execute <ID>"),
+        "recover": (f"recover request grant {label} {service} | recover request revoke {label} | recover approve ID | recover execute ID", "Recovery role only: require independent approval within 60 seconds; the original requester executes once. Normal RBAC and audit remain enforced.", f"recover request revoke {example_label}"),
+    }
+    usage, purpose, example = entries[topic]
+    return f"Usage: {usage}\nPurpose: {purpose}\nExample: {example}"
+
+
+def group_name(value):
+    return type(value) is str and re.fullmatch(r"[a-z][a-z0-9-]{0,31}", value) is not None
+
+
+def short_grant_ttl(value):
+    """The opt-in lab grant is never extended beyond 180 seconds."""
+    if type(value) is str and re.fullmatch(r"[1-9][0-9]{0,2}s", value) and int(value[:-1]) <= 180:
+        return value[:-1]
+    return None
 
 
 def command_action(words, *, fingerprint_service=None, multi_client=False):
-    if type(words) is not list or not words or len(words) > (4 if fingerprint_service is not None else 3):
+    if type(words) is not list or not words or len(words) > (5 if multi_client else 4 if fingerprint_service is not None else 3):
         return None
     if any(type(w) is not str or len(w) > 80 for w in words):
         return None
-    if words[0] in (READ - {"clients"}) | {"pending"} and len(words) == 1:
+    if help_topic(words, multi_client=multi_client) is not None:
+        return "help"
+    if words[0] in (READ - {"clients", "groups"}) | {"pending"} and len(words) == 1:
         return words[0]
-    if multi_client and words == ["get", "clients"]:
+    if multi_client and words[:2] == ["get", "clients"] and (len(words) == 2 or (len(words) == 3 and words[2] in {"1", "2", "3"})):
         return "clients"
+    if multi_client and words[:2] == ["get", "groups"] and (len(words) == 2 or (len(words) == 3 and words[2] in {"1", "2", "3"})):
+        return "groups"
+    if multi_client and len(words) == 4 and words[:2] == ["group", "assign"] and device_label(words[2], True) and group_name(words[3]):
+        return "assign_group"
+    if multi_client and len(words) in (3, 5) and words[0] == "grant-group" and group_name(words[1]) and words[2] == "service.example" and (len(words) == 3 or (words[3] == "--ttl" and short_grant_ttl(words[4]) is not None)):
+        return "grant_group"
+    if multi_client and len(words) == 2 and words[0] == "revoke-group" and group_name(words[1]):
+        return "revoke_group"
+    if multi_client and len(words) == 2 and words[0] == "pending" and words[1] in {"1", "2", "3"}:
+        return "pending"
     if multi_client and len(words) == 2 and words[0] == "pulse" and re.fullmatch(r"0[0-9a-f]{31}", words[1]):
         return "pulse"
     if len(words) < 2 or not device_label(words[1], multi_client):
@@ -58,9 +127,14 @@ def command_action(words, *, fingerprint_service=None, multi_client=False):
         if len(words) == 3 and words[0] == "grant" and words[2] == fingerprint_service:
             return "grant"
     else:
-        if len(words) == 3 and words[0] == "approve" and re.fullmatch("[0-9]{8}", words[2]):
-            return "approve"
+        if len(words) >= 3 and words[0] == "approve" and re.fullmatch("[0-9]{8}", words[2]):
+            if multi_client and len(words) == 4 and re.fullmatch("[0-9a-f]{64}", words[3]):
+                return "approve"
+            if not multi_client and len(words) == 3:
+                return "approve"
         if len(words) == 3 and words[0] == "grant" and words[2] == "service.example":
+            return "grant"
+        if multi_client and len(words) == 5 and words[:1] == ["grant"] and words[2:4] == ["service.example", "--ttl"] and short_grant_ttl(words[4]) is not None:
             return "grant"
     if len(words) == 2 and words[0] == "revoke":
         return "revoke"
@@ -135,9 +209,13 @@ class DurableOperatorAudit:
             raise ValueError("invalid redacted audit attempt")
         fields = {"uid", "action", "decision"}
         if "device" in record:
-            if record["action"] not in {"status", "approve", "grant", "revoke"} | RECOVERY or not device_label(record["device"], True):
+            if record["action"] not in {"status", "approve", "grant", "revoke", "assign_group"} | RECOVERY or not device_label(record["device"], True):
                 raise ValueError("invalid redacted device label")
             fields.add("device")
+        if record["action"] in {"assign_group", "grant_group", "revoke_group"}:
+            if not group_name(record.get("group")):
+                raise ValueError("invalid audit group")
+            fields.add("group")
         if record["action"] in RECOVERY:
             fields |= {"recovery_id_sha256", "scope"}
         if (set(record) != fields
@@ -246,6 +324,10 @@ class OperatorAccess:
             if self.multi_client:
                 if action in {"status", "approve", "grant", "revoke"} and len(words) >= 2:
                     record["device"] = words[1]
+                elif action == "assign_group":
+                    record.update(device=words[2], group=words[3])
+                elif action in {"grant_group", "revoke_group"}:
+                    record["group"] = words[1]
                 elif action == "recovery_request":
                     record["device"] = words[3]
                 elif action in {"recovery_approve", "recovery_execute"} and matches:
@@ -274,6 +356,11 @@ class OperatorAccess:
                     command = list(self.recovery.command)
                     self.recovery = None
                     text = self.dispatch(command)
+                elif action == "help" and words != ["help"]:
+                    text = operator_help(words, fingerprint_service=self.fingerprint_service,
+                                         multi_client=self.multi_client, recover=role == "recovery")
+                    if text is None:
+                        raise ValueError("help topic unavailable")
                 else:
                     text = self.dispatch(words)
                     if action == "help" and role == "recovery" and isinstance(text, str):

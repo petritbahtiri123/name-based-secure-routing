@@ -1,0 +1,48 @@
+{
+  "scope": "functional isolated actual HTTP2 ACP + QUIC loopback, not throughput benchmark; distinct in-process roles/keys; no physical, production, SPHERE or push",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "status": "PASS actual >256 independent V3 authority decisions, both target orders; no synthetic prefix",
+  "per_direction": {
+    "initial_revision": 1,
+    "actual_session_binds": [
+      2,
+      3
+    ],
+    "genuine_source_renewals": 130,
+    "per_owner": 65,
+    "actual_gateway_prepare_confirm_revisions": 260,
+    "before_revocation_revision": 263,
+    "selective_terminal_revision": 264,
+    "source_generation_per_owner": 66,
+    "ordered_marker_rounds": 65,
+    "replay_entries": 132,
+    "origin_hits": 3
+  },
+  "interval_and_limits": {
+    "initial_grant_seconds": 10,
+    "source_entitlement_seconds": 180,
+    "hard_lease_bound_seconds": 160,
+    "idempotency_fixture_entries": 512,
+    "idempotency_fixture_max_bytes": 67108864,
+    "legacy_limits": "unchanged, explicit bounded scale fixture only; no additional QUIC credit slots"
+  },
+  "checks": {
+    "normal_both": "PASS 21.643s, two directions, 130 source renewals each; source Prepared, source CAS and signed independent retention readback, original P/65R/M/Q; target actual remote reset and fresh TLS denial using current successor; sibling original and additional stream; exact source terminal and reopen no restore",
+    "race_both": "PASS 35.464s two directions (same 130 per direction)",
+    "previous_actual_join": "PASS 21.909s",
+    "vet": "PASS tagged authority, tagged/default wirepeer",
+    "ci_python": "PASS 8 staged, 64 deselected 0.49s",
+    "hosted_ci": "NOT RUN no push"
+  },
+  "limitations": [
+    "Actual source missing/late ACK and pending terminal reconciliation still not integrated in direct ACP path (V3 fixture coverage earlier)",
+    "Only two owners and one stream per owner plus probes; 32-owner profile, 64 simultaneously authorized, 8h independent time/fault domain and packaging remain",
+    "This is accelerated logical revision test, not sustained duration/capacity benchmark"
+  ],
+  "files_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_joined_lab.go": "cc0cf949112ac70799379417a36c82d5660d8ff4ccb75ac2883acbd1d55e6bfb",
+    "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go": "7f0d128d0a5f6152c20ae54fdde7dd4a74a72eb12ddb33b7b3a6644bb62985ca",
+    "scripts/ci/check.py": "1b6f5329b428a9be3e1cc78c9b05c79cc62093c075356185e9597cb5238d3023",
+    "tests/ci/test_ci.py": "dd51589e848626661f9868d6f301b5295ec20cee8f5e9c332237a603d35f2aaf"
+  }
+}

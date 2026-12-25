@@ -44,7 +44,8 @@ type liveBinding struct {
 	Leaf          []byte
 	Proof, Digest [32]byte
 	// Optional only for the explicit multi-client lab profile. Legacy signed JSON stays unchanged.
-	Expires int64 `json:",omitempty"`
+	Expires  int64     `json:",omitempty"`
+	ACPOwner *[32]byte `json:",omitempty"` // only commissioned ACP lab; nil keeps legacy bytes
 }
 type liveSnapshot struct {
 	Installation [16]byte
@@ -52,19 +53,32 @@ type liveSnapshot struct {
 	Revision     uint64
 	Expires      int64
 	Routes       []liveBinding
+	Recovery     *[16]byte `json:",omitempty"` // opt-in cold lab only; legacy bytes unchanged
 }
 type liveLabGate struct {
-	mu           sync.Mutex
-	installation [16]byte
-	operator     ed25519.PublicKey
-	revision     uint64
-	checksum     [32]byte
-	expiry       time.Time
-	pins         map[[32]byte]liveBinding
-	active       map[[32]byte]map[*context.CancelFunc]bool
-	floor        string
-	capacity     int // zero retains the legacy two-route profile
-	retired      map[[32]byte]bool
+	mu                  sync.Mutex
+	installation        [16]byte
+	operator            ed25519.PublicKey
+	revision            uint64
+	checksum            [32]byte
+	expiry              time.Time
+	pins                map[[32]byte]liveBinding
+	active              map[[32]byte]map[*context.CancelFunc]bool
+	floor               string
+	capacity            int // zero retains the legacy two-route profile
+	retired             map[[32]byte]bool
+	renewal             *splitMultiAuthority                // explicitly enabled only by newSplitMultiRenewalAuthority
+	withdrawalSigner    ed25519.PrivateKey                  // independently provisioned, optional in-process receipt lab
+	withdrawalPending   *withdrawalLabIntent                // one prepared decision, consumed once
+	commissioned        *ingressRouteScope                  // immutable explicit shared ACP lab scope
+	acpSuccessorPending *acpSuccessorDecision               // one exact prepared decision, consumed once
+	acpWithdrawalV2     map[[32]byte]acpWithdrawalV2Pending // opt-in local evidence only
+	authorityV3Renewal  *authorityV3RenewableGate           // optional immutable loopback-only runtime
+	authorityV3Live     *authorityV3LiveGate                // opt-in independent static V3 authorization
+	compactAdmissionV3  *compactV3AdmissionGate             // explicit opt-in, bounded in-memory verified authority
+	acpAdmissionV2      map[[32]byte]acpSuccessorDecision   // exact opt-in provisional admission fences
+	acpLineagePending   *acpLineagePreview                  // exact original lease and candidate, consumed once
+	cold                *coldJournal                        // explicit non-renewable cold restart lab profile
 }
 
 func readLiveLabFloor(dir string) (uint64, [32]byte, error) {
@@ -100,6 +114,17 @@ func readLiveLabFloorBounded(dir string, limit int) (uint64, [32]byte, error) {
 	return highest, digest, nil
 }
 
+func (g *liveLabGate) routeScope() ingressRouteScope {
+	if g.commissioned != nil {
+		return *g.commissioned
+	}
+	return (ingressPolicy{}).routeScope()
+}
+
+func sameLiveOwner(a, b *[32]byte) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
+}
+
 func (g *liveLabGate) apply(s liveSnapshot, signature []byte) error {
 	capacity := 2
 	multi := g.capacity != 0
@@ -112,7 +137,7 @@ func (g *liveLabGate) apply(s liveSnapshot, signature []byte) error {
 	now := time.Now()
 	raw, err := json.Marshal(s)
 	if err != nil || !ed25519.Verify(g.operator, append([]byte(liveLabTag), raw...), signature) ||
-		s.Installation != g.installation || s.Service != serviceName || len(s.Routes) > capacity ||
+		s.Installation != g.installation || s.Service != g.routeScope().service || len(s.Routes) > capacity ||
 		s.Revision == 0 || s.Expires <= now.Unix() || s.Expires > now.Add(4*time.Minute).Unix() {
 		return errLiveLab
 	}
@@ -120,10 +145,11 @@ func (g *liveLabGate) apply(s liveSnapshot, signature []byte) error {
 	seen := make(map[[32]byte]bool, len(s.Routes))
 	proofs := make(map[[32]byte]bool, len(s.Routes))
 	byDigest := make(map[[32]byte]liveBinding, len(s.Routes))
+	owners := make(map[[32]byte]bool, len(s.Routes))
 	for _, b := range s.Routes {
 		leaf, e := x509.ParseCertificate(b.Leaf)
 		key := sha256.Sum256(b.Leaf)
-		if e != nil || leaf.IsCA || leaf.VerifyHostname(clientName) != nil || len(b.Leaf) > 4096 ||
+		if e != nil || leaf.IsCA || leaf.VerifyHostname(g.routeScope().sourceEdge) != nil || len(b.Leaf) > 4096 ||
 			b.Proof == ([32]byte{}) || b.Digest == ([32]byte{}) || next[key].Leaf != nil || seen[b.Digest] {
 			return errLiveLab
 		}
@@ -133,13 +159,29 @@ func (g *liveLabGate) apply(s liveSnapshot, signature []byte) error {
 		if !multi && b.Expires != 0 {
 			return errLiveLab
 		}
+		if g.commissioned != nil {
+			if !multi || b.ACPOwner == nil || *b.ACPOwner == ([32]byte{}) || owners[*b.ACPOwner] {
+				return errLiveLab
+			}
+			owner := *b.ACPOwner
+			owners[owner] = true
+			b.ACPOwner = &owner
+		} else if b.ACPOwner != nil {
+			return errLiveLab
+		}
 		seen[b.Digest], proofs[b.Proof] = true, true
 		b.Leaf = append([]byte(nil), b.Leaf...)
 		next[key], byDigest[b.Digest] = b, b
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.authorityV3Live != nil || g.authorityV3Renewal != nil {
+		return errLiveLab
+	}
 	sum := sha256.Sum256(raw)
+	if g.checkColdApplyLocked(s, next) != nil {
+		return errLiveLab
+	}
 	if s.Revision < g.revision || (s.Revision == g.revision && sum != g.checksum) {
 		return errLiveLab
 	}
@@ -155,23 +197,55 @@ func (g *liveLabGate) apply(s liveSnapshot, signature []byte) error {
 			}
 		}
 		for _, old := range g.pins {
-			if row, ok := byDigest[old.Digest]; ok && (row.Proof != old.Proof || !bytes.Equal(row.Leaf, old.Leaf) || row.Expires != old.Expires) {
+			if row, ok := byDigest[old.Digest]; ok && (row.Proof != old.Proof || !bytes.Equal(row.Leaf, old.Leaf) || row.Expires != old.Expires || !sameLiveOwner(row.ACPOwner, old.ACPOwner)) {
 				return errLiveLab
 			}
 		}
+	}
+	// Validate the full pending-owner view before any durable mutation. The
+	// optional fence is installed atomically with the provisional pin; it
+	// is not derived from or cleared by the ephemeral receipt preview.
+	var candidateFence *acpSuccessorDecision
+	if g.acpAdmissionV2 != nil {
+		for owner, d := range g.acpAdmissionV2 {
+			for _, b := range next {
+				if b.ACPOwner != nil && *b.ACPOwner == owner &&
+					(sha256.Sum256(b.Leaf) != d.Request.Device || b.Proof != d.Request.Proof || b.Digest != d.Successor || b.Expires != d.Deadline) {
+					return errLiveLab
+				}
+			}
+		}
+		if d := g.acpSuccessorPending; d != nil && s.Revision > g.revision {
+			pin, ok := next[d.Request.Device]
+			_, exists := g.acpAdmissionV2[d.Owner]
+			if exists || len(g.acpAdmissionV2) >= g.capacity || !ok || pin.ACPOwner == nil || *pin.ACPOwner != d.Owner || pin.Digest != d.Successor || pin.Proof != d.Request.Proof || pin.Expires != d.Deadline || d.Revision != s.Revision {
+				return errLiveLab
+			}
+			copy := *d
+			candidateFence = &copy
+		}
+	}
+	if !g.compactApplyV3Locked(next, candidateFence) {
+		return errLiveLab
 	}
 	if s.Revision > g.revision {
 		// Keep the floor separate from policy snapshots, inside the owned test directory.
 		marker := filepath.Join(g.floor, strconv.FormatUint(s.Revision, 10))
 		f, e := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if e != nil {
+			g.failColdLocked()
 			return e
 		}
 		_, write := f.Write(sum[:])
 		if e = errors.Join(write, f.Sync(), f.Close()); e != nil {
+			g.failColdLocked()
 			return e
 		}
 		g.revision, g.checksum = s.Revision, sum
+		if e = g.saveColdLocked(next, seen); e != nil {
+			g.failColdLocked()
+			return e
+		}
 	}
 	if multi {
 		if g.retired == nil {
@@ -183,7 +257,26 @@ func (g *liveLabGate) apply(s liveSnapshot, signature []byte) error {
 			}
 		}
 	}
+	// Only a successfully applied removal may erase a provisional fence.
+	if g.acpAdmissionV2 != nil {
+		for owner := range g.acpAdmissionV2 {
+			if !owners[owner] {
+				delete(g.acpAdmissionV2, owner)
+			}
+		}
+		if candidateFence != nil {
+			g.acpAdmissionV2[candidateFence.Owner] = *candidateFence
+		}
+	}
+	if g.compactAdmissionV3 != nil {
+		for _, old := range g.pins {
+			if old.ACPOwner != nil && !owners[*old.ACPOwner] {
+				g.compactAdmissionV3.remove(*old.ACPOwner)
+			}
+		}
+	}
 	g.pins, g.expiry = next, time.Unix(s.Expires, 0)
+	g.consumeColdAdmissionsLocked()
 	for digest, active := range g.active {
 		if !seen[digest] {
 			for cancel := range active {
@@ -209,7 +302,7 @@ func (g *liveLabGate) pool() *x509.CertPool {
 	p := x509.NewCertPool()
 	if time.Now().Before(g.expiry) {
 		for _, row := range g.pins {
-			if cert, err := x509.ParseCertificate(row.Leaf); err == nil && time.Now().Before(g.bindingDeadlineLocked(row)) {
+			if cert, err := x509.ParseCertificate(row.Leaf); err == nil && !g.pendingACPAdmissionV2Locked(row) && g.compactPermitsV3Locked(row) && g.authorityV3StaticPermitsLocked(row) && time.Now().Before(g.bindingDeadlineLocked(row)) {
 				p.AddCert(cert)
 			}
 		}
@@ -220,7 +313,7 @@ func (g *liveLabGate) authorize(ctx context.Context, der []byte) (liveBinding, c
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	pin, ok := g.pins[sha256.Sum256(der)]
-	if !ok || !time.Now().Before(g.expiry) || !time.Now().Before(g.bindingDeadlineLocked(pin)) || (g.capacity != 0 && len(g.active[pin.Digest]) >= splitMultiActivePerDevice) {
+	if !ok || g.pendingACPAdmissionV2Locked(pin) || !g.compactPermitsV3Locked(pin) || !g.authorityV3StaticPermitsLocked(pin) || !time.Now().Before(g.expiry) || !time.Now().Before(g.bindingDeadlineLocked(pin)) || (g.capacity != 0 && len(g.active[pin.Digest]) >= splitMultiActivePerDevice) {
 		return liveBinding{}, nil, nil, false
 	}
 	if g.active == nil {
@@ -249,7 +342,7 @@ func (g *liveLabGate) permits(digest [32]byte) bool {
 		return false
 	}
 	for _, p := range g.pins {
-		if p.Digest == digest && time.Now().Before(g.bindingDeadlineLocked(p)) {
+		if p.Digest == digest && !g.pendingACPAdmissionV2Locked(p) && g.compactPermitsV3Locked(p) && g.authorityV3StaticPermitsLocked(p) && time.Now().Before(g.bindingDeadlineLocked(p)) {
 			return true
 		}
 	}
@@ -267,7 +360,10 @@ func makeLiveClient(root, label string, server tls.Certificate) (*liveClientFixt
 	return makeLiveClientUntil(root, label, server, time.Minute)
 }
 func makeLiveClientUntil(root, label string, server tls.Certificate, lifetime time.Duration) (*liveClientFixture, error) {
-	c, err := fixtureLeafUntil(clientName, x509.ExtKeyUsageClientAuth, lifetime)
+	return makeLiveClientForScope(root, label, server, lifetime, (ingressPolicy{}).routeScope())
+}
+func makeLiveClientForScope(root, label string, server tls.Certificate, lifetime time.Duration, scope ingressRouteScope) (*liveClientFixture, error) {
+	c, err := fixtureLeafUntil(scope.sourceEdge, x509.ExtKeyUsageClientAuth, lifetime)
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +379,7 @@ func makeLiveClientUntil(root, label string, server tls.Certificate, lifetime ti
 	if err = os.Mkdir(dir, 0700); err != nil {
 		return nil, err
 	}
-	r := Readiness{ServerName: ingressName, ALPN: ALPN, TLSVersion: TLSVersion, QUICVersion: QUICVersion,
+	r := Readiness{ServerName: scope.destinationEdge, ALPN: ALPN, TLSVersion: TLSVersion, QUICVersion: QUICVersion,
 		CADER: filepath.Join(dir, "peer.der"), ClientCertDER: filepath.Join(dir, "device.der"), ClientKeyDER: filepath.Join(dir, "device-key.der")}
 	for f, b := range map[string][]byte{r.CADER: server.Certificate[0], r.ClientCertDER: c.Certificate[0], r.ClientKeyDER: key} {
 		if e := os.WriteFile(f, b, 0600); e != nil {
@@ -384,6 +480,9 @@ func bindLiveGateway(ctx context.Context, g *liveLabGate, address string, server
 
 // The isolated split-host test validates its private placement before binding.
 func bindLiveGatewayAt(ctx context.Context, g *liveLabGate, addr netip.AddrPort, server tls.Certificate, issuer [32]byte, origin netip.AddrPort, trace func(*http.Request) (string, bool)) (*liveGatewayFixture, error) {
+	if (g.renewal != nil || g.authorityV3Renewal != nil || g.commissioned != nil) && (!addr.Addr().IsLoopback() || !origin.Addr().IsLoopback()) {
+		return nil, errLiveLab
+	}
 	base := &tls.Config{Certificates: []tls.Certificate{server}, MinVersion: tls.VersionTLS13, NextProtos: []string{ALPN},
 		ClientAuth: tls.RequireAndVerifyClientCert, SessionTicketsDisabled: true}
 	cfg := base.Clone()
@@ -397,13 +496,22 @@ func bindLiveGatewayAt(ctx context.Context, g *liveLabGate, addr netip.AddrPort,
 		return nil, err
 	}
 	transport := &quic.Transport{Conn: socket}
-	listener, err := transport.Listen(cfg, &quic.Config{Versions: []quic.Version{quic.Version1}, MaxIncomingStreams: 2, MaxIncomingUniStreams: -1})
+	refillStreams := g.authorityV3Renewal != nil && authorityV3RefillEnabled(g.authorityV3Renewal.Profile)
+	wideStreams := refillStreams || (g.authorityV3Renewal != nil && authorityV3Stream64Enabled(g.authorityV3Renewal.Profile))
+	incoming := int64(2)
+	if g.renewal != nil || g.authorityV3Renewal != nil {
+		incoming = renewalLabConcurrentStreams + 1
+	}
+	if wideStreams {
+		incoming = authorityV3Stream64AdmissionWorkers + 1 // existing control stream plus one bounded rejection lane
+	}
+	listener, err := transport.Listen(cfg, &quic.Config{Versions: []quic.Version{quic.Version1}, MaxIncomingStreams: incoming, MaxIncomingUniStreams: -1})
 	if err != nil {
 		return nil, errors.Join(err, transport.Close(), socket.Close())
 	}
 	serving, cancel := context.WithCancel(ctx)
 	ready := &liveGatewayFixture{listener: listener, transport: transport, socket: socket, cancel: cancel, done: make(chan struct{})}
-	scope := (ingressPolicy{}).routeScope()
+	scope := g.routeScope()
 	go func() {
 		defer close(ready.done)
 		var wg sync.WaitGroup
@@ -434,15 +542,44 @@ func bindLiveGatewayAt(ctx context.Context, g *liveLabGate, addr netip.AddrPort,
 					return
 				}
 				bound := peers[0]
-				b, request, release, ok := g.authorize(serving, bound.Raw)
+				var b liveBinding
+				var request context.Context
+				var release func()
+				var ok bool
+				permit := g.permits
+				var observed func(Envelope) bool
+				if g.authorityV3Renewal != nil {
+					b, request, release, permit, observed, ok = g.authorizeAuthorityV3(serving, bound.Raw, conn.ConnectionState().TLS)
+				} else if g.renewal != nil {
+					b, request, release, permit, observed, ok = g.renewal.authorizeRenewable(serving, bound.Raw, conn.ConnectionState().TLS)
+				} else {
+					b, request, release, ok = g.authorize(serving, bound.Raw)
+				}
 				if !ok {
 					return
 				}
 				defer release()
-				p := (ingressPolicy{issuer: issuer[:], proof: b.Proof[:], digest: b.Digest}).routePin()
+				if g.renewal != nil || g.authorityV3Renewal != nil {
+					// A client that cannot verify renewal closes its own connection.
+					// Cancel its origin request immediately, not at the successor deadline.
+					owned, cancel := context.WithCancel(request)
+					stop := context.AfterFunc(conn.Context(), cancel)
+					defer stop()
+					defer cancel()
+					request = owned
+				}
+				p := (ingressPolicy{issuer: issuer[:], proof: b.Proof[:], digest: b.Digest, scope: &scope}).routePin()
 				p.dynamicTime = true
 				p.liveClock = func() uint64 { return uint64(time.Now().Unix()) }
-				result := servePinnedLocalApplicationWithTrace(request, conn, p, routeHandshakeScope{scope.sourceOperator, scope.sourceEdge, scope.destinationOperator}, bound, origin, g.permits, trace)
+				if g.authorityV3Renewal != nil {
+					_ = serveRenewableLabApplicationProfile(request, conn, p, routeHandshakeScope{scope.sourceOperator, scope.sourceEdge, scope.destinationOperator}, bound, origin, permit, trace, observed, wideStreams, refillStreams, g.authorityV3Renewal.refillDrop, g.authorityV3FreshUse)
+					return
+				}
+				if g.renewal != nil {
+					_ = serveRenewableLabApplication(request, conn, p, routeHandshakeScope{scope.sourceOperator, scope.sourceEdge, scope.destinationOperator}, bound, origin, permit, trace, observed)
+					return
+				}
+				result := servePinnedLocalApplicationWithBoundary(request, conn, p, routeHandshakeScope{scope.sourceOperator, scope.sourceEdge, scope.destinationOperator}, bound, origin, permit, trace, observed)
 				if g.capacity != 0 && request.Err() != nil {
 					// Revocation resets the application stream first. Closing the
 					// connection immediately can mask RESET_STREAM with an ambiguous

@@ -1,0 +1,45 @@
+{
+  "scope": "private lab archive only; existing source and gateway exact independent process binaries on one Ubuntu loopback listener; no customer installation, release or pilot",
+  "base": "83f5c5b905c147836635eac3a757767ae1526354",
+  "files": {
+    "scripts/lab/package_desktop_lab.py": "1e4319da9e5c9e2748a9e23db0870c4c5f9d44c1be72b6457b82365e37275b32",
+    "scripts/lab/test_package_desktop_lab.py": "3bf0029f08ed9031564d9e9ea262afb5d448b2f0c3ff7a8aa37c63ec97c10c0d"
+  },
+  "gateway_package": {
+    "role": "commissioned-gateway",
+    "archive_sha256": "5f3d210ca78b3071aeb186d6dada6e76e9231582b9e69cc08fd938d419255d9d",
+    "archive_bytes": 6794736,
+    "worker_sha256": "e5af91fb642f3c5c6d14ba1899bbe02b2dce77d7b1d8dd684bf13919a2760b02",
+    "worker_bytes": 12750112,
+    "source_snapshot_sha256": "152be6f71e54a859c8942e8451b40f6a88e4d3aabd12b27b63e660f35cd04920"
+  },
+  "unchanged_source_package": {
+    "role": "commissioned-source",
+    "archive_sha256": "772a7208f9a6a89f0670cdcc2b4daf707fccacce47e4990e3f589db530edc80a",
+    "worker_sha256": "80634052088a9988a3d16bb128ae68fa0b38d91b71fa5ecfa0bf1b4e8f8e6625",
+    "worker_bytes": 11150528,
+    "source_snapshot_sha256": "c3c4ae9014d1d0759355ed8a700aa4ff39728285b1add0a30b4b8ca6e01b31eb"
+  },
+  "checks": [
+    "Gateway and source package mode/profile/role exact allowlists; pinned digest prevents substituted archive/worker; distinct roles rejected even when archive repinned",
+    "no private key or config entries; wrong manifest role, wrong worker, unknown key file and symlink rejected; wrong platform/mode/provenance rejected",
+    "new verifier accepts unchanged historic source archive; extracted exact worker bytes into private create-only 0700 paths, both SHA rechecked",
+    "two real selective revocation acceptance directions against both exact extracted workers: original unaffected connection/stream preserved across expiry and selective revoke, explicit reset and denied new use, verified source final row, independent child exits"
+  ],
+  "results": {
+    "red": "missing gateway role/verify API (ImportError, 1 failed/1 passed)",
+    "green": "9 package tests PASS 0.59s",
+    "CI": "package tests already selected by python-core; local workflow contract validator PASS; hosted NOT RUN",
+    "extracted_pair_first_seconds": 48.014,
+    "extracted_pair_reverse_seconds": 48.283,
+    "previous_exact_worker_race": "both PASS 54.358/54.032s (same worker SHA; no new races in packaging verifier)"
+  },
+  "remaining": [
+    "trusted pinned launcher orchestration",
+    "live mTLS enrollment and independent operator auth/RBAC",
+    "pending late ACK and durable restart/upgrade rollback",
+    "clean physical Windows/Linux GUI validation"
+  ],
+  "pilot_authorized": false,
+  "push": false
+}

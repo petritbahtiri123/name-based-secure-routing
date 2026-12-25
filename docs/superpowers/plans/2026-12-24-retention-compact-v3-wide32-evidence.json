@@ -1,0 +1,100 @@
+{
+  "date": "2026-12-24T13:53:06.112725+00:00",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "scope": "isolated loopback lab; source and gateway cryptographic roles same host",
+  "profile": "authority-retention-v3-wide32",
+  "old_contract_unchanged": true,
+  "test_results": {
+    "wide_storage": {
+      "status": "PASS",
+      "owners": 32,
+      "replay_records": 8192,
+      "replay_bytes": 401408,
+      "signed_checkpoint_bytes_normal": 593650,
+      "signed_checkpoint_bytes_race": 593645,
+      "terminal_revisions": 32,
+      "final_revision": 65536,
+      "normal_seconds": 3.248,
+      "race_seconds": 31.3,
+      "narrow_golden_bytes_and_pin": true
+    },
+    "wide_actual": {
+      "status": "PASS",
+      "trials_normal": 2,
+      "trials_race": 2,
+      "normal_seconds": 105.3,
+      "race_seconds": 112.5,
+      "gateway_instances_per_trial": 1,
+      "clients_per_trial": 30,
+      "original_active_streams_per_client": 1,
+      "renewals_per_client": 1,
+      "revoked_clients": 3,
+      "unaffected_clients": 27,
+      "unaffected_original_and_additional_same_channel": 27,
+      "origin_hits": 57,
+      "final_revision": 94,
+      "explicit_reset_and_credit_denial_and_still_valid_cached_grant_fresh_tls_denial": true,
+      "ordered_original_markers": "P R R R R R M Q (Q only unaffected)",
+      "source_reopened_no_restore": true
+    },
+    "narrow_actual_regressions": {
+      "status": "PASS",
+      "cases": [
+        "JoinedACP",
+        "ACPBeyond256",
+        "ACPPreparedMissingACK",
+        "ACPCommittedLateACK"
+      ],
+      "directions": 8,
+      "seconds": 87.43
+    },
+    "gateway_existing_regressions": {
+      "status": "PASS",
+      "top_level_tests": 18,
+      "seconds": 12.95
+    },
+    "vet": {
+      "status": "PASS",
+      "tagged_source": true,
+      "tagged_gateway": true,
+      "default_gateway": true
+    },
+    "ci_selector_assertions": {
+      "status": "PASS",
+      "count": 8
+    },
+    "hosted_ci": {
+      "status": "NOT RUN"
+    },
+    "physical_devices": {
+      "status": "NOT RUN"
+    },
+    "8_hour_endurance": {
+      "status": "NOT RUN"
+    },
+    "64_per_client": {
+      "status": "NOT RUN"
+    },
+    "combined_1920_streams": {
+      "status": "NOT RUN"
+    }
+  },
+  "fixture_failures_and_resolution": [
+    "35s predecessor with no data caused original stream continuity failure; actual periodic application bytes exercise active traffic, no lowered authorization checks",
+    "35s invalidated original ACP request deadline; frozen 30s request bound unchanged",
+    "23s normal passed, race predecessor expired and failed closed; final isolated 50s predecessor/100s renewal/160s hard/180s entitlement with five real pulse markers at eight-second intervals and new valid fresh denial request, exact cache retry while original request valid"
+  ],
+  "file_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_lab.go": "37546db514e3030d59845320cac5dcdf7f3c90215bc62c0c80d2eba54829f4cd",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_gate_lab.go": "4e9e4fa54a3964ab96f05a3dba024244ad91a5a0fdabf5d6e34e1aacbff7d74c",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_renewable_lab.go": "06f9efdb101fc9c99d445a1f546d4ca81861577bc09753dc00565ceac7788ea4",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_joined_lab.go": "f21ab8add26ec7bb6f1c9eca019b83b203d94d26cfc1144ab910c0863bb23149",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_profile_v3_lab.go": "f453af391222880ae550ca42d1398f3cdbca146069daeb284f9e94beafc37955",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_wide_lab.go": "f99dd9f89e4505dccfc3d04ce753ae8311f70ba171f8aa2a237b6f48dc7fd33b",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_wide_lab_test.go": "cfdab5ad95c56628bc5f6807684f87b68c31465ae1674fc57a3d592f402d72b9",
+    "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go": "97dc999f7bbfed880232288d474957e9d2b33fbc41126b66645f2397f0b56590",
+    "scripts/ci/check.py": "f3c859aa1d54959a60dcbae7031f2680018bd1d679fa01460a805589540b2fc0",
+    "tests/ci/test_ci.py": "572c0dfa90bbcc51fbbdad9672bc91864407bfb2986ab19ae8aad00fe89a1973",
+    "docs/superpowers/plans/2026-12-24-retention-pending-gateway-design.md": "6a110bce047722dce2299c99ed808384598eab91ef4ee69528c7b3a8cc00c7bc"
+  }
+}

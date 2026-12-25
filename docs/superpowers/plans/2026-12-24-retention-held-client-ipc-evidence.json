@@ -1,0 +1,93 @@
+{
+  "date": "2026-12-24",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "prior_checkpoint_sha256": "466fa42048ea17a6f9e1f721ef004013a432911128d78973105b838fb48ee34d",
+  "scope": "same-host protected control-only worker; no live GUI application or production",
+  "source_sha256": {
+    "LICENSE": "930d2056ccf1ca1a74998e03ab5b479a34d5a548001f0c5b9d354b13a9267ef7",
+    "client/nbsr-go-client/cmd/nbsr-commissioned-client-lab/main.go": "789df6e53f0f0e8ae0576ad7dd38f19f9d5a75dc1f5a40c693375b525e221082",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux.go": "47bbaa6d16c41187951984c9d207d2f24c5fcf6d810966227b3380ae058edbc9",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_source_lab_linux_test.go": "f6c62efb5d32caf441612db27e3a66ef7e375cb5b6999d14a31a4b0fa2c31a1b",
+    "client/nbsr-go-client/internal/authority/desktop_held_client_lab.go": "10fe2d5ff5a427dabe432d4f2c57c661b853c8975331788b7b69645fc0e037e5",
+    "client/nbsr-go-client/internal/authority/desktop_held_client_lab_test.go": "5787793bd01fe0a4d01cd5e59ca3228f0c9c4f94c162b0526478d026310a80b2",
+    "client/nbsr-go-client/internal/authority/desktop_held_client_pipes_linux.go": "38069cc816c9aa17095d9dc35db6612be24efb7dd057097500de5307f8c30b44",
+    "client/nbsr-go-client/internal/authority/desktop_held_client_pipes_windows.go": "30b2deba2c4f37a052d9b2a196d9536f00515a790acbec7af64a35cbb90c62ca",
+    "client/nbsr-go-client/internal/authority/desktop_held_client_process_lab_linux_test.go": "d4d0eeabe65c33e77db546c32cf01c4d753986214c29b0257853514776462aef",
+    "scripts/lab/desktop_client.py": "a21bee1358e5cbc3fd09db29d960352c03f152cff8dab2e0d91f0f6210c20785",
+    "scripts/lab/held_desktop_control.py": "839baad17418e75414ea5cc5fcd5a9dfeb222268a7d30ace7c0c2f581f13fe22",
+    "scripts/lab/package_desktop_lab.py": "aa1ef0641a5fe513656896385b2adfa4de758d09d2bf67fbe353b2cb9c21eff8",
+    "scripts/lab/pairing_https.py": "7e5099444de9d6cfa23720f954a7a4f2db8d18dd5c3db4a34f598a6062ae6059",
+    "scripts/lab/test_held_desktop_control.py": "7f2be1f338f0c095d190bdd9831f2f345ac2d649aa3b52d10da18613e7c2ac6b",
+    "scripts/lab/test_package_desktop_lab.py": "23316f46d740ab066ff814f259743c67241eb22142c9c78d29e42b9da83f6054",
+    "scripts/ci/check_linux_protected.py": "ba49578a808a4df6219c671ef7f9ca5298e271b3ddd70ad850823ba6e4517da7",
+    "tests/ci/test_linux_protected_ci.py": "1ad1c549acb6d789a45a10af68ea1c4ac4cb5cc2d67ed098db296d8832dc3dc2"
+  },
+  "root_cause": {
+    "windows_anonymous_pipe_stat_both_named_pipe": true,
+    "os_samefile_for_distinct_anonymous_pipes": true,
+    "file_name_info_for_anonymous_empty": true,
+    "named_pipe_positive_distinction": true,
+    "negative_cases": "anonymous and shared same-pipe rejected before identity provision",
+    "fix": "owner/system ACL, first-instance single local-only byte named pipes, verify kernel names distinct; no change to Linux independent pipe validation; cleanup no mask"
+  },
+  "windows": {
+    "red": "exit1 before provision; OSError22 cleanup",
+    "package": {
+      "status": "PASS",
+      "scope": "native Windows clean-extracted control-only package; no network or application",
+      "source_snapshot_sha256": "c5da38d2c97a16c98369102ff6e0191f1865aa0c8e6ab8d13dd048660e5ddcb7",
+      "worker_sha256": "cfcc9eb61784010d4988890f976976c5f2608c46e1f03e7e90c99a7fc75730cc",
+      "archive_sha256": "b13b6c72c2fbb89494fdd8294b98c02f9531ca8fd60d1936d64828cb294b7feb",
+      "child_exit": 0
+    },
+    "unit_and_native_tests": {
+      "passed": 28,
+      "skipped": 3,
+      "status": "PASS"
+    },
+    "native_negative_cases": 2,
+    "go_held_frames": "PASS",
+    "tagged_vet": "PASS"
+  },
+  "linux": {
+    "package": {
+      "snapshot_sha256": "c5da38d2c97a16c98369102ff6e0191f1865aa0c8e6ab8d13dd048660e5ddcb7",
+      "archive_sha256": "9fc87d00714d58886915d72d04913d466d31a610e2040a31b29ef9e2541c334d",
+      "worker_sha256": "b4e60d4cb62e42acaa43c40513bb369b675aeca8e5a37ffc18035eab2257136d"
+    },
+    "two_actual_clients_mtls_acp_denial": {
+      "status": "PASS",
+      "seconds": 89.579,
+      "go_test_exit": 0,
+      "wrapper": "trailing CR on SSH stdin caused shell status1 after Go PASS; distinct from Go result"
+    },
+    "race": {
+      "status": "PASS",
+      "seconds": 99.584,
+      "exit": 0,
+      "worker_sha256": "d6eb7f911a64eaa4a52e216e2d955c23293620449ce2866fc98c276356dd844d"
+    },
+    "native_python_control_smoke": {
+      "status": "PASS",
+      "seconds": 8.74,
+      "windows_only_skipped": 1
+    }
+  },
+  "ci": {
+    "focused_linux_protected_mock_gate": "10/10 PASS",
+    "ruff_F": "PASS",
+    "broader_sparse_checkout": {
+      "status": "BLOCKED_FOR_FULL_SUITE",
+      "pass": 62,
+      "fail": 21,
+      "observed_missing": "tracked skip-worktree workflows and vector fixtures absent from sparse checkout; do not consider full suite passed; re-run in complete integrated candidate"
+    },
+    "hosted": "NOT RUN"
+  },
+  "not_run": [
+    "paired held-client real application streams on same gateway and symmetric selective revocation",
+    "physical packaged GUI acceptance",
+    "full reconciled remote branch CI"
+  ],
+  "push": "NOT RUN"
+}

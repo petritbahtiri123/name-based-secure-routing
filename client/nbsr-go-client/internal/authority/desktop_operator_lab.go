@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 	"sync"
+	"time"
 
 	"nbsr.local/client/nbsr-go-client/internal/identity"
 )
@@ -21,15 +23,17 @@ import (
 // commands; no client HTTP path refers to this dispatcher.
 // An actual enrollment result, not a client-supplied claimed identity, binds C.
 type desktopOperatorLab struct {
-	mu                   sync.Mutex
-	gate                 *desktopBootstrapLab
-	enrollment           InitialEnrollmentService
-	authority            SourceOperatorAuthority
-	route                AcquireRequest
-	now                  func() uint64
-	state                desktopPolicySnapshot
-	store                *desktopPolicyStore
-	closed, runtimeBound bool
+	mu                      sync.Mutex
+	gate                    *desktopBootstrapLab
+	enrollment              InitialEnrollmentService
+	authority               SourceOperatorAuthority
+	route                   AcquireRequest
+	now                     func() uint64
+	state                   desktopPolicySnapshot
+	store                   *desktopPolicyStore
+	closed, runtimeBound    bool
+	entitlementClockInvalid bool
+	lastEntitlementNow      uint64
 }
 
 func newDesktopOperatorLab(route AcquireRequest, now func() uint64, enrollment InitialEnrollmentService, authority SourceOperatorAuthority) (*desktopOperatorLab, error) {
@@ -172,11 +176,28 @@ func (o *desktopOperatorLab) DecideAuthority(ctx context.Context, req VerifiedAC
 	if !ok || o.state.Phase != desktopPolicyAllowed || input.Key != o.route.Key || input.Device != o.state.Device || !reflect.DeepEqual(input.Intent, o.route.Intent) {
 		return denied, nil
 	}
+	if o.state.EntitlementUntil != 0 && !o.entitlementAllowsLocked(input) {
+		return denied, nil
+	}
 	result, err := o.authority.DecideAuthority(ctx, req)
 	if err != nil {
 		return result, err
 	}
 	if result.Status == ACPResultStatusSuccess {
+		if o.state.EntitlementUntil != 0 {
+			if !o.entitlementAllowsLocked(input) {
+				return denied, nil
+			}
+			sign1, parseErr := parseRouteGrantSign1(result.Artifact)
+			if parseErr != nil {
+				return ACPDecision{}, ErrBindingMismatch
+			}
+			value, parseErr := decodeCBORExact(sign1.payload, defaultCBORLimits())
+			fields, ok := value.(map[uint64]any)
+			if parseErr != nil || !ok || fields[0] != uint64(1) || verifyRouteGrantFields(fields, VerificationContext{Key: input.Key, Intent: input.Intent, NowUnix: o.lastEntitlementNow}) != nil {
+				return ACPDecision{}, ErrBindingMismatch
+			}
+		}
 		if len(result.Artifact) == 0 {
 			return ACPDecision{}, ErrBindingMismatch
 		}
@@ -238,6 +259,22 @@ func (o *desktopOperatorLab) dispatch(words []string) (string, error) {
 		case desktopPolicyRevoking:
 			return "C gateway revocation pending; new grants denied.", nil
 		case desktopPolicyAllowed, desktopPolicyIssued:
+			if o.state.EntitlementUntil != 0 {
+				deadline := time.Unix(int64(o.state.EntitlementUntil), 0).UTC().Format(time.RFC3339)
+				now, clockOK := o.entitlementNowLocked()
+				if !clockOK || now >= o.state.EntitlementUntil {
+					return "C administrative entitlement expired or clock unverified; new grants denied. Deadline: " + deadline, nil
+				}
+				credential := time.Unix(int64(o.state.Device.CredentialExpiresAt), 0).UTC().Format(time.RFC3339)
+				status := "C administrative entitlement active; no grant issued."
+				if o.state.Phase == desktopPolicyIssued {
+					status = "C administrative entitlement active; exact grant issued (gateway use not inferred)."
+				}
+				if validateEnrollmentDeviceIdentityTemporal(o.state.Device, now) != nil || now >= o.route.Intent.ExpiresAt {
+					status = "C administrative entitlement active; short route or device credential expired; new grants denied."
+				}
+				return status + " Administrative deadline: " + deadline + "; credential deadline: " + credential, nil
+			}
 			return "C permitted for one lab service.", nil
 		case desktopPolicyEnrolled:
 			return "C enrolled without access.", nil
@@ -245,8 +282,19 @@ func (o *desktopOperatorLab) dispatch(words []string) (string, error) {
 			return "C not enrolled.", nil
 		}
 	}
-	if len(words) == 3 && words[0] == "grant" && words[1] == "C" && words[2] == o.route.Intent.ServiceIdentity && o.state.Phase == desktopPolicyEnrolled && validateEnrollmentDeviceIdentityTemporal(o.state.Device, o.now()) == nil {
+	if (len(words) == 3 || len(words) == 5) && words[0] == "grant" && words[1] == "C" && words[2] == o.route.Intent.ServiceIdentity && o.state.Phase == desktopPolicyEnrolled {
 		next := o.state
+		now, clockOK := o.entitlementNowLocked()
+		if !clockOK || validateEnrollmentDeviceIdentityTemporal(o.state.Device, now) != nil {
+			return "", ErrPolicyDenied
+		}
+		if len(words) == 5 {
+			ttl, valid := parseDesktopEntitlementTTL(words[4])
+			if o.store == nil || words[3] != "--ttl" || !valid || now > maxUnixTime-ttl {
+				return "", ErrPolicyDenied
+			}
+			next.EntitlementStart, next.EntitlementUntil = now, now+ttl
+		}
 		next.Phase = desktopPolicyAllowed
 		if err := o.commitLocked(ctx, next); err != nil {
 			return "", err
@@ -293,4 +341,61 @@ func (o *desktopOperatorLab) confirmRevocation(target [32]byte) error {
 	next := o.state
 	next.Phase = desktopPolicyRevoked
 	return o.commitLocked(ctx, next)
+}
+
+// An administrative lifetime is not the lifetime of a signed grant. These
+// bounded values are local fixture policy; they never change a wire field.
+const desktopMaxEntitlementSeconds uint64 = 8 * 60 * 60
+
+func validDesktopEntitlement(start, until uint64) bool {
+	return (start == 0 && until == 0) || (start > 0 && validUnixTime(start) && validUnixTime(until) && until > start && until-start <= desktopMaxEntitlementSeconds)
+}
+
+func parseDesktopEntitlementTTL(raw string) (uint64, bool) {
+	if len(raw) < 2 || len(raw) > 6 {
+		return 0, false
+	}
+	var multiplier uint64
+	switch raw[len(raw)-1] {
+	case 's':
+		multiplier = 1
+	case 'm':
+		multiplier = 60
+	case 'h':
+		multiplier = 3600
+	default:
+		return 0, false
+	}
+	digits := raw[:len(raw)-1]
+	n, err := strconv.ParseUint(digits, 10, 64)
+	if err != nil || n == 0 || strconv.FormatUint(n, 10) != digits || n > desktopMaxEntitlementSeconds/multiplier {
+		return 0, false
+	}
+	return n * multiplier, true
+}
+
+// A backwards/invalid sample latches denial until operator restart. Restart
+// itself withdraws unspent/issued authority through the existing signed floor.
+func (o *desktopOperatorLab) entitlementNowLocked() (uint64, bool) {
+	now := o.now()
+	if now == 0 || !validUnixTime(now) || now < o.lastEntitlementNow {
+		o.entitlementClockInvalid = true
+	}
+	if o.entitlementClockInvalid {
+		return 0, false
+	}
+	o.lastEntitlementNow = now
+	return now, true
+}
+
+func (o *desktopOperatorLab) entitlementAllowsLocked(input AcquireRequest) bool {
+	now, ok := o.entitlementNowLocked()
+	if !ok || now < o.state.EntitlementStart || now >= o.state.EntitlementUntil || !reflect.DeepEqual(input.Workload, o.route.Workload) || validateEnrollmentDeviceIdentityTemporal(o.state.Device, now) != nil {
+		return false
+	}
+	ceiling := min(o.state.EntitlementUntil, o.state.Device.CredentialExpiresAt)
+	if input.Workload != nil {
+		ceiling = min(ceiling, input.Workload.CredentialExpiresAt, input.Workload.PolicyExpiresAt)
+	}
+	return input.DeadlineUnix > now && input.Intent.ExpiresAt > now && input.Intent.ExpiresAt <= ceiling && input.Intent.ExpiresAt-now <= maxRouteGrantLifetime
 }

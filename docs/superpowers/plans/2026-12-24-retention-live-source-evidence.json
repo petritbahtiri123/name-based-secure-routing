@@ -1,0 +1,42 @@
+{
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "bootstrap_tests_seconds": 0.017,
+  "file_sha256": {
+    "client/nbsr-go-client/cmd/nbsr-commissioned-source-lab/main.go": "30d4057823097eb4c02580733fb7c792ddfa39d5bfe368564860daf5ae4b6f58",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux.go": "a69f9d6468e982353f3e73fa83a49e1a4c2b3d23d193932e245cb4a853c41ae0",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_source_lab_linux.go": "aaf1c5e24e8b58d067c47c68b7902d120431524e1b8389db50105f24ca066f4b",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_live_source_lab_linux_test.go": "656ad99f88e1975d5315e75392c23def03e596e93d90b9387dd6379683397a12",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_source_binary_lab_linux.go": "83ad7824b88e6685e353fbc151331d1cc694285a5304d9c3b1cc26d15099cba8",
+    "scripts/ci/check.py": "9afe7b218d1e20c1f274fc1474b6072e850c68366b223d10cc1b6ae03b35cfb4",
+    "scripts/ci/check_linux_protected.py": "42fb6a4f053f70417d31b970703404ab5a1fa7b37b805b3000d240398d42181f",
+    "tests/ci/test_ci.py": "a7d629169907a6e2304257d24688f8196871df08d17debf0ff621c62245bf807",
+    "tests/ci/test_linux_protected_ci.py": "1ce27b7774971086d4fa8685ff75ae560ff81f73e0bbd05db8756aadd177ff7d"
+  },
+  "go_vet": "PASS",
+  "hosted_ci": "NOT RUN; explicitly pinned live build-output source test selected; static bundles unchanged as static operation proof",
+  "normal_seconds": 27.523,
+  "python_ci": 3,
+  "race_seconds": 29.479,
+  "remaining": [
+    "pair supervisor explicit live startup and signed control/wire lifecycle",
+    "post-freeze authenticated grant/revoke/exit; currently live raw control forced auditor/read-only",
+    "actual two-client live source+same gateway integration and selective proof",
+    "pending/late ACK/restart/rollback, clean install/GUI, physical acceptance separate",
+    "no live release/package claim for this build output"
+  ],
+  "scope": "actual independently running standalone Linux source in explicit serve-live lab mode; no gateway commission or app grant in live proof, no physical/pilot",
+  "snapshot": "local isolated source snapshot (absolute path withheld)",
+  "source_normal_sha256": "cd108311d3933f18313479aab73228b43b49cf21209f2b63c2c251213d6b85a1",
+  "source_race_sha256": "df264adab42d66a739d82fe493e29433d7a77ffbd3d1faae673fb7ebae722b56",
+  "static_backward_compatibility_seconds": 48.27,
+  "verified": [
+    "exact alternate canonical bootstrap and distinct public operator pins, candidate roster remains bounded",
+    "no durable roster before freeze",
+    "actual separately running source process begins HTTPS loopback pre-enrollment with pinned TLS and enrollment result signing public keys",
+    "real two-client mTLS, signed admin approvals and auditor refusal, no app Ready",
+    "before freeze signed ACP explicitly HTTP403, not transport failure",
+    "early freeze refused, authenticated freeze only after two verified identities, pre-enrollment endpoint closed and same source process emits source_ready with durable roster",
+    "control EOF terminates actual source; malformed profile/pins parser rejected",
+    "old static mode using updated source binary and original pair/gateway actual sibling stream continuity normal PASS"
+  ]
+}

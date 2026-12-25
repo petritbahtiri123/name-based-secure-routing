@@ -1,0 +1,124 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "working_candidate": true,
+  "profile": "opt-in isolated local lab only",
+  "predecessor_review_archive_sha256": "ca9d241ec0ab4695c41c57c8f927e2e9b2111d555b0622697eda1360abb7245b",
+  "tests": [
+    {
+      "name": "TestSplitMultiACPOutsideConfirmationV2",
+      "result": "PASS",
+      "subcases": 12,
+      "seconds": 5.945,
+      "notes": "Both owner directions: valid activation, late signed ACK after real signed target removal, invalid signature, elapsed original deadline, cancelled lease, missing commit store; unrelated third owner removed before outcome; duplicate request and pending status old deadline checked."
+    },
+    {
+      "name": "TestRetentionV2OutsideConfirmation",
+      "result": "PASS",
+      "subcases": 2,
+      "seconds": 13.97,
+      "notes": "Actual TLS 1.3/QUIC/HTTP2 fixture. Real pending successor probe denied by remote TLS error; both original streams delivered W pulse before source callback; valid signed/persisted acknowledgement then M after original deadline, later selective remote reset and Q on sibling with original identifiers; no excess application origin hits."
+    },
+    {
+      "name": "Exact TestSplitMulti CI selector",
+      "result": "PASS",
+      "pass_events": 92,
+      "fail_events": 0,
+      "skips": 0,
+      "seconds": 80.05
+    },
+    {
+      "name": "Focused race: outside confirmation + interleaved withdrawal",
+      "result": "PASS",
+      "seconds": 6.95
+    },
+    {
+      "name": "Joined outside confirmation race",
+      "result": "PASS",
+      "seconds": 14.736
+    },
+    {
+      "name": "Exact combined retention CI selector",
+      "result": "PASS",
+      "pass_events": 6,
+      "fail_events": 0,
+      "skips": 0,
+      "seconds": 27.724
+    },
+    {
+      "name": "Tagged go vet and default wirepeer tests",
+      "result": "PASS"
+    },
+    {
+      "name": "Focused CI Python selector + protected Linux selector tests",
+      "result": "PASS",
+      "tests": 8,
+      "seconds": 0.41
+    }
+  ],
+  "red": [
+    "Missing pending runtime",
+    "Missing explicit joined opt-in",
+    "Pending status disclosed successor deadline rather than old verified deadline",
+    "CI selector initially omitted new joined test"
+  ],
+  "not_run": [
+    "Live joined late ACK/revoke/expiry/source-v2 disposition",
+    "30 simultaneous source confirmations and out-of-order source recovery",
+    "Independent time/fault domain and gateway independently verifies anchor",
+    "8 hour and 64 stream pilot benchmarks",
+    "Hosted CI, physical devices, SPHERE, production"
+  ],
+  "limitations": [
+    "Cold renewable checkpoint reader does not restore live grants; v2 source terminal disposition/recovery not joined yet.",
+    "Legacy global source monotonic ordering is retained with an additional gateway apply-revision barrier; late/out-of-order confirmations fail closed. Source and gateway source-pin/anchor recovery still require explicit reconciliation. Pending slot bounded by registry capacity and no additional provider goroutines created; provider must respect context.",
+    "Local test callback is outside authority lock, not independent network deployment; live single original stream per fixture target, not proof of general 64-stream capacity.",
+    "No frozen protocol changes, capacity changes, commit, push or release."
+  ],
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_renewal_lab.go",
+      "sha256": "1bfd0b877c858f566fe9ed46fffafa5a2a88d03c12eac071e5329473195a3b64",
+      "bytes": 43619
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_multi_authority_lab.go",
+      "sha256": "626215a3b49d8b8148549d4bc3ebb37b62594947639cc5a137b330548d76c002",
+      "bytes": 13173
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_multi_renewal_lab.go",
+      "sha256": "0c77b0468b7b20c68a8c581c647d5d55b39336ac30debef4a4d4554711fb8976",
+      "bytes": 19215
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "sha256": "474314e165feb2196ca4b045da0b022f1fc348d7d64619c06ec8203942ff99b6",
+      "bytes": 30985
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_withdrawal_v2_lab_test.go",
+      "sha256": "527a49ac4abdf1c7fa53ee1d31b12f74c5617879b91a55d2282277b46ef20241",
+      "bytes": 18052
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha256": "df7bfc88c5d2872d6abdc7a274ee8b39ebcdb4c0d302608d23386811c43ac1dc",
+      "bytes": 53070
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_pending_v2_lab.go",
+      "sha256": "86685b721fdeed0ad49af09cb7d3dc7a0b775c31dc293c3acdb353343ba2d041",
+      "bytes": 5403
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha256": "29d62867cf03eba8b775785347de3a4f7156bfb67670e1a016f93c12f8ac1fba",
+      "bytes": 33434
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha256": "5dd7fd4e554a38b2d0a1b76049b78211efea304be42ce095dc2804295fc9faa7",
+      "bytes": 33507
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "profile": "compact-retention-v3 lab only",
+  "predecessor_backup_sha256": "35567cde38f41b996a5d0a576a3f1b456dae03046d7c311e5e1ba1439b60dbe2",
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_profile_v3_lab.go",
+      "sha": "33c0147892517d1c6f1592cced51ea2165306df806a9d68c2b3e977cc5c71daa",
+      "old": "11923a3584a6cc848874be066b955ad611bbad92c3cd0c19d2d8172e4c9ed7b6"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_profile_v3_lab_test.go",
+      "sha": "17529b83b2df9c889f128966fb8339eddbd2b7a0e72562967fa78873cc06d393",
+      "old": "554576fe72a73c8463b214f47b7b4a4f2a2270c6216154f84e3e982bfe1b853f"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_promotion_v3_lab.go",
+      "sha": "6f8f8571124fbcb3b043f7ebf857c9352914c880e8c6f35a83112f7d70919d41",
+      "old": "5c9ae4d371fdeec6dd62cb7aa601921ce3c24c83fec8f63ad97c0b6317220ea8"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_store_v3_lab.go",
+      "sha": "cece56e9646c10bc2520ddffb67b31d80c6c8e00bdc61c79882fee91601d31cb",
+      "old": "4e19edcb6c51ba26b5b9920a8744e7848e96796b7bb78a7bf1ef0778ef06e077"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha": "27ef88c49b78efe644909c8e7ce79d41c507c443c4a1d66289536a317e0fc9e0",
+      "old": "0f0fe10b879a923a095edea275c853222125959192856854e338a20fdd1cb9d9"
+    }
+  ],
+  "red": "Third synthetic promotion blocked by two occupied history slots, reproduced before correction.",
+  "pass": {
+    "synthetic_typed_transition": "three promotions; exact latest retry; old reference, pending, request, digest replay rejected; fourth remains blocked with all retired history retained; terminal preserves state",
+    "focused_go": "14 PASS including subtests 0.172s",
+    "focused_race": "14 PASS 1.811s",
+    "joined_actual_durable": "3 PASS 14.071s",
+    "joined_actual_provider_refusal": "3 PASS 13.306s",
+    "joined_race": "6 PASS 29.294s",
+    "legacy_model": "26 PASS 24.096s",
+    "vet_tagged_wirepeer_authority": "PASS",
+    "default_wirepeer": "PASS",
+    "python_ci": "8 PASS 0.48s"
+  },
+  "capacity": {
+    "logical_ceiling": 65536,
+    "terminal_revision_reserve": 32,
+    "owners_tested": 4,
+    "retired_slots": 8,
+    "latest_slots": 4,
+    "pending_slots": 4,
+    "terminal_slots": 4,
+    "high_byte_canonical_state": 16715,
+    "state_limit": 20480,
+    "signed_limit": 21504
+  },
+  "not_run": [
+    "actual three consecutive V3 ACP promotions",
+    "authenticated retirement/compaction release",
+    "V3 authoritative traffic >256 revisions",
+    "32-owner profile, 30-client actual V3, 64 authorized streams, 8h endurance",
+    "independent clock/fault domain",
+    "hosted CI, production, benchmark, physical device, SPHERE, push"
+  ]
+}

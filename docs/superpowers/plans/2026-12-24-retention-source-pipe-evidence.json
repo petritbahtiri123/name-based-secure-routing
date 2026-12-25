@@ -1,0 +1,57 @@
+{
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "details": "Independent executable provisions exactly two purpose-bound protected keys once; returns public pins only. Source generates/opens five other roles, slots 2/3 explicitly external, absent local retention key files; legacy open fails. Canonical private FIFO sequenced bounded source floor+expected anchor+challenge; source pin and signed exact floor verified, no clock-head pin or path, supervisor retains latest clock+anchor pair; verified source fresh readback, stale anchor rejected. Shared exact existing multi-policy scope domain factored unchanged; preflight detected missing domain hash and corrected helper. Hosted CI has exact pinned selector including both protections; not run.",
+  "file_sha256": {
+    "client/nbsr-go-client/cmd/nbsr-commissioned-independent-lab/main.go": "ba88239236ba899710a6d36d4b2ced6c2e06534c2772d370cacb6433ceee04b6",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_retention_independent_keys_lab_linux.go": "8277d16d6e4a953ce00308c5fc5da886bd545b510080a27a44c0f51103fd1e22",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_retention_source_pipe_lab_linux.go": "15174a41afcdab33e74784952dc40ec6ee0a571267eda6d4688f17ad17b7fcef",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_retention_source_pipe_lab_linux_test.go": "a546d141bb2c8534c3e6793a8f182ef2ffbdc51b91154f5e58a6ccad66b52175",
+    "client/nbsr-go-client/internal/authority/desktop_multi_policy_store_lab.go": "191dce05bd2fbddfc54ab75a70baebd538bc44395e150b35805394ac76add863",
+    "scripts/ci/check_linux_protected.py": "51f59f993948ce1d69808b0ba7161a2e58b3f6c3f71cff87be237aeae85e9095",
+    "tests/ci/test_linux_protected_ci.py": "32960893f1b7011ad2bd97e82ec5a06cbeb2565dda10e0b09a182f33ad6e170e"
+  },
+  "race_worker_sha256": "333fc71a678247d0112b109c4a9847ced7d189b3d20d0a0d9dec6f08bbeef9fa",
+  "red": [
+    "Missing component API compile RED",
+    "Initial scope mismatch because multi-policy domain hash separate from raw route hash; fixed shared helper without wire/state change",
+    "CI selector RED before expanded case"
+  ],
+  "remaining": [
+    "Actual separate source-live-independent mode with only five source private keys and paired supervisor routing source/gateway/independent private FIFOs; actual two-client mTLS and selective revocation",
+    "Explicit source/gateway durable restart and quarantine using external retained signed pair; no old session/access restoration",
+    "GUI/clean native packages and final local CI, no push until verified"
+  ],
+  "scope": "Same-host lab component: actual pinned standalone protected independent worker provision and private source-facing FIFO with real signed source policy store. Source+gateway standalone role integration/restart not yet verified.",
+  "tests": [
+    {
+      "name": "Actual independent provision, five source keys and bounded source proxy",
+      "result": "PASS",
+      "seconds": 23.53
+    },
+    {
+      "name": "Actual worker warm, cold and source trust regression",
+      "result": "PASS",
+      "seconds": 13.81
+    },
+    {
+      "name": "Independently instrumented role and both test harness paths",
+      "result": "PASS",
+      "seconds": 44.948
+    },
+    {
+      "name": "Multi-policy durable restart and existing runtime regression",
+      "result": "PASS",
+      "seconds": 2.514
+    },
+    {
+      "name": "Tagged vet",
+      "result": "PASS"
+    },
+    {
+      "count": 11,
+      "name": "Affected local Python CI selector",
+      "result": "PASS"
+    }
+  ],
+  "worker_sha256": "4727dbbee0d2be5feec78682d707b3a25bf127e7273508de0ecf353bc780d5ee"
+}

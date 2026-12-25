@@ -294,6 +294,9 @@ def build_release(repo: Path, ref: str) -> tuple[Path, Path, Path, str]:
         source = temporary_root / "source"
         extracted = temporary_root / "extracted"
         extract_git_archive(repo, commit, source)
+        license_path = source / "LICENSE"
+        if not license_path.is_file() or not license_path.read_bytes().strip():
+            raise ReleaseError("Missing or empty project LICENSE in the source archive.")
         inventory = build_inventory(source)
         if set(modes) != {entry.path for entry in inventory}:
             raise ReleaseError("Git tree and release source inventory differ.")

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import re
 import subprocess
@@ -33,6 +34,7 @@ def test_runtime_support_and_container_are_bounded_and_pinned():
     assert "[build-system]" in pyproject
     assert "[tool.setuptools.packages.find]" in pyproject
     assert f"FROM {PYTHON_IMAGE}" in dockerfile
+    assert "COPY LICENSE /app/LICENSE" in dockerfile
     assert "COPY constraints/runtime.txt" in dockerfile
     assert "--constraint constraints/runtime.txt" in dockerfile
 
@@ -145,13 +147,14 @@ def test_failed_release_validation_does_not_publish_zip(monkeypatch, tmp_path: P
     def extract(_repo, _commit, source):
         source.mkdir()
         (source / "source.txt").write_text("release candidate", encoding="utf-8")
+        (source / "LICENSE").write_bytes((ROOT / "LICENSE").read_bytes())
 
     def reject(_source):
         raise packager.ReleaseError("synthetic validation failure")
 
     monkeypatch.setattr(packager, "ensure_tracked_source_clean", lambda _repo: None)
     monkeypatch.setattr(packager, "resolve_commit", lambda _repo, _ref: commit)
-    monkeypatch.setattr(packager, "git_modes", lambda _repo, _commit: {"source.txt": "100644"})
+    monkeypatch.setattr(packager, "git_modes", lambda _repo, _commit: {"source.txt": "100644", "LICENSE": "100644"})
     monkeypatch.setattr(packager, "extract_git_archive", extract)
     monkeypatch.setattr(packager, "validate_extracted_source", reject)
 
@@ -162,3 +165,37 @@ def test_failed_release_validation_does_not_publish_zip(monkeypatch, tmp_path: P
     else:
         assert not archive.exists()
     assert not list(out.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("license_state", ["missing", "empty", "present"])
+def test_release_source_license_is_verified_before_publication(monkeypatch, tmp_path: Path, license_state: str):
+    packager = load_packager()
+    (tmp_path / ".git").mkdir()
+    commit = "b" * 40
+    expected = (ROOT / "LICENSE").read_bytes()
+    modes = {"source.txt": "100644"}
+    if license_state != "missing":
+        modes["LICENSE"] = "100644"
+
+    def extract(_repo, _commit, source):
+        source.mkdir()
+        (source / "source.txt").write_bytes(b"release fixture")
+        if license_state != "missing":
+            (source / "LICENSE").write_bytes(expected if license_state == "present" else b" \n")
+
+    monkeypatch.setattr(packager, "ensure_tracked_source_clean", lambda _repo: None)
+    monkeypatch.setattr(packager, "resolve_commit", lambda _repo, _ref: commit)
+    monkeypatch.setattr(packager, "git_modes", lambda _repo, _commit: modes)
+    monkeypatch.setattr(packager, "extract_git_archive", extract)
+    # No actual Docker process or dependency downloads for this packaging regression.
+    monkeypatch.setattr(packager, "validate_extracted_source", lambda _source: None)
+
+    if license_state != "present":
+        with pytest.raises(packager.ReleaseError, match="project LICENSE"):
+            packager.build_release(tmp_path, commit)
+        assert not (tmp_path / "dist").exists()
+    else:
+        archive, inventory, _, _ = packager.build_release(tmp_path, commit)
+        with zipfile.ZipFile(archive) as candidate:
+            assert candidate.read("LICENSE") == expected
+        assert f"{hashlib.sha256(expected).hexdigest()}  LICENSE\n" in inventory.read_text(encoding="utf-8")

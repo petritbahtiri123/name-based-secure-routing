@@ -1,0 +1,40 @@
+{
+  "base": "83f5c5b905c147836635eac3a757767ae1526354",
+  "predecessor_backup_sha256": "189bc150d5c3aaec1cd417b7f922464057d6435e3cda30e636e316c17fd0cdd7",
+  "scope": "explicit isolated lab v2 terminal evidence and historical proof; no automatic activation/admission or source recovery",
+  "results": {
+    "dedicated_v2_pass": 3,
+    "exact_multi_ci_pass": 79,
+    "exact_multi_ci_fail": 0,
+    "exact_multi_ci_skip": 0,
+    "elapsed_seconds": 73.713,
+    "race": "PASS",
+    "tagged_vet": "PASS",
+    "default_wirepeer": "PASS",
+    "hosted_ci": "NOT RUN",
+    "outside_lock_confirmation": "NOT IMPLEMENTED",
+    "actual_interleaved_traffic": "NOT RUN"
+  },
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_live_enrollment_lab.go",
+      "sha256": "fb4c3508314e41e69b823ff65fc7b4c668eaa4b0fcc80d187c528af41b18811b",
+      "bytes": 29006
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_withdrawal_v2_lab.go",
+      "sha256": "22d39f4790540468b31ac6fb17a549ed21ddeb26b3a541a1b15e349653fac254",
+      "bytes": 11752
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_withdrawal_v2_lab_test.go",
+      "sha256": "b9609d26d4e412bf92d1c060a0f9d6d485b913e2259bde0407e02193d424f95b",
+      "bytes": 9315
+    },
+    {
+      "path": "docs/superpowers/plans/2026-12-24-retention-pending-gateway-design.md",
+      "sha256": "46645fd625ea37b08f93081fffef4f56def67e40ffa780d165defcf66519c077",
+      "bytes": 11483
+    }
+  ]
+}

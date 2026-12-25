@@ -1,0 +1,47 @@
+{
+  "scope": "lab-only loopback, no benchmark, no physical, no SPHERE, no push",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "status": "PASS actual independent V3 renewal runtime using genuine issuer-signed fixture grants and source-role signed fixture outcomes; actual ACP source ledger integration NOT RUN",
+  "synthetic_prefix": "130 preceding signed pairs for unrelated terminal owners; not actual ACP renewals or proof of >256 actual live renewals",
+  "binding_revisions": [
+    264,
+    265
+  ],
+  "renewal_revisions": [
+    266,
+    267,
+    268,
+    269
+  ],
+  "normal_terminal_revision": 270,
+  "failed_or_late_ack_terminal_revision": 269,
+  "checks": {
+    "renewal_positive": "PASS both directions; real original P/M/Q bytes past old expiry, two issuer-signed successors, independently recomputed exporter, durable prepare+confirm, explicit pending credit1, target selective reset and fresh deny, sibling same-peer new origin after terminal",
+    "missing_ack": "PASS both directions; source failure never activates successor, target reset and credit/TLS deny; pending successor spent in signed terminal, sibling original past old deadline and new stream",
+    "late_ack": "PASS both directions; genuine signed source fixture ACK created before terminal, source callback revokes while control lock released; delivered ACK rejected, target reset, sibling original past old expiry and new use",
+    "exact_ci_renewal_selector": "PASS 77.450 s, 3 top-level 6 directions (12-second initial fixture grant)",
+    "race_renewal": "PASS 78.955 s, same 6 directions",
+    "prior_v3": "PASS 9.087 s and race 46.134 s, previous 5 top-level; repaired flaky static certificate fixture lifetime equal to original grant 180s crossing second, 4-minute certificate only for static branch; no grant or protocol change",
+    "prior_legacy_join": "PASS 28.195 s previous mandatory/stale admission test with 4 directions",
+    "vet": "PASS tagged/default wirepeer and tagged authority",
+    "ci_python": "PASS 8 staged selectors, 64 deselected 0.48 s",
+    "hosted_ci": "NOT RUN no push"
+  },
+  "limitations": [
+    "Source callback is fixture signing direct, not actual ACP HTTP2 or source durable policy CAS",
+    "No durable independent pin/time services or separate fault domain",
+    "No actual 256+ renewals; 32 owners/64 streams/8h and packaging remain",
+    "Missing source ACK pending requires signed terminal disposition, sibling data continues but one global pending control mutation serializes source decisions",
+    "Callback assumes cooperative context cancellation; no unbounded external callback execution introduced into production"
+  ],
+  "files_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_lab.go": "4dfe50a6633bb6171dea337748f1e729ba609dcaa7b778f473e1c51255aaa01a",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_gate_lab_test.go": "4b7e2fb87a33366a41474e853d06494c7889734d1823a828d4c854db8db43285",
+    "interop/nbsr-go-peer/wirepeer/stage11_live_enrollment_lab.go": "fb2ab29a6d442f4dac343ee13d6aa53ceea6a5c799dd156064418f3626d017e2",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_renewable_lab.go": "4af03eb8e6ce2abde74b22d133f880ec3e10415d9a1204e1b00eb2959c22b88d",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_renewal_channel_lab.go": "2f07e916aa8c77a227ecb4c8e51371f5bc5566f1cc4485fa0e66d410ca808b19",
+    "interop/nbsr-go-peer/wirepeer/local_application.go": "b5d81e14a4dd6cef56110f5aac1d7c767536b0cb303e784827cbc68cf5778867",
+    "scripts/ci/check.py": "097d1f7017ad6928e7458fd640c8f738075207f98e8fe199672152da108798ec",
+    "tests/ci/test_ci.py": "15acea21476b3b2b162f9a697e6dc685e66d33a24f5f5e0269da0ed9ede54c86"
+  }
+}

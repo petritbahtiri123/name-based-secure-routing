@@ -1,0 +1,67 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "remote_head": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "profile": "isolated two-owner actual V2 traffic plus V3 sidecar",
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_promotion_v3_lab.go",
+      "old": "4184a343683167d6ccd499aafbb003dad1cb38afe657e601cb6520b46bc6bf97",
+      "sha": "9032da787e8729f6cc3edc41e972050ccfe11e0f85f5667c7f86e8a90223e7d2"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_evidence_v3_lab.go",
+      "old": "430e5313dd1ce42741a82a15f7b4168eb30ea9c1142cf2cda723d66f1065755b",
+      "sha": "0de191349713e3b4fee56bb2034595fcc09ec3e1b599dcf1f8a3352630a80690"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "old": "e3417a508d2cd79c9360ea277e3367a47dca769b8dd36c47ce491214a5b43c5e",
+      "sha": "d0ac63f88801dcc4bb6f348e0733430f594df8d82d5e1746c52538ed28893953"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_compact_normal_v3_lab.go",
+      "old": "2f0c4b1a122bbad609cdbc7536b3afb1f7158742cb510c09c19345eddf80e0ce",
+      "sha": "97e0d96d58511ff73bfe5ef1bf4e4294b83bae882720592b38934ac17ecc5fff"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_compact_retire_cas_v3_lab.go",
+      "old": null,
+      "sha": "8105e887d2640789624ad49c1ff43b44242f9b39041841e8e7c44b4dd52a00ee"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "old": "00c70b81ed97ff901f8d76d57bd09b5924228d88ede6dc5c07a5a5ae501b2858",
+      "sha": "974bd63800a529a715599297f5cca31c6ab1d80cedf343ca9c41db36429a040f"
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "old": "aec692f7f979f48527bfaf34483928e7a7c068ab82da3d66557cef77b382d78a",
+      "sha": "d11bdc947d6293dc2700e3e7f11698d5000bbc9745f80be0384817f813428728"
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "old": "d6439347e042fcfa181fd4d0d1c1b587a3855604e14082f3c9c11825b31cca5f",
+      "sha": "4c271886c4ea565873fb48a177d69fb3d1c2bfda2079be717ea8e08fd5d5aa5d"
+    }
+  ],
+  "predecessor_backup_sha256": "efafebc1c57b9510418be9b02c2936b0c38e34855084650f7771b3338693d25f",
+  "red": "both unified target orders failed before integrating retired journal 28.083s; source sidecar expected prior mismatch between third and fourth",
+  "pass_results": {
+    "actual_unified_final": "3 PASS 45.789s",
+    "race_final": "3 PASS 61.993s",
+    "race_prior_with_replay_negatives": "3 PASS 60.506s",
+    "actual_old_normal_and_synthetic_CAS": "6 PASS 13.617s",
+    "actual_old_lost_retirement": "3 PASS 29.998s",
+    "focused_wirepeer": "19 PASS 0.483s",
+    "tagged_authority_wirepeer_default_vet": "PASS before final test-only public child extension",
+    "staged_python": "8 PASS 0.46s"
+  },
+  "actual": "One signed two-slot bounded source journal from genesis to revision19 (sequence38) with 17 normal transitions and two retirement transitions, no separate per-owner record in unified path. Source normal preview verifies old pinned signed gateway and exact replay commitment/records; missing/wrong prior/replay dir rejected. Both owner orders: valid normal candidate source store unavailable before signature return, prior untouched, actual promotion rev3 durable then source confirmation lost and pending independently recovered, public child before activation, exact repeat read-only. Same journal actual first retirement prepared source storage unavailable before signature, prior untouched; exact retry persisted and actual gateway publication confirmed lost, separate public child verifies signed source pending and replay, recovery advances exact candidate. Both retirements revision15 seq30, no pending; fourth actual ACP renewals both original connections after retirement revision19 seq38, replay count2/root preserved, target reset/denied, unaffected original W/W/W/W/M/Q sibling, exact origin receipts. Legacy fixture mode preserved.",
+  "negative": "Wrong source ACK/prior/candidate/CAS pin/readback, missing/tampered expected replay context, source signing storage unavailable prepublication; exact staged candidate cannot recover before publication, prior pin must fail after. Quarantine on normal callback loss, only explicit independently expected exact candidate recovery clears. No normal or retirement CAS expected-pin zeroing on failed prepare. Old fixture create-only paths preserved.",
+  "not_run": [
+    "actual authoritative V3 gate beyond legacy revision256; V2 remains traffic authority",
+    "independent durable external source pin service/time/fault domain",
+    "30/64/8h actual and package upgrade rollback",
+    "hosted CI; no push"
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "remote_head": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "profile": "lab only",
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_profile_v3_lab.go",
+      "sha": "d4a8edc82bb34691224a8bdddd827e365075f9146cacf70fe23c097204c0fcc8",
+      "old": "7a0c6372828b4e15adf077c476bb7bda34a68e01e2bab8fca27d24a548ca5f73"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_promotion_v3_lab.go",
+      "sha": "e299d8f3c279229d521746d712965f24bc724c5a4dbffbeffcf41de304200ead",
+      "old": "b87fec9fb902d725cd861d13c072d2383974e5cdcb4580caefde8a4701ebcded"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_retirement_v3_lab.go",
+      "sha": "9d6574f09eda4b9d3ef19be82172300ffd67a8ac16b1699b92c3229126c3c380",
+      "old": "8c799f31e7e0d51333e69fc5353822aaf6161308c4baec1d038aeed5945d722d"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_replay_v3_lab_test.go",
+      "sha": "e272b6f5a70a40c9c3162d99ebf3bb3ffd9f384744edb8d765a86a7f9c0ce715",
+      "old": "3663d413a2f0425f90aeb1b126ae5a23eba0ffe722baa5f32eb7daa4e01c93c1"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "sha": "f060191864f57093977916dd1a12067af440b8173819245adaf4a6c40a0be929",
+      "old": "c59700fb7bbd2abf164b8cf08d82574941f4052832cb47b91a6dc9b3064d22ec"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha": "716b89831bb9aaf943684afe2d593c83780ca66e28b354ecb86b1d4b91952116",
+      "old": "09658f5f9e5cfcb60ef0d35f7cdc1ec71031ff2356f36ecb4d3dc109e9cd7805"
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha": "8c5441f42de2d52d706a5216bf4383e90d9e9f4e4d1ce1beb2b160c064f495b5",
+      "old": "1d4854188c03e2065a98e355e5f58352ce4258e7982c6edf9cfeff54bff7d87d"
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha": "315fd4713863940271b0d516548add63a39f8f8086ecf47685209d648db19f40",
+      "old": "c9b06e2702357a655c2b8ada66ac82c746e2314d9b96f412cdd3f3911ea77ef8"
+    }
+  ],
+  "predecessor_backup_sha256": "b05e8f89f0ec9da51f2c988ec4b849bf8db8981ac70a659c937e619d3edeecb4",
+  "red": "new actual atomic retirement test performed actual three rounds but zero confirmed retirements, both orders failed 28.473s",
+  "pass": {
+    "focused": "18 PASS 0.377s",
+    "race": "18 PASS 3.081s",
+    "actual_atomic_retirement": "3 PASS 27.919s",
+    "actual_atomic_race": "3 PASS 35.752s",
+    "actual_prior_durable": "3 PASS 14.081s",
+    "actual_prior_refusal": "3 PASS 13.256s",
+    "vet_both_tagged": "PASS",
+    "default_wirepeer": "PASS",
+    "python_staged": "8 PASS 0.45s"
+  },
+  "actual": "2 orders, two genuine oldest typed retirement records at revision15 per run after six real ACP promotions, gateway chosen nonce and actual source signed floor/current row, independent source prepare exact proof and exact prospective replay commitment, first provider refusal preserves old signed bytes, next fresh retry succeeds, source expected pin updates only after signed checkpoint+ledger readback and current source floor recheck. 8 genuine retired ref cross-owner reservation attempts denied per run before signer; both original session/stream remained, target remotely reset and sibling unchanged, 2 origin receipts. Cold public-only child reads new revision15 with signed replay root. No V3 authority granted.",
+  "limits": {
+    "state_high_byte_zero_replay": 16893,
+    "checkpoint_limit": 20480,
+    "signed_limit": 21504,
+    "replay_max": 21834
+  },
+  "not_run": [
+    "fourth actual promotion after prune",
+    "confirmation loss after publication / source pending durable recovery",
+    "authoritative V3 >256",
+    "independent time/fault domain, actual 30/64/8h, packages and pilot",
+    "hosted CI for candidate; no push"
+  ]
+}

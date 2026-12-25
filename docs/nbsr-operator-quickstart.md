@@ -109,3 +109,40 @@ process binds only to loopback and uses two synthetic items. The proof checks
 the JSON bytes and an origin receipt on authorized access, no receipt after
 the grant is removed, and shuts down the application and gateway. No existing
 application, firewall, or system DNS settings are changed.
+
+## Interactive command help
+
+Both the development terminal and the isolated desktop administrator shell accept
+`help COMMAND` and `COMMAND --help` for supported commands. The result describes
+usage, purpose and an example without calling the worker or starting a lab.
+For example, `help grant`, `grant --help`, and `help get clients` (multi-client
+admin) show the exact command for that shell. `help lab-resolve` describes the
+local `.test` service options in the development terminal. Authenticated recovery
+operators can request `help recover request`, `help recover approve`, or
+`help recover execute`. Help does not change RBAC or provide application access.
+### Multi-client operator workflow (isolated lab)
+
+- The client enters a declared device name and requesting user (1-32 printable ASCII characters), then requests access. These are display claims, not trusted identity. IT confirms the requester independently against its roster or a known channel.
+- `pending` lists claims, stable handle and redacted fingerprint, 12 rows per page. `pending 2`, `get clients 2` and `get clients 3` page through a bounded registry (2-32 devices). Handles B-Q are retained; higher slots use D017-D032. Duplicate claimed names remain separate devices.
+- `status B` displays the full fingerprint for that targeted pending request. Compare it with the full fingerprint independently provided from the client; do not infer identity from its label or IP. `approve B <CODE> <FINGERPRINT>` requires the exact full fingerprint and one-use code. No approval grants application access.
+- `grant B service.example --ttl 30s` is an explicit short lab grant (1-180 seconds; default up to 180 seconds; never beyond credential expiry). `status B` shows the effective deadline when granted. `revoke B` terminates that grant only.
+- `group assign B finance` assigns one explicit lab group to an already enrolled, ungranted device; no application access follows. `get groups` lists group counts. `grant-group finance service.example --ttl 30s` issues independent grants for eligible previously ungranted members in one signed snapshot, preserving existing grants and skipping terminal revoked/expired devices. `revoke-group finance` revokes only current grants of that group. Group assignment is not an identity or a durable group policy.
+- `help grant`, `grant --help`, `help approve`, `help pending`, `help group assign`, `help grant-group` explain usage and examples. The recovery role has `help recover request`, `help recover approve` and `help recover execute`.
+
+Claimed names, full fingerprints and pairing codes are not recorded in mutation audit or diagnostic exports; GUI diagnostics may retain the redacted fingerprint prefix. The lab is disposable: persistent eight-hour entitlements, authenticated short-grant renewal, durable overlapping per-service group policy, and production inventory remain separate planned capabilities. The 32-device capacity is a synthetic lab limit, not an ISP capacity measurement.
+
+### Durable ACP administrative deadline (separate single-device synthetic fixture)
+
+The authenticated local durable ACP controller accepts `grant C <commissioned-service> --ttl 8h` (canonical whole seconds/minutes/hours, 1s–8h), plus `help grant` / `grant --help`. `status` displays the administrative expiry separately from the signed grant/credential state. This command is **not** the disposable multi-client shell's `grant` syntax: that shell still accepts 1–180s. Approval alone never grants access. An admin deadline does not extend a signed RouteGrant, credential, policy, gateway context or session. An already commissioned route whose exact grant expiry exceeds the deadline is denied; the lab does not shorten or rewrite its signed intent. On restart, uncertain permissions are withdrawn and issued grant revocation awaits the exact gateway receipt. Automatic multi-device long-duration renewal and continuity of the original stream across successor grants are not implemented. Do not report eight hours of live access or pilot readiness based on this fixture.
+
+### Channel reauthorization experiment
+
+The new separate loopback-only Go lab profile is exercised by `TestSplitMultiRenewableOriginalStream` and `TestSplitMultiThirtyConcurrentRenewals`, under the existing tagged multi-client test selection. It is not an operator command or a packaged-desktop flag. Its private authenticated control and signed receipt reauthorize an original connection, without replacing its stream on ordinary expiry. The 30-peer and two-renewal synthetic tests verify continuity and selective termination. The existing shell and frozen protocol remain unchanged. Eight hours of continuous real-client access, automatic refresh, durable multi-device authority, multiple channels and session rotation remain future work.
+
+#### Automatic renewal worker checkpoint (experimental loopback only)
+
+The native multi-client test worker now supports `NBSR_MULTI_LAB_RENEWAL=1` only together with the explicit loopback fixture. It never enables the private routed GUI profile. It renews the original held stream using pinned mTLS, signed receipts and the previously verified expiry, without reconnecting. In an isolated Linux process proof two clients renewed at least twice, then selective revoke terminated only one; partial HTTP/2 acknowledgement replay and invalid acknowledgement cutoff passed. Linux executed and Windows cross-built; packaged GUI and 8-hour operation are not verified. Do not set this flag on a private routed deployment. Existing commands and frozen wire profile are unchanged.
+
+#### Renewable loopback controller checkpoint
+
+In the explicit synthetic loopback profile the client can now check the service, open additional application requests, and hold a stream on one verified renewable channel. Two independent real HTTPS controllers passed both directions of revocation, including a delayed successful Check arriving after a newer deny; it cannot restore the GUI indication of access. The gateway remains the authority. Current lab limits: one epoch (48 spent slots, no implicit refill), four simultaneous streams, no hidden reconnection. 30 automatic clients were also verified across two refreshes. Existing routed/default GUI profiles do not enable the renewal profile. This is not native physical GUI installation, eight-hour operation or pilot authorization.

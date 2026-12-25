@@ -1,0 +1,51 @@
+{
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "details": "New fixed explicit private-FIFO role; canonical bounded sequenced frames, preloaded protected keys before ready, exact ELF+inode+SHA descriptor pinned and exec; controller verifies signed exact anchor and durable clock record, source floor and monotonically advancing sequence/interval; caller cannot submit requested clock head. Controller pins retained outside source storage in test memory. Wrong binary digest and stale source/head refused, cold worker reopen fresh readback succeeded; copied older state explicitly denied under latest retained pair. No network listener; control path only.",
+  "file_sha256": {
+    "client/nbsr-go-client/cmd/nbsr-commissioned-independent-lab/main.go": "2bda3a96b4e912c264b21d8b39578326705d4c4e18fdee59fbd3305a7c3d3946",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux.go": "985a2056b12b2565e1c9e6802b1bfc48804096f55582e1a8fd5eb967e58fa345",
+    "client/nbsr-go-client/internal/authority/desktop_retention_clock_store_lab.go": "3a925a3219fd7bedb7d189b00e837df56a766bda7ca4403ee23584f2680ab00d",
+    "client/nbsr-go-client/internal/authority/desktop_retention_independent_lab_linux.go": "4e28516234c5310967ccc2d9bc981fa4f09926020ee9c603b72381079671103b",
+    "client/nbsr-go-client/internal/authority/desktop_retention_independent_worker_lab_linux.go": "7a1fa790aad47e7e335b87c75f28026c3074532a3ae73a6ebb942b321cdc9a26",
+    "client/nbsr-go-client/internal/authority/desktop_retention_independent_worker_lab_linux_test.go": "fa28833e17da5c3ac2a5681a6c6c3ad3d3bb716133da36fc8ce9fafffc59eb41",
+    "scripts/ci/check_linux_protected.py": "cefef3f6f1e39c46f7033b29f8b243a148149eb65baa717a298db597bd590e6c",
+    "tests/ci/test_linux_protected_ci.py": "2e6ef91152e967c8fe6044bf391b583fd0640d588c656a36b6ffa57959de5bc7"
+  },
+  "limitations": [
+    "Only worker restart, not source/gateway recovery. Hosted CI NOT RUN.",
+    "Trusted holder in same-host process memory; real independent persistent holder outside rollback domain and physical trusted UTC still required.",
+    "Explicit remote source trust adapter and source/gateway role integration then cold source recovery, native GUI/installer, final checks."
+  ],
+  "race_worker_sha256": "b9076b00d196b0b5ac311f2054a4bd7f5b39b0688bc1f8816eda291fb4821166",
+  "red": [
+    "Missing startRetentionIndependentClient compile RED; protected CI test missing exact worker selector RED fixed."
+  ],
+  "scope": "Actual pinned standalone same-host protected independent role worker and controller; no source/gateway runtime integration, physical independence, or persistent source recovery claim.",
+  "tests": [
+    {
+      "name": "Actual pinned standalone role, warm advance and cold worker reopen",
+      "result": "PASS",
+      "seconds": 14.086
+    },
+    {
+      "name": "Independent race worker and harness",
+      "result": "PASS",
+      "seconds": 16.852
+    },
+    {
+      "name": "Durable clock, prior protected test child, old launcher pin/stale root regression",
+      "result": "PASS",
+      "seconds": 36.347
+    },
+    {
+      "name": "Tagged vet authority and new command",
+      "result": "PASS"
+    },
+    {
+      "count": 11,
+      "name": "Python affected CI selectors",
+      "result": "PASS"
+    }
+  ],
+  "worker_sha256": "9b9afcb67ce234a7fae93f3bb13d7bf1834355d376faa1c5c3c5df90de3869a1"
+}

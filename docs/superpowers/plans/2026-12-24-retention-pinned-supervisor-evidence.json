@@ -1,0 +1,51 @@
+{
+  "scope": "isolated Linux same-user non-test role-pair supervisor implementation, exercised by existing real QUIC test harness with exact extracted binaries. No standalone supervisor executable or live enrollment/pilot yet.",
+  "base": "83f5c5b905c147836635eac3a757767ae1526354",
+  "files": {
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux.go": "1c2120f5a41fcee560e450708bcfcb47a400f6d5691b95fcbc4d826977dbf0de",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux_test.go": "948cc1643c5a14b800f637ceb6d4fc2eacdc6d8cc87f0e0dbc5f887f0f71ab8e",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "3daa4c1102dd8c4f93779efad2ca922dd8ac6911336b5920eade3f38b09f6044",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gateway_process_lab_linux_test.go": "6bd02e966072c5f111b8b18743733f857064724b78dfdf55f0fba8a505608853",
+    "scripts/ci/check.py": "5977b9311106dc2a13f3f62dc6f25c174c4e844e84e4e0a5a1503ffd173f06f6",
+    "tests/ci/test_ci.py": "58f832ceecf9c26176e50d53776c919731993643d09ace2f7388e5f487fda0e4",
+    "scripts/ci/check_linux_protected.py": "f95f091cb4b3cbe0f95f18f5f32ec34ba6bba700ecbc272179659beb9f9e7c00",
+    "tests/ci/test_linux_protected_ci.py": "b7a13681eaa0ab097350d208ef53216bf1d5710e0a3fa0be9e1261966cf0da88"
+  },
+  "role_pins": {
+    "source": "80634052088a9988a3d16bb128ae68fa0b38d91b71fa5ecfa0bf1b4e8f8e6625",
+    "gateway": "e5af91fb642f3c5c6d14ba1899bbe02b2dce77d7b1d8dd684bf13919a2760b02",
+    "source_race": "6e76d6d20b02937e0c162535b4ce42ee9014b844fd4e8f39642f0430f1bb96b6",
+    "gateway_race": "29a6b5197f62db4b7875ab76f68653214a43308393d7143539bc3e8b0a0fed8a"
+  },
+  "assertions": [
+    "open exact private regular ELF worker with anchored directory, no symlink or other write permissions, externally pinned SHA and execute same descriptor via proc fd; no ambient secrets",
+    "separate create-only provision, distinct seven source and two gateway public pins, exact source/gateway ready and gateway PID/cert validation",
+    "one shared gateway, private source and supervisor pipes, bounded canonical records and seq; context-cancelled child cleanup/wait",
+    "two actual clients real selective revocation both directions including original unaffected stream, successful new same-channel application, source final readback; normal and race",
+    "wrong/missing hash/path/role/public permissions/symlink/stale/shared root denied",
+    "actual invalid gateway origin partial startup both owned roles exit; actual source process killed while both original streams active (before successor confirmation) pair cancels and both owned roles exit; no selective-revocation claim for process death",
+    "protected CI now builds both roles, computes explicitly clean Git input-tree inventory pin, creates independent role archives, verifies and create-only extracts private workers; both directions and two fault subtests required PASS (hosted NOT RUN)"
+  ],
+  "results": {
+    "red": "undefined pinned worker API; CI test failed because bare build output rather than verified extracted role",
+    "pin_unit": "PASS 0.004s; expanded stale/role checks PASS 0.006s",
+    "normal_first_seconds": 48.543,
+    "normal_reverse_seconds": 48.009,
+    "race_first_seconds": 55.12,
+    "race_reverse_seconds": 54.941,
+    "partial_gateway_seconds": 22.21,
+    "source_death_seconds": 26.28,
+    "source_death_race_seconds": 31.205,
+    "legacy_exact_ci_seconds": 42.248,
+    "tagged_vet": "PASS",
+    "python_ci_and_package_tests": "20 PASS 0.71s",
+    "workflow_validator": "PASS local only"
+  },
+  "remaining": [
+    "standalone supervisor CLI/verified package launcher invoked by trusted local bootstrap",
+    "actual live mTLS enrollment and external authenticated operator RBAC",
+    "pending/late ACK recovery, restart/upgrade rollback, physical Windows/Linux GUI",
+    "no hosted CI/pilot/push/release"
+  ],
+  "pilot_authorized": false
+}

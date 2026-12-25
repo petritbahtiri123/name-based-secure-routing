@@ -1,0 +1,51 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "remote_head": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "profile": "lab only; actual V2 traffic and V3 sidecar source journal",
+  "files": [
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_compact_source_cas_v3_lab.go",
+      "old": null,
+      "sha": "383094f000b32d12f1a46b984e83427e7a4849c4eba186a9045d31b7aa76bbaf"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_compact_source_cas_v3_lab_test.go",
+      "old": null,
+      "sha": "702d6b279d05b148c5f2bdc004b991be9183a79a748cc5c2096191e6d6411c48"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "old": "72abc89a31402d5799bc7599e3e158a0f787471f0f294f0eb4f52fc2a50f189c",
+      "sha": "f932526bc9f4edfb7f0f736bdd89c2199d2362d186bbb82a81c2ec38571e684b"
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "old": "8a1d8a60de7d69c78231e4aff77133c29a96636068fdb69b59844584602ef948",
+      "sha": "e5548ad986e6737807bc92300294e0cd82cfbb30cad039bd1d2e005c2b92f5a8"
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "old": "a07c8c749458129a1f8d434e33eb279c6c3aac46d3bf3bcafe1b1453c4aa86db",
+      "sha": "36bbdf6bc315d5182d096abc77966b2c87459837bc93f2bc9511847fa6def291"
+    }
+  ],
+  "predecessor_backup_sha256": "6036b6e54d7290fe1b02d8030fd89cee36b95e8e1a7b84d0d65fbd575266f677",
+  "red": "new synthetic CAS test failed to compile before implementation",
+  "passed": {
+    "exact_final": "5 PASS 28.791s (2 focused, real parent+both directions)",
+    "race": "5 PASS 37.059s",
+    "prior_fourth": "3 PASS 44.999s",
+    "authority_tagged_vet": "PASS",
+    "staged_ci_python": "8 PASS 0.47s"
+  },
+  "actual": "First actual retirement bootstraps from exact independently expected signed gateway checkpoint/state; before candidate signature returns, signed source state and exact pending slot persisted and read back; after lost gateway confirmation, public child validates exact external source CAS pin, prior gateway and pending owner/record/candidate state; source rechecks actual row/floor under source lock before advancing accepted, duplicate exact confirmation no mutation; both actual retirements end sequence5, signed accepted revision15, no pending, two fixed slots, target remote reset and original sibling intact. Existing create-only per-owner witness retained for regression, not yet replaced by journal.",
+  "synthetic": "four successive prepare/confirm operations rotate 2 slots; competing same prior CAS one winner, stale/duplicate pending rejected, wrong readback refused, exact repeated confirm read-only; signature refusal after staged slot preserves prior, exact retry only, altered orphan refused, confirm signing refusal preserves pending, public-only reopen rejects wrong profile/key/pin/tampered state/confirmed slot.",
+  "bounds": "source signed state <=8KiB, two fixed <=64KiB slots, lock; bounded one atomic temporary at a time; sequence <=131073, accepted revision <=65536; exact external state pin never recovered from mutable disk; source CAS pin still externally retained in fixture memory, not independent physical storage.",
+  "not_run": [
+    "reserve/promote durable CAS; normal signer prior advanced before durable gateway readback",
+    "actual source restart with ongoing sessions",
+    "actual V3 authority beyond 256",
+    "30/64/8h new V3 and independent time/fault domain",
+    "packaging; hosted CI; no push"
+  ]
+}

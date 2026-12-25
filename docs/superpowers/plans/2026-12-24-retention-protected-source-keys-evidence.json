@@ -1,0 +1,63 @@
+{
+  "scope": "same-host Ubuntu isolated pre-enrolled fixture, no GUI/physical/pilot",
+  "base": "83f5c5b905c147836635eac3a757767ae1526354",
+  "source_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_keys_lab.go": "7b0db4a3cee990cb898a34b6e57a685b4f2478b0d750e0356dbf193b578511e1",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_keys_lab_linux_test.go": "a7bfb440b64a916468bc5aa805aec7dc466b21e90f63b586c3393a6af26df814",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_worker_lab_test.go": "ea802bfa4831c6a0135f52ea40d730e58c590abbf587709b2df5ac18dec9d64f",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "c00c76a12264980d789b0a0d354429e0065bfccc1c6bfb705220cef230ee99cf"
+  },
+  "result": "PASS",
+  "normal": {
+    "key_role_reopen": {
+      "status": "PASS",
+      "seconds": 36.809,
+      "negative": [
+        "duplicate provision",
+        "wrong pin",
+        "swapped pins",
+        "swapped protected role blob",
+        "missing file no recreation"
+      ],
+      "plaintext_seed_absent": true
+    },
+    "process_gateway": {
+      "status": "PASS",
+      "cases": 5,
+      "seconds": 152.178,
+      "both_selective_directions": true,
+      "original_sibling_stream_continued": true,
+      "negative": [
+        "sequence replay",
+        "duplicate field",
+        "wrong profile"
+      ]
+    }
+  },
+  "race": {
+    "status": "PASS",
+    "cases": 2,
+    "seconds": 95.546
+  },
+  "unprotected_fixture_regression": {
+    "status": "PASS",
+    "cases": 10,
+    "seconds": 42.02
+  },
+  "tagged_build_vet": "PASS",
+  "first_combined_attempt": {
+    "status": "TIMEOUT",
+    "seconds": 150.082,
+    "reason": "elapsed test harness timeout during fifth protected child startup; rerun with 300s overall limit passed; per-case 55s unchanged"
+  },
+  "host_security": "user-scoped OS credentials; source provisioner produces only public pins; source worker reopens exact roles; gateway key distinct; no raw fallback in opted-in mode; same OS account/fault domain, not privilege-separated deployment",
+  "not_run": [
+    "packaged worker binary",
+    "live enrollment",
+    "physical",
+    "independent fault domain",
+    "Windows runtime",
+    "upgrade/rollback",
+    "hosted CI"
+  ]
+}

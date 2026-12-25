@@ -1,0 +1,90 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "working_candidate": true,
+  "profile": "lab-only compact V3 typed evidence publisher alongside actual V2 gate, provider fault before typed activation",
+  "predecessor_review_archive_sha256": "fed226c3b0214b814464987ea5e14537db31441ab298abead6479e65d4ec8d3f",
+  "tests": [
+    {
+      "name": "Exact actual joined V3 promotion provider failure selector",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 13.573,
+      "notes": "Both target orders. Real source ACK and valid signed V2 anchor proof verified; target V3 pending privately persisted. Source anchor role verifies exact signed gateway proposed V3 promotion and its own previous pin/rev, deliberately refuses response, no head advance. Gateway detects provider failure before write; target signed pending survives, exact CP/head bytes and source/gateway/clock floor unchanged, no accepted typed state and no V2 target ACK. No preemptive fixture revoke. Actual target HTTP403/retry, old/candidate explicit fresh denial, original target QUIC remote reset, sibling ORIGINAL W/M/Q and two origins. Other client completes actual V3 promotion, independent source-held compact head, public-only child exact signed state revision4; source V2 terminal expiry recovery administrative intent only, no grant restoration."
+    },
+    {
+      "name": "Actual joined promotion provider failure race",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 14.693
+    },
+    {
+      "name": "Exact prior positive durable promotion selector",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 14.101
+    },
+    {
+      "name": "V3 store/profile/anchor/typed transition/byte reserve regression",
+      "result": "PASS",
+      "pass_events": 14,
+      "seconds": 0.164
+    },
+    {
+      "name": "V3 store/transition/anchor race",
+      "result": "PASS",
+      "pass_events": 14,
+      "seconds": 1.764
+    },
+    {
+      "name": "Tagged vet authority/wirepeer and default wirepeer",
+      "result": "PASS"
+    },
+    {
+      "name": "CI Python selector + protected Linux checks",
+      "result": "PASS",
+      "tests": 8,
+      "seconds": 0.46
+    }
+  ],
+  "red": [
+    "New joined failure case initially rejected by old fixture validation; GREEN after actual verified provider rejection sequence.",
+    "Dedicated CI selector absent (KeyError)."
+  ],
+  "limitations": [
+    "Target V3 pending is retained after provider refusal; actual terminal V2 gateway/source proof verified separately, not V3 terminal history release. V3 actual data-path activation and >256 remain unimplemented.",
+    "Existing V3 history slots currently include latest accepted and one older accepted record; discovered liveness issue: with two slots full after A->B->C and no permission to release pair A/B while B is still authoritative prior, third C->D cannot be promoted. Must separate current accepted record from two retained retired-history slots before authenticated release, remeasure bounded bytes with full four-owner terminal reserve. No unsafe release or global cap increase.",
+    "Same-host synthetic signed roles/time, not independent domain or physical UTC; no actual 30/64/8h, packages, hosted CI, production, SPHERE, benchmark or push."
+  ],
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_store_v3_lab.go",
+      "sha256": "4e19edcb6c51ba26b5b9920a8744e7848e96796b7bb78a7bf1ef0778ef06e077",
+      "bytes": 13746
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_promotion_v3_lab.go",
+      "sha256": "5c9ae4d371fdeec6dd62cb7aa601921ce3c24c83fec8f63ad97c0b6317220ea8",
+      "bytes": 14161
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "sha256": "ac5659522019ea25b5aead62c82ca406bccea6dbe4407a3c73c7117d0ebded71",
+      "bytes": 44014
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha256": "0f0fe10b879a923a095edea275c853222125959192856854e338a20fdd1cb9d9",
+      "bytes": 72014
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha256": "21e2d209472d0e21cb89473f986d00b7e2c7522e88dba797d80391620323561a",
+      "bytes": 38132
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha256": "bf3ac8cdb3762d695b633c6ebc1c7a69f20d2d631588097f97d95f6cdddb45d4",
+      "bytes": 38443
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "scope": "isolated actual HTTP2 ACP and QUIC loopback only; distinct signing roles same process; fresh public-only child verification, not independent physical time/pin services; no physical user endpoint/SPHERE/benchmark/production/push",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "status": "PASS actual ACP missing ACK prepared and committed late signed ACK both target orders; durable source expectation recovered before exact terminal CAS",
+  "checks": {
+    "prepared_missing": "actual ACP Renew Prepared row, source never confirms; source signed expectation persisted once with exact verified gateway applied pin, no ACK; gateway fails target closed, explicit source admin withdraw and signed terminal both digests, source reopened before confirmRenewalWithdrawal",
+    "committed_late": "actual ACP Renew source durable confirm + signed current floor and anchor readback, source signed exact expectation committed, valid source outcome signed before explicit source/gateway terminal inside released source callback; late outcome rejected, source reopened before confirmCommittedRenewalWithdrawal",
+    "transport": "both directions per case; sibling actual renewal, original M after predecessor expiry, target remote reset/explicit same-peer fresh credit denial/fresh TLS denial using valid successor; sibling original Q and new same-peer PMQ, exact 3 origins before source reopen, no reconnect",
+    "source_recovery": "create-only source-signed record exact profile, gateway applied signed proof, source floor, row revision and lineage. Fresh public-only child reads records and verifies exact signed terminal checkpoint without private keys. Wrong record hash/owner/gateway pin/signature, tampered record recomputed hash and repeated CAS rejected. Actual source reopen quarantine, terminal CAS target stays revoked, ambiguous prepared pair retained, committed previous/current retained; sibling source issuance quarantined only after actual live sibling proof.",
+    "time_floor": "first run correctly failed on invalid generation floor because source reopen combines time observe and quarantine as two source revisions. Now observed and retained time floor before reopen, same sampled time for quarantine CAS, separately retained each next signed revision; no weakening/floor skipping.",
+    "normal": "PASS 43.750s, four directions; two top-level tests",
+    "race": "PASS 49.060s, four directions including public reader subprocess",
+    "positive_and_scale_regression": "PASS 43.308s (previous genuine joined and 130 real renewals both directions)",
+    "legacy_joint_regression": "PASS 27.619s prior mandatory/stale 4 directions",
+    "vet": "PASS tagged authority/tagged and default wirepeer",
+    "ci_python": "PASS 8 staged selectors, 64 deselected 0.49s",
+    "hosted_ci": "NOT RUN no push"
+  },
+  "remaining": [
+    "Bounded 32-owner profile, 30 actual simultaneous clients, 64 active streams, 8h actual; no production readiness claim.",
+    "Independent time/pin/fault domains separate from shared test host remain unverified.",
+    "Stage4 packaging clean upgrade/rollback and Stage5 independent validation."
+  ],
+  "files_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_lab.go": "5b1c56f3d3a82c17d1c1824912d446fe5fd3924dcba91d9d9059f0565ba6dd34",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_joined_lab.go": "d52acdc65b2936a8f41dac5bc1fe1549d9392354a2584e5d4fee1229dbf4d72e",
+    "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go": "5060292665876da2d52ad1107a87463648dac2479f15d977a9b7816cc0ea048d",
+    "client/nbsr-go-client/internal/authority/desktop_authority_v3_source_expectation_lab.go": "b1d6de10f2abfb40c05516a99c0f8cc077f4169dfe3bf154d16b4a6c28912ddc",
+    "client/nbsr-go-client/internal/authority/desktop_authority_v3_source_expectation_lab_test.go": "c4d0ed6f5732d31775bf56fdf99164fedcb7d6adbf57620cb984cb6422767c5b",
+    "scripts/ci/check.py": "2efd2e97e410353e5874cbc5c9d647153e2123b5f1d8cc7efcdaec38efb5ff4c",
+    "tests/ci/test_ci.py": "ca3d50e54ab234817a42e32db41e56e4641385f938cce89021669588cffa2a2d"
+  }
+}

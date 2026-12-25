@@ -1,0 +1,99 @@
+{
+  "scope": "isolated Ubuntu loopback, two distinct real source and gateway processes with one running QUIC listener; two synthetic authenticated clients, not physical GUI or pilot",
+  "base": "83f5c5b905c147836635eac3a757767ae1526354",
+  "source_snapshot_sha256": "152be6f71e54a859c8942e8451b40f6a88e4d3aabd12b27b63e660f35cd04920",
+  "snapshot_files": 591,
+  "checked_local_go_build_files": 141,
+  "checked_local_go_packages": 10,
+  "files": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_commissioned_runtime_lab.go": "a2f70f6f27a0cb2670f08c6742d1f2bfcbe449d698aabd5bce4cd7a7a8eb1822",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "0c162f80df9ca40f16bd26a3724bca50c5752406a2c4c4eb195190e6ccb63676",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gateway_binary_lab_linux.go": "21ecbe64300ecc5be7d918d1a68bcbdfd702c303997e8d9a2a074651cffe0578",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gateway_binary_lab_linux_test.go": "dc115e02a0070779b93407622063ac1cd06d8b774ed5cb56aefcd1c678ff178b",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gateway_process_lab_linux_test.go": "52df3f3003f52fe22fb4c9a38e243ce65391894c945fbaa4b01757a4af60fa82",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_gateway_process_lab.go": "da327606a217143946ea9c461dac4277b66d5032ff7a086a1d7691aa27ef038d",
+    "client/nbsr-go-client/cmd/nbsr-commissioned-gateway-lab/main.go": "41decede3d08e204916c166322dca0bf7fa95503fa489a65869a169e7d26c61c",
+    "scripts/ci/check.py": "fca24631f565459ba9f7ad9cf871c146d8dbbd734d19b2eea781d5d25822c128",
+    "tests/ci/test_ci.py": "145bf82e5323f31bf9d4431000bef89bc7525b7b53c99c8258a1046f450b083f",
+    "scripts/ci/check_linux_protected.py": "09126005ef7f949aa52efa04963676d66ff358a8635dd5287c78d437901e735e",
+    "tests/ci/test_linux_protected_ci.py": "0c8b158318412ca7ec8c192c21d2a6ba8d5fb0c9ade963ae96c9451065055614",
+    "docs/superpowers/plans/2026-12-24-gateway-source-snapshot.sha256.json": "152be6f71e54a859c8942e8451b40f6a88e4d3aabd12b27b63e660f35cd04920"
+  },
+  "worker": {
+    "gateway": "e5af91fb642f3c5c6d14ba1899bbe02b2dce77d7b1d8dd684bf13919a2760b02",
+    "gateway_race": "29a6b5197f62db4b7875ab76f68653214a43308393d7143539bc3e8b0a0fed8a",
+    "source": "80634052088a9988a3d16bb128ae68fa0b38d91b71fa5ecfa0bf1b4e8f8e6625",
+    "source_race": "6e76d6d20b02937e0c162535b4ce42ee9014b844fd4e8f39642f0430f1bb96b6"
+  },
+  "results": [
+    {
+      "test": "bootstrap parser",
+      "red": "undefined role API; invalid positive test profile (corrected to canonical complete pins)",
+      "outcome": "PASS nine invalid including canonical leading space and valid bootstrap; 0.007s"
+    },
+    {
+      "test": "actual process startup",
+      "initial_failures": [
+        "EOF",
+        "source commission: file type does not support deadline"
+      ],
+      "root_cause": "inherited blocking FDs require SetNonblock before Go wrappers; only exact private FIFO descriptors changed",
+      "outcome": "retested both real binaries successfully"
+    },
+    {
+      "test": "first selective direction",
+      "status": "PASS",
+      "seconds": 48.573,
+      "race_seconds": 54.358
+    },
+    {
+      "test": "reverse selective direction",
+      "status": "PASS",
+      "seconds": 47.984,
+      "race_seconds": 54.032
+    },
+    {
+      "test": "exact Linux Go CI selection including both role commands/legacy process raw failures/parser/IPC",
+      "status": "PASS",
+      "seconds": 42.703
+    },
+    {
+      "test": "tagged vet",
+      "status": "PASS"
+    },
+    {
+      "test": "exact wirepeer CI selection",
+      "status": "PASS",
+      "seconds": 1.364
+    },
+    {
+      "test": "Python CI selectors, protected binary pin build/direction contract",
+      "status": "PASS",
+      "count": 10,
+      "seconds": 0.49
+    },
+    {
+      "test": "workflow security validator",
+      "status": "PASS local; hosted not run"
+    }
+  ],
+  "asserted_by_both_actual_process_directions": [
+    "ready PID exact gateway child and not source or harness; no restart path",
+    "self-signed TLS leaf hash and public key exact separately provisioned pins",
+    "one source-signed roster and one actual QUIC listener; explicit TLS denial before first grant",
+    "wrong PoP rejected, independent first issuance, sibling remains denied until grant",
+    "source-signed renewal for both exact bound session/channel, invalid renewal signature rejected",
+    "same original active stream survives predecessor cutoff and selective terminal; invalid and replay terminal rejected, exact revision advances only once",
+    "target explicit remote QUIC reset, new use rejected on same channel and new TLS",
+    "sibling unchanged generation/session/channel, original ordered P/M/Q and fresh same-channel stream",
+    "three origin IDs exactly one each, source readback target revoked and sibling issued, both child exit statuses zero"
+  ],
+  "limitations": [
+    "source/gateway same user and fault domain, local synthetic root",
+    "trusted preverified roster, no live enrollment or external operator auth",
+    "separate source already packaged; gateway binary not packaged/extracted yet",
+    "no pending/late ACK recovery, durable restart or product GUI proof",
+    "no hosted CI, no release, no push, no benchmark or 8h changes"
+  ],
+  "pilot_authorized": false
+}

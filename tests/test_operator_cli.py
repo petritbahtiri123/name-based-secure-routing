@@ -336,3 +336,21 @@ def test_named_resolver_rehearsal_can_select_private_inventory_app(monkeypatch):
     assert calls == [("inventory.nbsr.test", "inventory")] * 2
     with pytest.raises(SystemExit):
         operator_cli.main(["lab-resolve", "--app", "inventory"])
+
+
+def test_detailed_shell_help_is_read_only_for_every_command(monkeypatch, capsys):
+    topics = ('help', 'quickstart', 'enroll', 'grant', 'rehearse-revoke', 'status', 'logs',
+              'export', 'get components', 'get clients', 'lab', 'lab-live', 'lab-restart', 'lab-resolve', 'exit')
+    def unexpected(*args, **kwargs):
+        pytest.fail('help must not start or modify anything')
+    for name in ('_quickstart', '_guided_action', 'get_components', 'run_lab', 'run_fixture', 'run_resolver_lab', 'run_named_resolver_lab'):
+        monkeypatch.setattr(operator_cli, name, unexpected)
+    commands = '\n'.join(line for topic in topics for line in (f'help {topic}', f'{topic} --help'))
+    monkeypatch.setattr('sys.stdin', io.StringIO(commands + '\nexit\n'))
+    assert operator_cli.main(['shell']) == 0
+    out, err = capsys.readouterr()
+    assert not err
+    assert out.count('Usage:') == 2 * len(topics)
+    assert out.count('Purpose:') == 2 * len(topics)
+    assert out.count('Example:') == 2 * len(topics)
+    assert '--app inventory' in out and '--signed-start-quic' in out

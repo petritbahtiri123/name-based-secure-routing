@@ -1,0 +1,95 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "working_candidate": true,
+  "profile": "lab-only compact-v3 public evidence adapter with actual existing v2 signed proof and source anchor readback; not V3 activation",
+  "predecessor_review_archive_sha256": "a13f91b99066feb225276056a821e80a353c33837398049a80bb736ab5e54e0b",
+  "tests": [
+    {
+      "name": "Actual joined compact V3 evidence adapter selector",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 14.095,
+      "notes": "Both target directions, four actual source-signed ACKs and independently verified actual signed gateway checkpoint/floor before activation, exact lease/session/channel/device/proof/binding/current/candidate and prior/candidate/hard deadline, exact independent source expected head/nonce, source/anchor/clock/gateway role pins; independently bound profile installation/policy/issuer/route scope/service/source scope/operator/profile/owner inventory. V2 clock lower >= acceptedAt and upper < original and successor deadline, monotone source/gateway/clock floors. Typed pending/accepted references differ, scoped to profile; in-memory reservation only. 28 negative cases per real proof (profile identity/config, source/gateway/clock replay, owner/current/candidate/generation/session/binding, head/nonce/expiry/checkpoint/receipt, foreign profile pin, ACK/readback corruption). Legacy actual two clients renew and selectively revoke; target remote reset, sibling original stream unchanged."
+    },
+    {
+      "name": "Actual joined evidence adapter race",
+      "result": "PASS",
+      "pass_events": 3,
+      "seconds": 15.501
+    },
+    {
+      "name": "Exact prior V2 gateway anchor selector",
+      "result": "PASS",
+      "pass_events": 7,
+      "seconds": 28.075
+    },
+    {
+      "name": "Exact V3 profile/reservation store regression",
+      "result": "PASS",
+      "pass_events": 4,
+      "seconds": 0.058
+    },
+    {
+      "name": "V3 store race",
+      "result": "PASS",
+      "pass_events": 4,
+      "seconds": 1.161
+    },
+    {
+      "name": "Tagged authority/wirepeer vet, default wirepeer",
+      "result": "PASS"
+    },
+    {
+      "name": "CI Python selector + protected Linux checks",
+      "result": "PASS",
+      "tests": 8,
+      "seconds": 0.42
+    }
+  ],
+  "red": [
+    "Actual joined V3 evidence hook absent (build fail).",
+    "Dedicated CI selector absent (KeyError)."
+  ],
+  "limitations": [
+    "Adapter accepts genuine existing V2 proof and signed current legacy checkpoint only; legacy lineage validity and cap 256 remain unchanged. V3 logical ceiling 65,536 not used for real authority yet.",
+    "Public verification creates distinct typed pending/accepted hashes, checks in-memory reservation only; no scope promotion/release, no actual durable authority activation or >256 gateway revisions. Source/clock role and expected holders same-host synthetic, not independent physical time/fault domain. No raw grant/private key crosses verifier.",
+    "Next use exact verified references to implement atomic durable promotion/current/prior/terminal model with separate anchor signer verification, not move source private anchor key to gateway. Authenticated release must preserve replay, no evidence deletion. No hosted CI, benchmark, SPHERE, production or push."
+  ],
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_profile_v3_lab.go",
+      "sha256": "3c1ae636326651dcbf905eeb6adb334633ca3ac2e77f8eaee9859d2450a19bfa",
+      "bytes": 7101
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_profile_v3_lab_test.go",
+      "sha256": "f9f68d8a89e79bae81ee828ac06549090183ae5eb479aeade7266bfc7aac371b",
+      "bytes": 5702
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_evidence_v3_lab.go",
+      "sha256": "5537c3b2fade9fa9b949bef229e7b33906c0044bdfbba84a2ba343665f716f22",
+      "bytes": 13894
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_shared_acp_lab.go",
+      "sha256": "b3c0d52f7dabce5ebcacc8cdb0c671d28ebe50a79af359e167c69164c55e96ff",
+      "bytes": 42419
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha256": "4da05fc784667e15852f98e4ba475d36f3fea527632fc0e48ad06048b0b00f1e",
+      "bytes": 66015
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha256": "13fd20052590dda42499a77be4c0a8aded86701adc08a64db013b16352369ceb",
+      "bytes": 37132
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha256": "29348c24560856005d6eaf62d9b85ca25a31fbcdb8c89348112e3bfdfb033a51",
+      "bytes": 37361
+    }
+  ]
+}

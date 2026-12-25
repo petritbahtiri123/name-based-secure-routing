@@ -1,0 +1,136 @@
+{
+  "date": "2026-12-24T14:31:24.092643+00:00",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "scope": "isolated Linux loopback lab; cryptographic roles same host",
+  "profile": "authority-retention-v3-stream64-refill256",
+  "wire_unchanged": true,
+  "profile_limits": {
+    "active_across_epochs": 64,
+    "current_plus_draining_max": 2,
+    "low_watermark_remaining": 16,
+    "max_epochs": 256,
+    "max_exact_stream_replay_entries": 16384
+  },
+  "test_results": {
+    "pure": {
+      "status": "PASS",
+      "count": 4,
+      "race_seconds": 1.085,
+      "lifetime_exact_replay": 16384,
+      "last_epoch": 256,
+      "active_final": 0,
+      "next_refill_denied": true,
+      "concurrent_extra_credits": 63,
+      "frozen_ns_cr_frames": true
+    },
+    "mixed_epoch_actual": {
+      "status": "PASS",
+      "trials_normal": 2,
+      "trials_race": 2,
+      "normal_seconds": 33.73,
+      "race_seconds": 33.91,
+      "target_active": 64,
+      "sibling_active": 63,
+      "sibling_new_epoch": 3,
+      "exact_origin_correlations": 222,
+      "target_remote_reset_count": 64,
+      "target_control_explicit_denied": true,
+      "retired_epochs_denied": true,
+      "source_final_revision": 8,
+      "source_reopen_no_restore": true
+    },
+    "wrong_controls_actual": {
+      "status": "PASS",
+      "trials_normal": 2,
+      "trials_race": 2,
+      "normal_seconds": 0.38,
+      "race_seconds": 1.67,
+      "exact_origin_correlations": 50,
+      "wrong_epoch_and_channel": true,
+      "remote_code_only_target": true,
+      "source_no_mutation": true
+    },
+    "lost_ack_actual": {
+      "status": "PASS",
+      "trials_normal": 2,
+      "trials_race": 2,
+      "normal_seconds": 0.42,
+      "race_seconds": 1.78,
+      "exact_origin_correlations": 50,
+      "fault": "deliberate suppression after actual credit allocation before ACK; own remote connection close; old still-valid TLS grant denied",
+      "unaffected_original_and_fresh_sibling": true,
+      "source_reopen_no_restore": true
+    },
+    "actual_prior_regressions": {
+      "status": "PASS",
+      "directions": 10,
+      "seconds": 121.836
+    },
+    "gateway_pure_race": {
+      "status": "PASS",
+      "count": 8,
+      "seconds": 1.1
+    },
+    "gateway_prior_actual_and_credit": {
+      "status": "PASS",
+      "seconds": 77.36
+    },
+    "frozen_transport_vectors": {
+      "status": "PASS",
+      "count": 2
+    },
+    "vet": {
+      "status": "PASS",
+      "tagged_source": true,
+      "tagged_gateway": true,
+      "default_gateway": true
+    },
+    "ci_selectors": {
+      "status": "PASS",
+      "count": 8
+    },
+    "hosted_ci": {
+      "status": "NOT RUN"
+    },
+    "actual_8h": {
+      "status": "NOT RUN"
+    },
+    "independent_time_fault_domain": {
+      "status": "NOT RUN"
+    },
+    "physical_device": {
+      "status": "NOT RUN"
+    },
+    "new_profile_package": {
+      "status": "NOT RUN"
+    },
+    "combined_refill_1920": {
+      "status": "NOT RUN",
+      "note": "previous one-epoch stream64 1920 verified; new multi-epoch actual two-owner fixture only"
+    }
+  },
+  "compatibility": {
+    "narrow_and_wide32_and_stream64_pins_unchanged": true,
+    "legacy48_4_limits_unchanged": true,
+    "shared_route_control_pointer_optional": true,
+    "local_finish_callback_optional": true,
+    "local_route_ingress_crlf_normalized_tested_sha": "e13f97f7439cd3155ebc16ab96929ace4b012470a5126b19aa57731e94767a94"
+  },
+  "file_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_lab.go": "f7621b960865902195f4e0a42659ce0bea8def98c3f28ad30711ee57de2e740f",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_wide_lab.go": "7238b14ffd1d473a7347636f6eac58bd43a90b3f2979af65eb7c674c0e42163e",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_joined_lab.go": "c2b796381503a8ff8e71bcbfe3a84b3188e2969cb15ce7226a0241fe50b8e23f",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_renewable_lab.go": "ab1d6d5fd2b19f4648f7ef3dd7a8739f9b40fbf321a5ef56733d9fb8c6c275dc",
+    "interop/nbsr-go-peer/wirepeer/stage11_live_enrollment_lab.go": "61dfb26b23efa1be00f68f6d06803b31e134f35490549aad41f742a897cb57fc",
+    "interop/nbsr-go-peer/wirepeer/stage11_multi_renewal_channel_lab.go": "1ca45538c7132920329ca997fbae5549b8073f76c2126f54947ad4db46c98a2d",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_stream64_lab.go": "82beac46b8fe0de4774637afdb0db3b0bac709b576eaa87954ad9f6b78d019e8",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_refill_lab.go": "d688c9d5fa8f9d8ef882b8e00850a18b3bf5bbd4e18c3a4486ac48422764c7ec",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_refill_lab_test.go": "20505ab1dca414e1914e5344aa049122a66d4796695851b799c2a98e65462860",
+    "interop/nbsr-go-peer/wirepeer/route_ingress.go": "61725d3b41b7f30e849a38050f39b325b78a4fe0622b207fd064733f2000b87b",
+    "interop/nbsr-go-peer/wirepeer/local_application.go": "b6e9a14d4edc932abf04c2efc96b5ab795f247e7cf1f1b539fc9eaa89c8355b4",
+    "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go": "a148f2a1165c0bd3ff70334ec37ebb3a8ec52f40aa8c538a98a8a5a41c8c3107",
+    "scripts/ci/check.py": "e1c5685a305052aa6df362c39bca6bb6689d572fd1eec02a7a5d459299ba3c1b",
+    "tests/ci/test_ci.py": "7adae0381babb32dbb88ae706125309cb0968eab28be8aaaff5a99c043313582",
+    "docs/superpowers/plans/2026-12-24-retention-pending-gateway-design.md": "c896f8d53dc8e8d5e5739cfd638e0f2a36c4c0a93dbb90cd30ae2d81e99120f1"
+  }
+}

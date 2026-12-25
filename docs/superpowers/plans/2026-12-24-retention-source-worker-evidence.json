@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-24T16:17:26.699414+00:00",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "scope": "isolated same-host pre-enrolled source child process via private inherited stdin/stdout, real TLS13/HTTP2 ACP to source, same-process joined actual QUIC regression, not packaged GUI/gateway worker integration",
+  "profile": "authority-retention-v3-commissioned32",
+  "worker": {
+    "status": "PASS",
+    "real_child_process": true,
+    "source_keys_generated_in_child_not_exported": true,
+    "random_child_TLS_certificate": true,
+    "source_identity_mode": "ephemeral synthetic child, protected OS key installation still open",
+    "actual_authenticated_ACP": true,
+    "public_pre_enrolled_roster_only": true,
+    "bounded_canonical_private_admin_pipe_no_network_listener": true,
+    "explicit_profile_no_legacy_fallback": true,
+    "admin_role_explicit_as_trusted_test_launcher_not_full_OS_RBAC": true,
+    "auditor_grant_revoke_rejected_and_revision_unchanged": true,
+    "default_deny_and_wrong_service_stale_revision_denied": true,
+    "admin_grant_then_actual_ACP_success_sibling_still_denied": true,
+    "revocation_pending_then_signed_ACP_denial": true,
+    "gateway_active_stream_revocation_not_claimed_for_child_worker": true,
+    "malformed_duplicate_command_rejected": true,
+    "wrong_missing_profile_no_ready": true,
+    "admin_mutations_and_joined_fixture_shared_source_control_anchored_CAS": true
+  },
+  "tests": {
+    "red_compile_missing_worker": "EXPECTED FAIL",
+    "initial_process_normal": "5/5 PASS",
+    "final_process_normal": "5/5 PASS in final combined run",
+    "final_process_race": "5/5 PASS",
+    "actual_joined_normal_race": "2/2 normal plus 2/2 race, old regressions normal PASS",
+    "final_normal_combined_seconds": 77.262,
+    "final_race_combined_seconds": 49.22,
+    "tagged_non_test_go_build_vet": "PASS",
+    "CI_selector_assertions": "8 PASS",
+    "hosted_CI": "NOT RUN"
+  },
+  "remaining": {
+    "gateway_source_separate_worker_IPC": "NOT RUN",
+    "real_OS_protected_worker_keys": "NOT RUN",
+    "commissioned_pending_pair_lost_ACK_recovery": "NOT RUN",
+    "live_pairing_mTLS_and_GUI_packages": "NOT RUN",
+    "upgrade_rollback": "NOT RUN",
+    "physical_independent_pilot": "NOT RUN"
+  },
+  "8h": "separate pinned run untouched; 17:15 verified 35 renewals/634 pulses, not final PASS",
+  "file_sha256": {
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_worker_lab.go": "e76a09b9d5d5367c8a1122e3d148b43cafab9ce34d38bb1ae110f9ff167cd5de",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_worker_lab_test.go": "269b7c204bc95ffb28f6b6144301c42d0bcfe4c2ad0e66736b7e5b48a53b3ec4",
+    "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go": "0a65cb94fe71f33313461e40fe9f674170a3e755a76da2ea5d15726251cbbf4b",
+    "scripts/ci/check.py": "42bd1452f6b2e8c7bc15d94ba5d691e5b35171c951117c005988637a461f3b69",
+    "tests/ci/test_ci.py": "3eac97f18c36a51165bb08fc02afcc5bdb4e0ba4127770c15294883be717e418"
+  }
+}

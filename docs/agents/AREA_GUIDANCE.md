@@ -264,6 +264,22 @@ timer or live coordinator/provider integration is established by these tests.
 
 ## Offline authority timer fixtures
 
+For the separately opted-in durable multi-device policy foundation, reuse the
+desktopPolicyStore signed anchor, private path validation, lock and atomic
+snapshot helpers. Run the existing go-desktop-anchored-authority-test
+selector; new TestDesktopPolicyStoreMulti regressions are included.
+The 32-row / 64 KiB snapshot and independently protected floor are bounded
+administrative intent, not an old grant or an active application session.
+Do not equate >256 durable administrative observations with >256 gateway
+renewals. The current live gateway profile retains its disposable revision
+cap. An issued digest must remain withdrawal-pending on source restart,
+and local expiry alone is not gateway acknowledgement. The callback is
+private and must not be wired to an unverified receipt or remote operator
+command. Grant lifetime independently capped at 180 seconds for this
+opt-in policy; no 8h raw grant. The legacy one-device canonical store remains
+compatible. Do not restore the two storage roots together; that violates
+the independent-anchor trust assumption.
+
 `nbsr/connector_authority_timer_offline.py` attaches one explicitly polled
 scheduler to a mock model. Poll once per fixture step before operations: it
 samples the injected clock once and model operations use that snapshot until
@@ -456,6 +472,23 @@ trusted-local mapping limits and the unexecuted standalone staging/diagnostic pl
 
 ## Local Demo Lab
 
+For the experimental renewable multi-client worker, the opt-in
+NBSR_MULTI_LAB_RENEWAL=1 is valid only with explicit loopback placement.
+Use the existing go-multi-client-desktop-lab-test and
+go-multi-client-https-lab-test CI profiles. The latter requires both the
+legacy and renewable controller scenarios and rejects skipped or omitted
+tests. The initial verified RouteGrant is consumed by one channel; Check,
+Open, and Hold use new application streams on that same channel.
+The lab bounds one credit epoch (48 slots) and four simultaneous application
+streams per renewable channel, with no implicit refill, reconnect or
+session extension. A valid post-revocation stream credit denial is distinct
+from a timeout, generic close or failed application. Do not enable the
+profile on a private routed or production installation, increase the
+disposable revision cap, or interpret a successful controller test or
+Windows cross-build as native packaged GUI, ISP or sustained eight-hour
+evidence. The GUI displays the last verified check, invalidates stale
+callbacks on a newer check/reset/disconnect, and never decides access.
+
 For HTTP shutdown-helper ownership, run
 `python -B -m pytest -q -p no:cacheprovider tools/demo-lab/tests/test_http_shutdown_helpers.py`.
 Allow at most one retained HTTP shutdown-helper start attempt per server session;
@@ -587,3 +620,296 @@ The bounded Connector push selection in `extended.yml` runs both exact composed
 reconnect and R2/time-loss P2D regressions. Keep scoped paths, read-only workflow
 permissions and the temporary worker lifetime. This is hosted loopback testing;
 it is not authorization to enable the Stage 4 worker's remote mode.
+
+### Shared ACP initial-grant join (synthetic lab only)
+
+The explicit roadmap-join live-enrollment profile may import the shared
+gateway's lab types, now defined in the same lab-tagged package rather than a
+test-only file. The commissioned ACP scope is fixed locally and distinct from
+the default split-pair fixture. The signed snapshot optionally binds the
+verified ACP device ID to the exact TLS leaf, route PoP and authority-issued
+grant digest; nil owner leaves existing signed JSON unchanged. A current
+digest cannot be reassigned to a sibling or a fresh owner. The gateway must
+verify the actual ACP grant against the commissioned issuer, scope and PoP;
+never substitute a locally generated fixture grant. Receipt signing retains
+the prepared one-use intent, exact owner/leaf, floor and current revision.
+The joined initial-grant test is selected by go-roadmap-enrollment-revocation-test
+with nbsr_live_enrollment_lab; both target orders, actual TLS 1.3/HTTP2 ACP and
+one shared QUIC gateway are required. ACP response idempotency is not admission:
+an exact old signed ACP response may be returned while its use is denied by the
+gateway after revision. A successful initial-grant test does not establish
+renewal across that profile, persistent receipt recovery, process-loss
+recovery, 8h operation, physical GUI or pilot approval. Keep the existing
+256 gateway revision cap and 180-second grant cap.
+
+The durable successor journal remains an opt-in source contract. Its signed
+multi-roster contains only current digest, one previous digest, one optional
+prepared successor and effective lease generation; the 32-row/64 KiB bound
+remains. Prepare is not use: only exact verified gateway-applied successor
+acknowledgement can commit. Revocation and restart with uncertain application
+preserve both possible live digests; single-digest receipt or elapsed clock
+cannot confirm the lineage. Actual gateway renewal/lineage receipt wiring is
+separate evidence, not implied by unit callbacks. The 256 generation cap does
+not increase the existing global gateway revision cap.
+
+For the explicitly renewable commissioned ACP lab, source-side actual HTTP/2
+Renew candidate acquisition is outside the gateway mutation mutex. The
+in-process candidate handoff is bound to exactly one owner and authenticated
+renewal request; gateway independently verifies actual issuer, route scope,
+policy hash, route proof and expiry. The successor receipt is signed with the
+independent gate key only after a single prepared decision is applied; exact
+cached retry is permitted, re-signing consumed decisions is not. The local
+source durable callback must succeed before the usable receipt is returned.
+Confirmation refusal or a revoke interleaved between apply and confirm causes
+selective cancellation and no returned successor. The uncertain pair remains
+pending unless an independently verified complete-lineage acknowledgement
+is recovered. Preserve default fixture
+behavior and existing 256 global revision bound. This lab does not establish
+independent process receipt recovery, a production candidate transport or
+multi-device ACP scheduler/endurance.
+
+
+The complete-lineage receipt is a separate synthetic-lab signing domain. A
+preview stores the exact authenticated original lease, ACP owner, leaf,
+proof, exporter binding, session/channel, request ID, predecessor and
+candidate digest/generation before successor apply. Consume it once; require
+both actual retired digests, no matching pin/owner/active lease, cancellation
+and the exact next applied floor marker. Failed apply or receipt persistence
+cannot complete the source withdrawal. Store at most one signed receipt per
+owner (bounded by installation capacity), separately from floor markers;
+read back canonical signed evidence with the independently pinned gateway
+key and exact floor marker before the source callback. Explicit administrator
+revocation is terminal; a non-explicit recovery requires the latest possible
+grant expiry, never restores old grant bytes, and restores only still-valid
+administrative intent. The fixture's signer is still ephemeral and source
+reopen is not independent gateway recovery or a production protocol.
+
+For fresh-process receipt recovery, carry a separately pinned expected
+decision, gateway public key and exact applied floor revision/checksum into
+the local verifier (never take them from the receipt being verified).
+Verify canonical receipt bytes and the retained marker, check the exact
+external floor pin before and after verification, and reject missing,
+changed or newer/unexpected floor state until given a fresh independent pin.
+This is read-only past-withdrawal evidence, never permission to reopen a
+route. A subprocess must explicitly return the verified verdict before the
+source callback. The Linux host-only opt-in protected receipt role uses the
+existing user-scoped systemd-creds enrollment storage path and a distinct
+fixed purpose; no plaintext or fallback signer, no key substitution or
+duplicate role creation. Provision before the short grant clock begins.
+A verifier subprocess and protected signer reopen do not establish a
+restarted QUIC gateway, anchored external floor across reboot, or 8h.
+
+For the explicit non-renewable commissioned cold-restart fixture, keep the
+existing 256 signed revision cap. Before publishing a new policy write the
+ordinary floor marker, then the independently gateway-signed, bounded
+checkpoint of all current/retired digests and exact installation, scope,
+issuer, policy, operator and receipt signing identities. The latest
+checkpoint is atomically replaced in a separate owned directory and synced.
+A storage failure poisons the opted-in instance, cancels active contexts,
+and prevents an older checkpoint from being reopened against the new
+floor. A cold restore requires an independently retained exact pin and
+valid signature/floor, retires every old current digest, and installs no
+permissions. A failed restore must not fallback to the ordinary fixture.
+Only after the fresh boot challenge, exact next revision, actual short
+grant issued strictly after boot, independently signed source freshness
+decision and signed operator snapshot may new admission occur. All
+prepared decisions are consumed or discarded on the next successful
+revision. The fresh decision and optional snapshot challenge are local
+lab contracts only; nil preserves the existing snapshot bytes. This
+fixture uses the same host clock and isolated fixture issuer, not the
+production ACP restart path or rollover. A new gateway process will not
+preserve old streams; this is separate from same-stream selective revoke.
+
+The joined ACP cold fixture permits a boot acknowledgement only for a
+**current** old pin from the exact independently pinned, operator-signed
+preboot snapshot; verify installation, floor/checkpoint, boot challenge,
+ACP owner, TLS leaf, route proof, digest, expiry and generation. The new
+gate must have no current pins or active streams and the digest must be
+retired; at most one signature per prior current digest in that boot.
+Arbitrary retired or unapplied digests cannot obtain this receipt. A
+current-only receipt cannot resolve uncertain prepared successor lineage.
+The local source callback verifies the receipt and matches the actual
+durable pending row, issuer and policy; explicit revocation stays terminal,
+non-explicit recovery requires actual prior expiry and exact receipt.
+Only a fresh actual ACP Acquire with verified source proof and operator
+snapshot bound to the new boot may access the origin. The cold join stays
+non-renewable, in-process with a newly opened actual listener; distinct
+process cold fixture and protected signer verification remain separate.
+The actual joined cold case has its own bounded CI selector, excluded
+exactly from the ordinary Roadmap selector to preserve the existing timeout.
+
+The explicitly opted-in renewable ACP checkpoint only records actual
+gateway-applied successor decisions captured while the original lease is
+authenticated; immutable body holds exact owner/leaf/PoP/session/channel/
+request/prior/successor/generation/revision/deadline and current pin
+generations. Keep decisions ordered and bounded by the existing revision
+cap; no arbitrary lineage, raw grants, credentials, or receipt keys. The
+floor and signed checkpoint must succeed before an application receipt;
+verify readable exact checkpoint digest before successor or withdrawal
+signature. Normal successful renewal preserves the original stream;
+normal selective revoke affects only its target. If a floor/checkpoint
+write poisons the gateway, apply releases gate lock, then authority lock
+cancels every renewable lease and clears local delivery capability/state,
+never completes source uncertain issuance. Source reopen remains pending
+until exact verified lineage acknowledgement. A recovered renewable
+checkpoint is quarantine-only; current-only boot receipt and fresh
+non-renewable admission are disallowed. No full renewable reboot recovery,
+revision compaction, or 8h proof is implied.
+
+The joined renewable ACP fixture now requires a separately authenticated
+source commit outcome before releasing the successor. A gateway receipt binds
+its signed checkpoint digest in addition to the applied policy floor. Source
+verifies the exact canonical receipt against its independently pinned gateway
+key, prepared owner/prior/successor/PoP/generation/expiry, commits the exact
+CAS and reads the anchored ledger back before signing a domain-separated
+outcome with the independently pinned source authority key and CAS revision.
+Gate verifies both signatures, exact receipt hash, original decision and floor,
+and persists a bounded immutable per-revision outcome without raw grant bytes.
+Do not mistake successful gateway apply for a source commit. Missing/rejected
+outcome or failed outcome storage denies delivery and terminates only that
+lease where durable gateway withdrawal succeeds. After source CAS succeeded,
+retain committed prior/current pair; do not pretend it was still prepared.
+On restart quarantine unresolved issuance; no recovery permission, pruning,
+revision-cap increase or eight-hour claim follows from this evidence alone.
+This is a joined in-process source lab callback, not a production network
+receipt protocol; independent cold source/gateway outcome recovery remains.
+
+For the renewable ACP public-only recovery verifier, independently supply the
+exact latest signed checkpoint/floor pin and separate source authority public
+key. Read canonical checkpoint and bounded complete floor, validate exact
+ordered per-owner successor history, and authenticate both signatures on each
+retained source commit record. Reject extra or cross-owner records, changed
+historical markers, stale floor, altered receipt/commit digests and decreasing
+source CAS revisions. Unknown/missing outcome must remain unconfirmed (source
+CAS may in fact have committed); requiring that exact historical commit must
+fail. The historical receipt hash and superseded checkpoint digest are signed
+commitments, not independently reconstructed deleted RouteGrant/checkpoint
+bytes. No grant, private key, or live gateway/ledger object is required by the
+fresh verifier process. Neither positive proof nor simple absence authorizes
+traffic; renewable cold gate remains quarantined.
+
+A failed ACK store can leave the source already committed, with exact current
+successor plus previous digest and no Prepared row. Require the independently
+verified complete-pair gateway withdrawal for the exact source owner, previous
+and current digest, committed generation, issuance and expiry. Do not pass a
+committed pair through the prepared-candidate transition. Source reopening
+quarantines the row; explicit revoke preserves terminal pair evidence, while
+non-explicit recovery waits until the exact later successor expiry (prepare
+and commit enforce it strictly after the predecessor deadline). At most restore
+unspent administrative intent, not a grant. The source signs a separate-domain
+historical disposition and source CAS revision only after anchored readback,
+and persists/readbacks a bounded immutable record; a failed evidence write does
+not yield confirmation for compaction. This does not make a source outcome a
+transport grant or remove any current global numeric/replay cap.
+
+For a source withdrawal outcome to be considered historical evidence for
+future retention work, join it with the independently expected CURRENT signed
+renewable checkpoint and complete floor. Verify the exact known gateway
+complete-pair receipt against its historical floor marker and separately
+pinned gateway key; both prior and successor must remain retired, no current
+owner/leaf or later same-owner renewal may exist. Verify the exact source
+outcome with the separately pinned source key, expected CAS disposition,
+resolution time and CAS revision from actual anchored source readback. The
+externally observed source head must cover every retained commit outcome and
+the exact withdrawal revision; reject duplicated CAS revisions and a prepared
+withdrawal contradicted by a confirmed successor. Missing receipt/outcome,
+changed floor/checkpoint, cross-owner or stale proof is not terminal evidence.
+These public-only checks inspect no grants or private keys, and do not grant
+access, certify a wall clock or permit compaction. The independent source
+head/pins are caller-provisioned trust inputs, not reconstructed from historical
+outcome files. A future retention policy must independently anchor the current
+source head and monotonic time, preserve the newest authorization, and verify
+both expiry bounds before any pruning. Do not raise live numeric/history cap.
+
+The `TestSplitCompactModel` selector is a separate TEST-ONLY bounded model,
+not an alternative live gateway, wire spec, ACP source transport, or endured
+traffic path. It deliberately has independent synthetic gateway, anchor,
+source, issuer and clock signature domains/pins; the expected anchor pin
+comes from the caller, not a record on disk. The signed checkpoint holds a
+logical uint64 revision, clock/head commitment, fixed verified owner slots
+and a small retained pending-pair window. An exact cached retry under the
+already durable clock sample writes nothing. A newer or changed sample is
+not silently consumed by the cache; this is a conservative model-specific
+restriction, not a change to live retry behavior. Each mutation increments
+once; full window, invalid proof, overflow and clock/source rollback deny.
+Prune only a source/head and gateway authenticated exact complete retired
+pair, absent current owner, exact watermark generation, trusted independently
+pinned clock at/after both expiry bounds; source resolution time alone does
+not satisfy gateway time. Preserve per-owner generation/last-digest watermark
+and active unrelated owners. Publication writes an atomic signed checkpoint
+and separately signed anchor; only an independently expected pin returned
+after successful readback is usable. A fault between writes or after anchor
+write but before acknowledgement quarantines the previous expected pin; no
+untrusted genesis reset, fallback, or stale signed two-slot rollback.
+Small tests use private real files and explicit fault injection at publication
+boundaries; long logical event tests use a bounded in-memory durability model,
+not fsync throughput, live ACP sessions, 8h or physical 30 clients. Fixed owner
+universe, one predecessor per withdrawn pair, privileged test withdrawal and
+single writer are deliberate restrictions. Continuous live multi-successor
+history/cold admission, independently durable real source head/time trust and
+actual multiwriter crash/recovery remain prerequisites for live integration.
+Do not raise the live 256 cap or alter frozen wire inputs based on this model.
+
+The active-owner historical ACP query (separate from terminal withdrawal)
+requires an exact retired predecessor/successor pair with known signed
+preceding renewal, contiguous acknowledged same-owner generations, strictly
+increasing deadlines, exact latest current identity/digest and independently
+pinned gateway/source evidence. Returned deadline is an expiry bound only;
+the caller needs independently trustworthy monotonic time and source head.
+Never interpret a verified historical pair as admission or live pruning
+permission, or infer uninterrupted traffic from a checkpoint. Keep live
+retention caps and frozen wire inputs unchanged pending separate active model
+and durable trust integration.
+
+The separate synthetic active retention variant uses an independent small
+active-history cap, signed per-owner chain, exact current grant/generation
+and independent signed source-head/clock pins. Remove only oldest eligible
+retired pair after its successor and prior are expired and are neither current
+nor immediate predecessor. Overlapping later history retains its commitments.
+This is a model, not an implementation of continuous live ACP. Terminal
+withdrawal with active-history backlog is intentionally NOT implemented;
+prove revocation independent of spare retention capacity before considering
+live integration. Never apply this model's limitation to the live gateway.
+
+The TEST-ONLY active retention model now uses a fixed terminal slot per
+owner, independent of the active and ordinary history windows. Its signed
+tombstone binds the complete owner-retained history; cleanup is atomic only
+after exact independent source acknowledgement and independently trusted
+expiry. Separate model serialization ceiling reserves all eight slots; never
+apply that ceiling to the live renewal wire. Successful modeled revoke denies
+only the chosen owner, but a pre-write fault is not an acknowledged revoke.
+Actual live durable source-head/time, publication-fault quarantine, revision
+exhaustion, multi-client recovery and original-stream continuity through real
+compaction are still prerequisites. No live integration/cap change without
+a separate reviewed design and evidence.
+
+### Optional retention-anchor lab readback
+
+The distinct authority lab anchor records the actual source signed floor,
+an independently pinned clock sample and one bounded signed record. Source,
+anchor and clock keys must differ. Create-only provisioning, external exact
+head pin and atomic readback are mandatory; do not reconstruct the expected
+pin from a restored file. The source head advances exactly one revision,
+with independently verified equal-head reads allowed. A readback challenge
+is freshly generated by the public verifier and binds scope, expected
+head and exact source revision/digest. Verify the retained record and the
+new clock/anchor signatures within the bounded monotonic query budget.
+A signed interval is only a provider assertion, not independent UTC proof.
+The protected Linux role has its own key purposes, not the existing gateway
+or source signing purpose.
+
+The joined retention negative is a local opt-in TEST fixture: a source
+confirmed callback after actual CAS/readback and before signing its ordinary
+commit outcome verifies the anchor. A deliberately tampered target proof
+must refuse the source outcome; gateway HTTP denial, remote reset and original
+sibling stream continuation are required in both target orders. No frozen
+wire, existing gateway cap or new live gateway predicate is implied. The
+fixture uses local file/crypto operations, distinct fixture signing keys and
+a same-host clock assertion; no external network or subprocess wait under
+the existing gateway mutation lock. Do not expand this local callback into
+a remote provider. Real independent transport needs an explicitly bounded
+pending-confirmation transition: gate candidate withheld from admission,
+release mutation lock before external I/O, commit only if exact owner,
+generation, applied pin, policy/revocation fence and deadline still hold;
+uncertain outcome must fail closed. No pruning, physical clock trust, 8h,
+64-stream or production qualification follows from this fixture.

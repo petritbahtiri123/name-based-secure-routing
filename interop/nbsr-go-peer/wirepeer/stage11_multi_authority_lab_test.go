@@ -3,7 +3,9 @@
 package wirepeer
 
 import (
+	"context"
 	"crypto/sha256"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -33,7 +35,7 @@ func TestSplitMultiAuthorityIndependentGrantPickup(t *testing.T) {
 	if _, err := authority.grant(now, lb, serviceName); err == nil {
 		t.Fatal("grant before independent approval")
 	}
-	if err := authority.approve(now, lb, "12345678"); err != nil {
+	if err := authority.approve(now, lb, "12345678", sha256.Sum256(b.Leaf)); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, ok := authority.gate.authorize(t.Context(), b.Leaf); ok {
@@ -61,7 +63,7 @@ func TestSplitMultiAuthorityIndependentGrantPickup(t *testing.T) {
 	if _, err := authority.take(now, lb, splitPickup("B")); err == nil {
 		t.Fatal("grant pickup replay accepted")
 	}
-	if err := authority.approve(now, lc, "87654321"); err != nil {
+	if err := authority.approve(now, lc, "87654321", sha256.Sum256(c.Leaf)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := authority.grant(now, lc, serviceName); err != nil {
@@ -93,7 +95,7 @@ func TestSplitMultiAuthorityRevocationSymmetric(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err = authority.approve(now, labels[i], []string{"11111111", "22222222"}[i]); err != nil {
+				if err = authority.approve(now, labels[i], []string{"11111111", "22222222"}[i], sha256.Sum256(q.Leaf)); err != nil {
 					t.Fatal(err)
 				}
 				if _, err = authority.grant(now, labels[i], serviceName); err != nil {
@@ -138,5 +140,94 @@ func TestSplitMultiAuthorityRevocationSymmetric(t *testing.T) {
 				t.Fatal("incorrect per-device status")
 			}
 		})
+	}
+}
+
+func TestSplitMultiThirtyClientsStableHandlesAndIsolatedRevocation(t *testing.T) {
+	now := time.Now()
+	installation := randomFixtureID()
+	a, err := newSplitMultiAuthority(now, installation, 32, 32, t.TempDir())
+	if err != nil {
+		t.Fatal("bounded 32-device lab required", err)
+	}
+	const count = 30
+	requests := make([]splitPairWire, count)
+	labels := make([]string, count)
+	for i := 0; i < count; i++ {
+		code := fmt.Sprintf("%08d", 1000+i)
+		requests[i] = splitMultiRequest(t, installation, now, code)
+		labels[i], err = a.submit(now, requests[i], splitPickup(code))
+		if err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if labels[24] != "D025" || labels[25] != "D026" || labels[29] != "D030" {
+		t.Fatalf("unsafe handles at 25/26/30: %q %q %q", labels[24], labels[25], labels[29])
+	}
+	if len(a.list(now, true)) != count {
+		t.Fatal("pending identities missing")
+	}
+	active := make([]context.Context, count)
+	for i, q := range requests {
+		code := fmt.Sprintf("%08d", 1000+i)
+		fp := sha256.Sum256(q.Leaf)
+		if i == 24 || i == 25 || i == 29 {
+			wrong := sha256.Sum256(requests[(i+1)%count].Leaf)
+			if err = a.approve(now, labels[i], code, wrong); err == nil {
+				t.Fatal("cross-request approval accepted", i)
+			}
+			if a.status(now, labels[i]).State != "pending" {
+				t.Fatal("pending changed", i)
+			}
+		}
+		if err = a.approve(now, labels[i], code, fp); err != nil {
+			t.Fatal(i, err)
+		}
+		if _, _, _, ok := a.gate.authorize(t.Context(), q.Leaf); ok {
+			t.Fatal("approval granted access", i)
+		}
+		if _, err = a.grant(now, labels[i], serviceName); err != nil {
+			t.Fatal(i, err)
+		}
+		_, ctx, release, ok := a.gate.authorize(t.Context(), q.Leaf)
+		if !ok {
+			t.Fatal("authorized device denied", i)
+		}
+		active[i] = ctx
+		defer release()
+	}
+	for _, target := range []int{24, 25, 29} {
+		if _, err = a.revoke(now, labels[target]); err != nil {
+			t.Fatal(err)
+		}
+		if active[target].Err() == nil {
+			t.Fatal("target active use not cancelled")
+		}
+		if _, _, _, ok := a.gate.authorize(t.Context(), requests[target].Leaf); ok {
+			t.Fatal("revoked new use accepted")
+		}
+	}
+	for i, q := range requests {
+		if i == 24 || i == 25 || i == 29 {
+			continue
+		}
+		if active[i].Err() != nil {
+			t.Fatal("unaffected original context cancelled", i)
+		}
+		if _, _, release, ok := a.gate.authorize(t.Context(), q.Leaf); !ok {
+			t.Fatal("unaffected new use denied", i)
+		} else {
+			release()
+		}
+	}
+	for i := 30; i < 32; i++ {
+		q := splitMultiRequest(t, installation, now, fmt.Sprintf("%08d", 1000+i))
+		if _, err = a.submit(now, q, splitPickup(fmt.Sprint(i))); err != nil {
+			t.Fatal("remaining capacity denied", err)
+		}
+	}
+	overflow := splitMultiRequest(t, installation, now, "00009999")
+	if _, err = a.submit(now, overflow, splitPickup("overflow")); err == nil {
+		t.Fatal("capacity overflow admitted")
 	}
 }

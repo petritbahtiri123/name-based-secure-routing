@@ -1,0 +1,53 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "remote_head": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "profile": "lab only",
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_compact_retirement_v3_lab.go",
+      "sha": "7d470ba1d9e0d2fcba87cef9ed832345cc790daa8a1e90d17868c8a4936f4b32",
+      "old": "9d6574f09eda4b9d3ef19be82172300ffd67a8ac16b1699b92c3229126c3c380"
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/desktop_compact_pending_v3_lab.go",
+      "sha": "fd6439af0b4395d62d46890d0015245aedc81f82714549525012aa3bc4e49cba",
+      "old": null
+    },
+    {
+      "path": "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go",
+      "sha": "72abc89a31402d5799bc7599e3e158a0f787471f0f294f0eb4f52fc2a50f189c",
+      "old": "9f87c580dc4c81e6f2fbed395fd587e737007be7464eb6ce9f4b50b76ca29079"
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "sha": "8a1d8a60de7d69c78231e4aff77133c29a96636068fdb69b59844584602ef948",
+      "old": "3fb95a4825254bfcfd4d8ea983c51057be94767484d6d2ad30e6572bff3f0e25"
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "sha": "a07c8c749458129a1f8d434e33eb279c6c3aac46d3bf3bcafe1b1453c4aa86db",
+      "old": "da48d129a8f5e2f4c604d7f0546eb3206cc6a9dd0e76dfa171302d39c52382bf"
+    }
+  ],
+  "predecessor_backup_sha256": "f960baede7847597a9547ae37fc64c47e58bc87968b897df4056b245073ce401",
+  "red": "actual test failed both orders because source confirmation loss not exercised, 28.217s",
+  "pass": {
+    "actual_lost_confirmation": "3 PASS 27.992s",
+    "race": "3 PASS 36.867s",
+    "actual_fourth": "3 PASS 44.103s",
+    "actual_prior_refusal": "3 PASS 13.291s",
+    "focused": "18 PASS 0.418s",
+    "vet_both_tagged": "PASS",
+    "default_wirepeer": "PASS",
+    "python_staged": "8 PASS 0.45s"
+  },
+  "actual": "both target orders, source-owned signed create-only pending record prior to candidate signature return; actual valid proposal but pending storage absent rejected before publication; exact prepared record cannot recover before gateway publication; actual publish then source confirm deliberately lost before accepting; old public pin rejected, source current accepted memory still prior, candidate/proof memory cleared; recover from independently expected pending record hash, exact signed candidate/ledger/disposition, current source row/floor, fresh public-only child, repeated read-only confirmation; source current expected pin advanced once, second owner retirement completed rev15; original stream sibling safe, target remotely reset, two origins. V2 actual traffic authority; no V3 deployment.",
+  "negative": "wrong owner/policy/gateway/source pin, pending hash, prior pin/revision/source head, missing state/anchor/dir, tampered/truncated or recomputed bad hash, symlink, staged-only candidate, prepublication storage fault. No raw grant/key, source pending record <=64KiB and max one per commissioned owner (2-4 initial proof only).",
+  "not_run": [
+    "source durable accepted-head CAS / repeated retirement slot recycle",
+    "independent source process restart with ongoing sessions",
+    "actual authoritative V3 >256",
+    "independent time/fault domain, actual 30/64/8h, packages and pilot",
+    "hosted CI for candidate; no push"
+  ]
+}

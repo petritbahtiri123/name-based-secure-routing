@@ -1,0 +1,74 @@
+{
+  "scope": "isolated actual lab gateway lifecycle invoked by paired QUIC harness + separate pinned source binary; no gateway standalone binary, GUI or physical deployment",
+  "base": "83f5c5b905c147836635eac3a757767ae1526354",
+  "candidate_dirty": true,
+  "source_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_commissioned_runtime_lab.go": "2827563352afc7c0e4910f5027cdb8537d1eb1b0a1d305c29819b587d3d21347",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_commissioned_runtime_lab_test.go": "aebf188d9a21876d723f37583cf0745d35ebcf26dccadcc93d20eb88c7c58ae6",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_joined_lab.go": "d9b728f8f09bf24bee81b39ac805dbddd2dd81a6af81bccdf01e26b16245acf4",
+    "scripts/ci/check.py": "b2250342ff0b32e07f9610fcc54180fc6e2673d201d531d2441563467e07aab8",
+    "tests/ci/test_ci.py": "0603bec1089de34a47bbb529821c14eb1a8ee68e56155ebf5037dca5266fef36"
+  },
+  "source_worker_sha256": "80634052088a9988a3d16bb128ae68fa0b38d91b71fa5ecfa0bf1b4e8f8e6625",
+  "source_race_binary_sha256": "6e76d6d20b02937e0c162535b4ce42ee9014b844fd4e8f39642f0430f1bb96b6",
+  "result": "PASS",
+  "launch": {
+    "status": "PASS",
+    "seconds": 0.047,
+    "capacities": [
+      1,
+      32
+    ],
+    "negative_cases_per_capacity": 6,
+    "negatives": [
+      "external listen",
+      "external origin",
+      "wrong route",
+      "TLS pin",
+      "tampered source roster",
+      "wrong profile"
+    ],
+    "other": [
+      "existing state cannot restart",
+      "unsigned terminal denied",
+      "empty grant denied",
+      "empty roster explicit TLS denial",
+      "unknown owner rejected",
+      "closed endpoint denied"
+    ]
+  },
+  "actual_source_gateway": {
+    "status": "PASS",
+    "cases": 2,
+    "seconds": 90.224,
+    "original_sibling_stream_continued": true,
+    "signed source proof and selective terminal": true
+  },
+  "race": {
+    "runtime_launch": "PASS",
+    "runtime_seconds": 1.336,
+    "actual_both_directions": "PASS",
+    "seconds": 97.369
+  },
+  "legacy_source_refill_regression": {
+    "status": "PASS",
+    "seconds": 76.926
+  },
+  "tagged_vet": "PASS",
+  "ci_local": {
+    "selector_assertions": 9,
+    "wirepeer_refill_commissioned_and_launch": "PASS",
+    "wirepeer_seconds": 1.184,
+    "hosted": false
+  },
+  "first_race_attempt": "SSH connect timeout before test start; strictly retried after read-only reachability; no failure claim",
+  "not_run": [
+    "standalone gateway role and private IPC client",
+    "package gateway executable",
+    "live ACP mTLS enrollment",
+    "actual authenticated operator launcher",
+    "physical GUI",
+    "restart/late ACK for commissioned profile",
+    "independent fault domain"
+  ]
+}

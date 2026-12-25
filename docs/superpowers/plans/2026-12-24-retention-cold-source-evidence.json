@@ -1,0 +1,50 @@
+{
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "file_sha256": {
+    "client/nbsr-go-client/cmd/nbsr-commissioned-source-lab/main.go": "d7424fb605bf1e9f8ed74eafde7625944967b105b194464cad555cf17bc3d46a",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_cold_recovery_lab_linux.go": "e467c39bf939cf0b71d353165707349fee30087cc2e2306262ddb24e951f2dfb",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_cold_recovery_lab_linux_test.go": "0a19b7818325ebbdfd1ae09001a4c093b22f4c8090f26d028c050ed8cdcb6e7c",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_gatewayipc_lab_test.go": "d368b4ebadf80ff988f535d24a5e9d615b7f6906ed552314d0a59646913365c1",
+    "client/nbsr-go-client/internal/authority/desktop_commissioned_launcher_lab_linux.go": "4704644c22c8518ebcc111ccfa772c433761a09142d2ec4b417a590333fead4c",
+    "scripts/ci/check_linux_protected.py": "e2b258c053e51cfe24ca839d3eb2b3bbd315130d8a985b07ea6ee7f9484da210",
+    "tests/ci/test_linux_protected_ci.py": "967d323ec9f209a11af3efd9d29284f3b86dd4691e2265d828544173e574249d"
+  },
+  "red": [
+    "new recovery bootstrap types absent before implementation",
+    "CI selector red"
+  ],
+  "remaining": [
+    "specific held/independent four-role packages and clean extracted actual proofs, actual GUI/client integration and native install",
+    "final regression, remote reconcile, 8h gate"
+  ],
+  "scope": "Isolated same-host actual cold source deny-only quarantine after held pair controlled close. No service recommission, old session restore, physical trust domain or native GUI claim.",
+  "source_race_sha256": "5e0845b901336bbe76a2005cf68ab7b413a60bfd6b6c158c9b7c6b89d9a0c5b2",
+  "source_sha256": "b597d853c985ed6726d529d9e1feb574ecae286fb3864b465a41d1b540793350",
+  "tests": [
+    {
+      "detail": "Fresh directory mistakenly used as idempotency file; fixed named fresh deny-only cache.",
+      "name": "initial actual cold recovery",
+      "result": "FAIL",
+      "seconds": 70.03
+    },
+    {
+      "name": "actual cold source recovery, signed denial, stale source rejected before mutation",
+      "result": "PASS",
+      "seconds": 82.96
+    },
+    {
+      "name": "all protected role executables and harness race",
+      "result": "PASS",
+      "seconds": 100.564
+    },
+    {
+      "ci_count": 10,
+      "name": "tagged vet and local CI selector tests",
+      "result": "PASS"
+    },
+    {
+      "name": "Hosted CI, actual packaged held role and Windows/Linux GUI",
+      "result": "NOT RUN"
+    }
+  ]
+}

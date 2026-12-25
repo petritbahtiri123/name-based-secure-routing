@@ -9,7 +9,7 @@ const desktopSystemdCredentialMaxBytes = 16 << 10
 // Only fixed, distinct lab purposes may enter the OS credential interface.
 func desktopSystemdCredentialArgs(purpose string, encrypt bool, raw []byte) ([]string, error) {
 	switch purpose {
-	case "nbsr-desktop-enrollment-integrity-v1", "nbsr-desktop-device-seed-v1", "nbsr-desktop-transport-proof-v1", "nbsr-desktop-anchor-v1", "nbsr-desktop-route-v1", "nbsr-desktop-acp-v1", "nbsr-desktop-enrollment-v1", "nbsr-desktop-tls-v1":
+	case "nbsr-desktop-enrollment-integrity-v1", "nbsr-desktop-device-seed-v1", "nbsr-desktop-transport-proof-v1", "nbsr-desktop-anchor-v1", "nbsr-desktop-route-v1", "nbsr-desktop-acp-v1", "nbsr-desktop-enrollment-v1", "nbsr-desktop-tls-v1", "nbsr-desktop-gateway-receipt-v1", "nbsr-desktop-retention-anchor-v1", "nbsr-desktop-retention-clock-v1", "nbsr-desktop-precommission-admin-v1", "nbsr-desktop-precommission-auditor-v1":
 	default:
 		return nil, ErrInvalidAuthority
 	}
@@ -25,7 +25,7 @@ func desktopSystemdCredentialArgs(purpose string, encrypt bool, raw []byte) ([]s
 
 type desktopSystemdCredentialOutput struct{ buffer bytes.Buffer }
 
-func (o *desktopSystemdCredentialOutput) Len() int { return o.buffer.Len() }
+func (o *desktopSystemdCredentialOutput) Len() int      { return o.buffer.Len() }
 func (o *desktopSystemdCredentialOutput) Bytes() []byte { return o.buffer.Bytes() }
 
 func (o *desktopSystemdCredentialOutput) Write(p []byte) (int, error) {

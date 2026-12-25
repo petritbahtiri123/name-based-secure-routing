@@ -18,7 +18,7 @@ func TestDesktopLabProtectedKeyLinuxRoles(t *testing.T) {
 	if err := os.Mkdir(root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	names := []string{"anchor.key", "route.key", "acp.key", "enrollment.key", "tls.key", "transport-proof.key"}
+	names := []string{"anchor.key", "route.key", "acp.key", "enrollment.key", "tls.key", "transport-proof.key", "gateway-receipt.key"}
 	pins := map[[32]byte]bool{}
 	for _, name := range names {
 		path := filepath.Join(root, name)

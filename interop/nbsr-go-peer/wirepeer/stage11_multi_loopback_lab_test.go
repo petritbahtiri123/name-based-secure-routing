@@ -3,7 +3,6 @@
 package wirepeer
 
 import (
-	"bufio"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -23,50 +22,6 @@ import (
 
 	quic "github.com/quic-go/quic-go"
 )
-
-type splitMultiActiveStream struct {
-	peer    *TransportSession
-	channel *ServiceChannel
-	stream  ApplicationStream
-	body    io.ReadCloser
-}
-
-func (s *splitMultiActiveStream) close() { _ = s.body.Close(); _ = s.peer.Close() }
-
-func splitMultiOpen(ctx context.Context, client *RoadmapRuntimeClient, id string) (*splitMultiActiveStream, error) {
-	endpoint := *client.Transport
-	endpoint.policy.now = uint64(time.Now().Unix())
-	peer, ch, err := endpoint.dial(ctx)
-	if err != nil {
-		return nil, err
-	}
-	success := false
-	defer func() {
-		if !success {
-			_ = peer.Close()
-		}
-	}()
-	raw, err := ch.OpenFixtureStream(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if _, err = fmt.Fprintf(raw, "GET / HTTP/1.1\r\nHost: %s\r\nX-NBSR-Lab-Request-ID: %s\r\n\r\n", client.Route.Service, id); err != nil {
-		return nil, err
-	}
-	if err = raw.Close(); err != nil {
-		return nil, err
-	}
-	response, err := http.ReadResponse(bufio.NewReader(raw), nil)
-	if err != nil {
-		return nil, err
-	}
-	if response.StatusCode != http.StatusOK {
-		_ = response.Body.Close()
-		return nil, errLiveLab
-	}
-	success = true
-	return &splitMultiActiveStream{peer: peer, channel: ch, stream: raw, body: response.Body}, nil
-}
 
 // Only remote TLS certificate authentication alerts qualify as denied; I/O,
 // handshake timeouts and arbitrary QUIC failures do not count as authorization evidence.
@@ -211,7 +166,7 @@ func TestSplitMultiGatewayLoopbackContinuity(t *testing.T) {
 				t.Fatal("independent pending requests missing")
 			}
 			for i, c := range clients {
-				if err = authority.approve(now, labels[i], []string{"11111111", "22222222"}[i]); err != nil {
+				if err = authority.approve(now, labels[i], []string{"11111111", "22222222"}[i], sha256.Sum256(c.tls.Certificate[0])); err != nil {
 					t.Fatal(err)
 				}
 				if err := splitMultiDeniedTLS(ctx, c); err != nil {
@@ -290,4 +245,149 @@ func TestSplitMultiGatewayLoopbackContinuity(t *testing.T) {
 			t.Logf("revision=%d target_remote_reset=true new_use_denied=true original_sibling_continuity=true origin_receipts=%d", revision, len(hits))
 		})
 	}
+}
+
+// Thirty independent real QUIC peers on one loopback gateway, not 30 physical
+// devices or a throughput claim. One held application stream per peer.
+func TestSplitMultiThirtyClientsLoopback(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	now := time.Now()
+	installation := randomFixtureID()
+	const total = 30
+	a, err := newSplitMultiAuthority(now, installation, 32, 32, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := fixtureLeaf(ingressName, x509.ExtKeyUsageServerAuth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := &splitMultiWorkerOrigin{seen: make(map[string]bool), held: make(map[string]chan string)}
+	origin := httptest.NewServer(http.HandlerFunc(o.serve))
+	defer origin.Close()
+	g, err := bindLiveGatewayAt(ctx, a.gate, netip.MustParseAddrPort("127.0.0.1:0"), server, [32]byte(a.issuer.Public().(ed25519.PublicKey)), netip.MustParseAddrPort(origin.Listener.Addr().String()), splitTrace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := g.close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	address, instance := g.listener.Addr().String(), g.listener
+	clients := make([]*liveClientFixture, total)
+	labels := make([]string, total)
+	ids := make([]string, total)
+	for i := 0; i < total; i++ {
+		c, e := makeLiveClient(t.TempDir(), "device", tls.Certificate{Certificate: server.Certificate})
+		if e != nil {
+			t.Fatal(e)
+		}
+		clients[i] = c
+		c.ready.Endpoint = address
+		ids[i] = fmt.Sprintf("%032x", i+1)
+		code := fmt.Sprintf("%08d", i+1000)
+		if i == 24 || i == 25 || i == 29 {
+			if e = splitMultiDeniedTLS(ctx, c); e != nil {
+				t.Fatal("pre-enrollment", i, e)
+			}
+		}
+		q := splitMultiPairForClient(t, now, installation, c, code)
+		labels[i], e = a.submit(now, q, splitPickup(ids[i]))
+		if e != nil {
+			t.Fatal(i, e)
+		}
+	}
+	if len(a.list(now, true)) != total {
+		t.Fatal("missing pending devices")
+	}
+	for i, c := range clients {
+		code := fmt.Sprintf("%08d", i+1000)
+		if e := a.approve(now, labels[i], code, sha256.Sum256(c.tls.Certificate[0])); e != nil {
+			t.Fatal(i, e)
+		}
+		if i == 24 || i == 25 || i == 29 {
+			if e := splitMultiDeniedTLS(ctx, c); e != nil {
+				t.Fatal("approval alone", i, e)
+			}
+		}
+		if e := a.assignGroup(now, labels[i], "pilot"); e != nil {
+			t.Fatal(i, e)
+		}
+	}
+	if revision, count, _, e := a.grantGroup(now, "pilot", serviceName, splitMultiMaxGrantTTL); e != nil || revision != 2 || count != total {
+		t.Fatal("atomic 30-client batch grant", revision, count, e)
+	}
+	for i, c := range clients {
+		grant, e := a.take(now, labels[i], splitPickup(ids[i]))
+		if e != nil {
+			t.Fatal(i, e)
+		}
+		splitMultiSetGrant(c, a, grant, address)
+	}
+	streams := make([]*splitMultiActiveStream, total)
+	proofs := make([]string, total)
+	for i, c := range clients {
+		streams[i], err = splitMultiOpen(ctx, c.client, ids[i])
+		if err != nil {
+			t.Fatal("open", i, err)
+		}
+		defer streams[i].close()
+		var prefix [1]byte
+		if _, e := io.ReadFull(streams[i].body, prefix[:]); e != nil || prefix[0] != 'P' {
+			t.Fatal("application bytes", i, e)
+		}
+		proofs[i] = splitMultiWorkerStreamProof(streams[i])
+	}
+	if len(o.audit()) != total {
+		t.Fatal("all 30 origin streams not observed")
+	}
+	targets := map[int]bool{24: true, 25: true, 29: true}
+	for _, target := range []int{24, 25, 29} {
+		if _, e := a.revoke(time.Now(), labels[target]); e != nil {
+			t.Fatal("revoke", target, e)
+		}
+		splitMultiWorkerReadDeadline(streams[target])
+		var buf [1]byte
+		n, e := streams[target].body.Read(buf[:])
+		var reset *quic.StreamError
+		if n != 0 || !errors.As(e, &reset) || !reset.Remote || reset.ErrorCode != 0 {
+			t.Fatal("verified reset missing", target, n, e)
+		}
+		if e = splitMultiDeniedTLS(ctx, clients[target]); e != nil {
+			t.Fatal("new use not denied", target, e)
+		}
+	}
+	revision := a.revision
+	for i, c := range clients {
+		if targets[i] {
+			continue
+		}
+		digest, e := o.pulse(ids[i])
+		if e != nil {
+			t.Fatal("original challenge", i, e)
+		}
+		splitMultiWorkerReadDeadline(streams[i])
+		got, e := io.ReadAll(streams[i].body)
+		sum := sha256.Sum256(got)
+		if e != nil || hex.EncodeToString(sum[:]) != digest || splitMultiWorkerStreamProof(streams[i]) != proofs[i] {
+			t.Fatal("original stream continuity", i, e)
+		}
+		freshID := fmt.Sprintf("f%031x", i+1)
+		fresh, e := splitFetch(ctx, c.client, freshID)
+		if e != nil || string(fresh) != splitMultiWorkerPage {
+			t.Fatal("new sibling application", i, e)
+		}
+	}
+	if len(o.audit()) != 57 || g.listener != instance || a.revision != revision {
+		t.Fatal("receipt count or gateway revision continuity mismatch", len(o.audit()))
+	}
+	o.mu.Lock()
+	remaining := len(o.held)
+	o.mu.Unlock()
+	if remaining != 0 {
+		t.Fatal("held origin not cleaned", remaining)
+	}
+	t.Logf("one gateway; one 30-device batch grant; 30 original streams, 3 verified remote resets, 27 original survivors, 27 additional requests, 57 correlated origin receipts, revision=%d", revision)
 }

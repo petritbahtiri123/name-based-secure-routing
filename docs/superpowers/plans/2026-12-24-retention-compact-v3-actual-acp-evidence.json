@@ -1,0 +1,43 @@
+{
+  "scope": "isolated actual HTTP2 ACP and QUIC loopback; source/gateway/issuer/anchor clock roles distinct keys, same host and process; no SPHERE, benchmark, production, physical user endpoints or push",
+  "base_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "status": "PASS actual source ACP-issued V3 independent gateway renewal, both selective revocation target orders",
+  "actual_revisions": {
+    "initial": 1,
+    "real_session_binds": [
+      2,
+      3
+    ],
+    "real_source_prepares_and_confirms": [
+      4,
+      5,
+      6,
+      7
+    ],
+    "terminal": 8
+  },
+  "checks": {
+    "source": "real authenticated HTTP2 Acquire before grant denied, actual grant issued from source policy store to each owner and exact proof; real Renew provider signs each successor, source independently verifies expected pin/applied decision, Prepared row, confirms durable source CAS, signed current floor and retention readback, then V3 source outcome",
+    "gateway": "no legacy V2 policy/floor/cold, exact TLS exporter verified independently by clients, cross-peer/bad PoP/wrong owner's candidate rejected before source callback; pending explicit credit1 prevents new stream; original P/M/Q beyond previous expiry, target remote reset and new-use denial, still-valid successor fresh TLS denied, sibling original Q plus new same-peer PMQ; exactly 3 origin hits",
+    "terminal_source": "signed exact owner/digest terminal and latest pinned checkpoint verified, wrong owner/pin/signature rejected; source withdrawal confirmed and source reopened revoked target, sibling issued state quarantined; no restored grant",
+    "wrong_applied": "wrong pin, decision/channel and signature individually rejected",
+    "exact_go": "PASS 21.759s two target orders",
+    "race": "PASS 22.440s two target orders",
+    "prior_legacy_joint": "PASS 27.390s mandatory/stale 4 directions",
+    "vet": "PASS tagged source authority and tagged/default wirepeer",
+    "python_ci": "PASS 8 staged selectors, 64 deselected 0.48s",
+    "hosted_ci": "NOT RUN no push"
+  },
+  "remaining": [
+    "Actual ACP missing ACK/late ACK/terminal pending source disposition not yet joined (gateway fixture tested prior)",
+    "Actual >256 source-issued renewals, 32 owners, 64 streams, 8 hours; no benchmark or physical test",
+    "Independent durable pin and independent clock fault domain not demonstrated; source signed expected applied record on restart pending remains"
+  ],
+  "files_sha256": {
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_lab.go": "9bab5aabf482e40332b200adaf6e4015cbd4001b4d1b72c99bb00f1e02082db5",
+    "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_joined_lab.go": "1d06f422ed81162c9fff4c17f50f54e1e34cebd96eabba56cb8d29b438ac961c",
+    "client/nbsr-go-client/internal/authority/roadmap_shared_acp_join_test.go": "b6aa25eb2262ba947b198ce26c8719839fed144220f8c2d507f5af9be622a5eb",
+    "scripts/ci/check.py": "9b1e423cc3b6dec4f3bec02e75dd06c744dbaa21e10056dde0ceebd1765794b6",
+    "tests/ci/test_ci.py": "5488c68e86427049d511728950630a77a102cdaaa22bf3ab8a2d9906a867a6bd"
+  }
+}

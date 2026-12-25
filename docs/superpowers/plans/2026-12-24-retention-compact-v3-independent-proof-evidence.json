@@ -1,0 +1,58 @@
+{
+  "source_commit": "83f5c5b905c147836635eac3a757767ae1526354",
+  "remote_head": "4bf2996f5d837507be4671196331c18a0a2aafeb",
+  "profile": "isolated actual independent V3 static admission with synthetic prior history; actual renewable path not yet integrated",
+  "files": [
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_lab.go",
+      "old": null,
+      "sha": "3a4ba7826aee46672a6a65570d6417577997dd144b937b81bc034380421d8625"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_lab_test.go",
+      "old": null,
+      "sha": "0422fb5561eb1367589cc082b5d2cfdfbe1e5c4a93df8811780a4b18cb8e4717"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_gate_lab.go",
+      "old": null,
+      "sha": "2196c44d1745d84b9aafeea3bc5a380b00c2c2e0bfbb5d86b6d4d4eb440be5b6"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_acp_authority_v3_gate_lab_test.go",
+      "old": null,
+      "sha": "a409788b15047fc8c4221242f22203c2cdc909c228c05257482b1e7ca34cd289"
+    },
+    {
+      "path": "interop/nbsr-go-peer/wirepeer/stage11_live_enrollment_lab.go",
+      "old": "a27c0b528f5243224d0030733c128dcbc9bc915e7ccea659f7fafeccb605c829",
+      "sha": "740af3e64ef3e9886bfcf0e8eafe3d3b4d9589f630bc4e42a7c763bccc06ef36"
+    },
+    {
+      "path": "scripts/ci/check.py",
+      "old": "a854e83cea6aa465cfc8909478864f62aff45954bce030232b8b86748fc9dcd6",
+      "sha": "4264b2d1d585a8e62bd3307706a5797feab2d336a4617fd7a59ba68528b9c4b5"
+    },
+    {
+      "path": "tests/ci/test_ci.py",
+      "old": "aaa495a2ea88e2ea610b917b2a25dc0bbe857bcfc437ef78da915891fab267d3",
+      "sha": "504abdb16b88395dabfdf7a6d2f06e0560ab2b59886067277d5538dd8c188191"
+    }
+  ],
+  "predecessor_backup_sha256": "7c3b34fbdbaac5ac58465ece7fa7b954807121feb9a6f3cd38d1b05da40fc9aa",
+  "red": "new boundary test compile failed before implementation",
+  "pass_results": {
+    "new_focused": "5 PASS 4.506s",
+    "new_race": "5 PASS 21.939s",
+    "prior_actual_mandatory_admission_and_stale_denial": "6 PASS 27.451s",
+    "prior_focused_wirepeer": "20 PASS 0.463s",
+    "tagged_authority_wirepeer_default_vet": "PASS",
+    "staged_python": "8 PASS 0.47s"
+  },
+  "actual": "New independent actual authority V3 signatures for checkpoint, applied decision, source outcome, initial commission, terminal; profile domain distinct V3 sidecar and legacy V2. Bounded exact binary replay 49 bytes per generation, separate signed checkpoint and externally expected pin with cooperative writer lock and atomic write/readback. Signed source initial claims at pinned floor, actual PoP request verification; pending denies fresh old and new, allows only old ongoing until expiry; source verifies exact independently expected applied signed checkpoint, source signed floor/expected decision/key; confirm durable one revision, terminal operator signed exact current/pending, no restore. Synthetic 130 prepare/confirm pairs -> rev261 + terminal262, legacy verifier rejects high revision; cannot replay V2/V3 signatures, stale pin/request/digest, wrong source expected floor/profile/signature, terminal reserve at65504/65505. Four-owner 1024 exact replay records 50176 bytes, signed checkpoint 74147 bytes within 131072 cap. Actual independent gate test both target orders: 130 synthetic signed control transitions on two OTHERS, terminal those, two genuine initial source-issued verified fixture grants for active clients, no V2 floor/checkpoint/policy used, signed state rev263 real QUIC both streams, signed selective terminal rev264 remote target reset/new denial, sibling original Q/2 origin requests. Static initial unbound generation1 only, renewed session cannot be admitted afresh; signed previous pin and exact single terminal transition required. No legacy snapshot accepted once independent authority mode installed.",
+  "not_run": [
+    "actual live renewable V3 control across >256; prior control history synthetic, not a scale claim",
+    "real independent source durable external pin service, restart and time/fault domain",
+    "30/32-owner new layout, 64 authorized streams, 8h, packages/rollback, hosted CI; no push"
+  ]
+}
