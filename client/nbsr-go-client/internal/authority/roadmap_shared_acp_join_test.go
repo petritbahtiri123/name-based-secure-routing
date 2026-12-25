@@ -2782,7 +2782,7 @@ func testRoadmapSharedACPGrantSelectiveWithdrawal(t *testing.T, renewable, failC
 						return nil
 					}
 				}
-				err = wirepeer.RoadmapSharedACPRenewal(ctx, t.TempDir(), [32]byte(issuerPub), ids, target, issue, before, confirmed, hooks)
+				err = wirepeer.RoadmapSharedACPRenewal(ctx, idempotencyTestRoot(t), [32]byte(issuerPub), ids, target, issue, before, confirmed, hooks)
 			} else if coldMode {
 				var boot wirepeer.RoadmapACPColdWithdrawalContext
 				var original [32]byte
@@ -2897,7 +2897,7 @@ func testRoadmapSharedACPGrantSelectiveWithdrawal(t *testing.T, renewable, failC
 					}
 					return ed25519.Sign(issuer, msg), nil
 				}
-				err = wirepeer.RoadmapSharedACPColdRestart(ctx, t.TempDir(), [32]byte(issuerPub), ids, target, issue, before, confirmed, wirepeer.RoadmapACPColdHooks{Policy: [32]byte(route.Key.PolicyHash), Recover: recover, SignFresh: signFresh})
+				err = wirepeer.RoadmapSharedACPColdRestart(ctx, idempotencyTestRoot(t), [32]byte(issuerPub), ids, target, issue, before, confirmed, wirepeer.RoadmapACPColdHooks{Policy: [32]byte(route.Key.PolicyHash), Recover: recover, SignFresh: signFresh})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -2916,7 +2916,7 @@ func testRoadmapSharedACPGrantSelectiveWithdrawal(t *testing.T, renewable, failC
 				t.Log("actual ACP fresh Acquire after signed cold withdrawal and real predecessor expiry, revoked target denied")
 				return
 			} else {
-				err = wirepeer.RoadmapSharedACPAdmission(ctx, t.TempDir(), [32]byte(issuerPub), ids, target, issue, before, confirmed)
+				err = wirepeer.RoadmapSharedACPAdmission(ctx, idempotencyTestRoot(t), [32]byte(issuerPub), ids, target, issue, before, confirmed)
 			}
 			if err != nil {
 				t.Fatal(err)

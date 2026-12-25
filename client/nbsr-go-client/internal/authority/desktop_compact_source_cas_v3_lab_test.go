@@ -21,7 +21,7 @@ func TestCompactV3SourceCAS(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	dir := filepath.Join(t.TempDir(), "cas")
+	dir := filepath.Join(idempotencyTestRoot(t), "cas")
 	if e = CreateLocalOperatorDirectory(dir); e != nil {
 		t.Fatal(e)
 	}
@@ -123,7 +123,7 @@ func TestCompactV3SourceCASInterruptedPrepare(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	dir := filepath.Join(t.TempDir(), "cas")
+	dir := filepath.Join(idempotencyTestRoot(t), "cas")
 	if e = CreateLocalOperatorDirectory(dir); e != nil {
 		t.Fatal(e)
 	}
@@ -198,7 +198,7 @@ func TestCompactV3SourceCASGenesis(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	dir := filepath.Join(t.TempDir(), "cas")
+	dir := filepath.Join(idempotencyTestRoot(t), "cas")
 	if e = CreateLocalOperatorDirectory(dir); e != nil {
 		t.Fatal(e)
 	}
