@@ -93,3 +93,41 @@ def test_series():
     assert sum(r["totals"]["unissued"] for r in runs) == 759
     assert sum(r["totals"]["ge400"] for r in runs[-3:]) == 771638
     assert all(r["renewals_covered"] == {"source": 89, "destination": 89} for r in runs[-3:])
+
+
+def test_route_v13_repeats():
+    evidence = HERE / "evidence"
+    original = json.loads(checked((evidence / "series.json").read_bytes(), SERIES))
+    pair = json.loads(checked(
+        (evidence / "repeats-v13.json").read_bytes(),
+        "0e0ff460ff74c98d9cafc4713ffc13fb69c785466ec7e8a358328d5c43c2aa94",
+    ))
+    assert pair["release"] == original["release"]
+    scripts = pair["scripts"].copy()
+    manager = scripts.pop("manager_window.py")
+    placement = scripts.pop("cpu1-placement.py")
+    profile = [pair["release"], scripts, manager, placement]
+    assert pin(json.dumps(profile, sort_keys=True, separators=(",", ":")).encode()) == pair["controller_profile"]
+    data = checked((evidence / "repeats-v13.csv").read_bytes(), pair["minutes_sha256"])
+    reader = csv.DictReader(StringIO(data.decode("ascii")))
+    trials = pair["trials"]
+    assert len(trials) == len({r["id"] for r in trials}) == len({r["seal"] for r in trials}) == 2
+    for trial in trials:
+        assert trial["status"] == "PASS" and trial["cleanup"] is True
+        assert trial["paired_rounds"] == 128 and 0 <= trial["max_clock_delta_ns"] < 50_000_000
+        assert trial["live_clock_pairs"] > 0 and trial["grants"] == 90
+        assert 0 <= trial["max_grant_age_ns"] <= 250_000_000
+        assert trial["renewals_covered"] == {"source": 89, "destination": 89}
+        minutes = []
+        for _ in range(30):
+            row = next(reader)
+            assert row.pop("trial") == trial["id"]
+            minute = Minute(**{k: int(v) for k, v in row.items()})
+            assert 0 <= minute.ge400 <= minute.completed
+            minutes.append(minute)
+        assert meets_target(minutes)
+        assert trial["totals"] == {
+            k: sum(getattr(m, k) for m in minutes)
+            for k in ("completed", "unissued", "errors", "timeouts", "ge400")
+        }
+    assert next(reader, None) is None

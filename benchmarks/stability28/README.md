@@ -7,7 +7,32 @@ configuration passed all gates. The other five missed 759 offers in 35 windows.
 The three successes establish repeatability over those runs. The series still
 shows intermittent stalls and does not establish uninterrupted two-hour capacity.
 
-## Complete comparison
+## 25 December 2026 repeat pair
+
+Two additional 30-minute runs with the same signed route revision (v13)
+passed all 60 minute checks. Each minute completed 1,680,000 requests with
+zero unissued requests, errors or timeouts. At most 16,800 responses per
+minute could take 400 µs or longer. The counts cover every completion.
+
+| Trial | Completed | ≥400 µs | Worst minute ≥400 µs | Maximum grant age |
+| --- | ---: | ---: | ---: | ---: |
+| 122fcc96c33571da | 50,400,000 | 247,224 | 9,667 (minute 9) | 123.201 ms |
+| 39b02bf47b046c4b | 50,400,000 | 247,144 | 9,400 (minute 15) | 129.598 ms |
+
+The [pair record](evidence/repeats-v13.json) and [minute counts](evidence/repeats-v13.csv)
+use the same Q10 release, Rust binaries and workload as the original series.
+Each run used a fresh 128-pair preflight and 90 grants. Both guests covered
+all 89 renewal windows and passed cleanup after each run. The offline test
+checks the published counts and consistency of the recorded supervision
+results. Live receipts remain private.
+
+The pair covers all v13 attempts in this comparison. An earlier run on v11
+stopped at the clock guard in minute 20 and a v12 run passed. Neither counts
+toward this pair. The two runs had separate starts and cleanups. A third
+consecutive pass on this profile and continuous two-hour stability remain
+unverified.
+
+## Original 24 December comparison
 
 This is the complete sequence after the last route change (v10), in launch
 order. Each trial offered 50,400,000 requests and passed the latency test in

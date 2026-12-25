@@ -1,0 +1,63 @@
+{
+  "controller_profile": "3078370dc320301f8b2dbfc83663932f40e42a88f5ae13134edd83d5a7fb31bf",
+  "minutes_sha256": "be5db5f27d6c77b7946cb1e0463a037b243a4d857dc05657e65fd7bfb4cfbefc",
+  "release": "dcbbbfdd1d8353c33c37c62384cae5ab358d76c61c999e2348f0e8411b9fa7b1",
+  "scripts": {
+    "bootstrap50.py": "06c19e1bcccc64d8b8ef384b5822b1c4058d6eabaefb95003c6218bd58630b62",
+    "common50.py": "3be862d132c8ec2ea980eab10b83f8dd7c5538eea427fee523a039bcbda1ad9c",
+    "controller50.py": "e9f189e3fa81de13773f598b0bb0b30bba822e5a96c8770b55f5c5d8dc431703",
+    "cpu1-placement.py": "4417e0e4f42e1514e4e2e77f9ff558bc8209ee273ba4ee3560031d1befdf2db4",
+    "guest50.py": "d7d88007f11316df0dc19af3ee252b967603b72fe3c8ed7883ff872c3f3c6fab",
+    "manager_window.py": "de1a1211c3172bcd38aa0939487312aa92aecd05c4dfd49b04ea2c1900d20998",
+    "monitor50.py": "b12490c7a7db19d221bb59acf4dea47b50d1ffa61c1e07555e4400392866d9b9",
+    "run50.py": "925fdd08edad6a7a547d5aacf43b647bf8c0325989ae1135c693ad32207310f3",
+    "test_live50.py": "6d2fb2338ea517b122f22d946072da968fe3adeb7d0c03745c06d0414665d50b",
+    "xdc_entry.py": "990c9c05cd1516e7ddfb09999f895a8f0801117d29fb2f1e418e207b5acba998"
+  },
+  "trials": [
+    {
+      "cleanup": true,
+      "grants": 90,
+      "id": "122fcc96c33571da",
+      "live_clock_pairs": 9903,
+      "max_clock_delta_ns": 5355906,
+      "max_grant_age_ns": 123200838,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "c7013b6d499144bb531543c723361286b5f79b386648186292deccc9439f280f",
+      "status": "PASS",
+      "totals": {
+        "completed": 50400000,
+        "errors": 0,
+        "ge400": 247224,
+        "timeouts": 0,
+        "unissued": 0
+      }
+    },
+    {
+      "cleanup": true,
+      "grants": 90,
+      "id": "39b02bf47b046c4b",
+      "live_clock_pairs": 9906,
+      "max_clock_delta_ns": 5695090,
+      "max_grant_age_ns": 129598159,
+      "paired_rounds": 128,
+      "renewals_covered": {
+        "destination": 89,
+        "source": 89
+      },
+      "seal": "73ad948999ad97af44a21abf5b4120c89a27849735686fb8959cb9d6b0a1854e",
+      "status": "PASS",
+      "totals": {
+        "completed": 50400000,
+        "errors": 0,
+        "ge400": 247144,
+        "timeouts": 0,
+        "unissued": 0
+      }
+    }
+  ]
+}
