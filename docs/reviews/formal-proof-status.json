@@ -1481,7 +1481,7 @@
       "files_lf_sha256": {
         "client/nbsr-go-client/internal/authority/idempotency.go": "9863e2f0115bef9b72226bda79c24a7b6c04e4c533aeb130aa8eea70351e1ffb",
         "client/nbsr-go-client/internal/authority/idempotency_store.go": "893f8f9434001e2a696684c381bd01a7643b6cec0f471edd068398f0e4daeb1c",
-        "client/nbsr-go-client/internal/authority/idempotency_store_test.go": "b4494047a36c6ca93af6036d227abf83d0729aaf99af435ce7ba71692c2acc11",
+        "client/nbsr-go-client/internal/authority/idempotency_store_test.go": "58d291195d3a539400f9c169a4ca9eb1bc42a547f5816b7e3162a02f8d4009de",
         "client/nbsr-go-client/internal/authority/idempotency_test.go": "888e87635d42f640b9f9f5d19014bdbad54373f448d191028dfc8a3f512f25d9"
       },
       "test_pin_review": {
@@ -1490,6 +1490,15 @@
         "previous_lf_sha256": "79c60ca1d725cd01422cbf3253af4fd459c19e84066545479a8de742620b5cd8",
         "new_lf_sha256": "b4494047a36c6ca93af6036d227abf83d0729aaf99af435ce7ba71692c2acc11",
         "reason": "Extend existing terminal-replay fixture with identical and conflicting Complete retries; production source unchanged."
+      },
+      "test_pin_review_2026_12_25": {
+        "base_sha": "61798a0b74f66985a1ac7dfdf7d39e62480382a8",
+        "fixture_change_sha": "2b6f7c844fb932e8d2589b072cb0f673d105610b",
+        "path": "client/nbsr-go-client/internal/authority/idempotency_store_test.go",
+        "previous_lf_sha256": "b4494047a36c6ca93af6036d227abf83d0729aaf99af435ce7ba71692c2acc11",
+        "new_lf_sha256": "58d291195d3a539400f9c169a4ca9eb1bc42a547f5816b7e3162a02f8d4009de",
+        "reason": "Set only a freshly owned, canonical POSIX test directory to 0700 before protected fixture use; no production source, policy or assertion change.",
+        "local_test_evidence": "Windows short-path alias: focused existing file-store and request-record/idempotency tests PASS (2.659 s); Linux live and independent gateway pair fixture regression PASS 104.516 s and 105.641 s on the isolated package lab. Fresh Linux row-20 test NOT RUN (SSH unavailable). No new formal verifier result or whole-obligation closure claimed."
       },
       "prior_review_record": {
         "status": "unverified_model_draft",

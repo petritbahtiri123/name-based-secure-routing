@@ -141,3 +141,18 @@ Rows 3/4/9/11 remain open beyond these verified subcontracts. Item 6 now has
 a [source-linked capacity guard draft](formal-channel-capacity.md), with sum
 representability explicit and new verifier execution still NOT RUN. All
 original source/test pins and per-row assumptions are retained.
+
+## Scoped test-pin successor, 25 December 2026
+
+At source head `61798a0`, row 20 differs only in the existing
+`idempotency_store_test.go` fixture helper introduced by `2b6f7c8`.
+The new POSIX test-owned directory mode is 0700; aliases are still canonicalized
+only for test-owned paths. The production implementation, negative assertions and
+prior model evidence are unchanged. The former pin and review remain recorded
+in the manifest alongside the new scoped test-pin review.
+
+Existing Windows file-store/idempotency anchors passed with a short-path TEMP
+alias (2.659 s). The Linux isolated protected live and independent gateway
+pair regression passed in both directions (104.516 s and 105.641 s);
+the separate fresh Linux row-20 invocation was not run because SSH was
+unavailable. No formal verifier was rerun; all 22 obligations remain OPEN.
