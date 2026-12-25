@@ -949,13 +949,19 @@ func testRoadmapSharedACPGrantSelectiveWithdrawal(t *testing.T, renewable, failC
 							lastFloor = f
 							return claims, f, nil
 						},
-						Confirm: func(c context.Context, dir string, p wirepeer.RoadmapAuthorityV3Profile, expectedPin [32]byte, applied wirepeer.RoadmapAuthorityV3Applied, d wirepeer.RoadmapAuthorityV3Decision) (wirepeer.RoadmapAuthorityV3Outcome, wirepeer.RoadmapACPRetentionFloorV2, error) {
+						Confirm: func(c context.Context, dir string, p wirepeer.RoadmapAuthorityV3Profile, expectedPin [32]byte, applied wirepeer.RoadmapAuthorityV3Applied, d wirepeer.RoadmapAuthorityV3Decision) (_ wirepeer.RoadmapAuthorityV3Outcome, _ wirepeer.RoadmapACPRetentionFloorV2, confirmErr error) {
 							mu.Lock()
 							defer mu.Unlock()
 							var zero wirepeer.RoadmapAuthorityV3Outcome
 							var zf wirepeer.RoadmapACPRetentionFloorV2
 							i := ownerIndex(d.Owner)
 							r := initialRows[d.Owner]
+							phase := "applied checkpoint binding"
+							defer func() {
+								if independentWide && confirmErr != nil {
+									t.Logf("wide source confirmation refused: phase=%s binding_mismatch=%t invalid_floor=%t context_done=%t", phase, errors.Is(confirmErr, ErrBindingMismatch), errors.Is(confirmErr, ErrFloorInvalid), c.Err() != nil)
+								}
+							}()
 							if i < 0 || p != selected || d.Request.Device != r.Device || d.Request.Proof != r.Proof || d.Request.Previous != issued[d.Owner] || d.Successor != prepared[d.Owner] || applied.Body.PriorSourceFloor != lastFloor.Generation || applied.Body.PriorSourceCheckpoint != lastFloor.Checkpoint || sha256.Sum256(d.Request.Proof[:]) != [32]byte(requests[i].Key.ProofThumbprint) || wirepeer.VerifyRoadmapAuthorityV3Applied(dir, p, expectedPin, applied, d) != nil {
 								return zero, zf, ErrBindingMismatch
 							}
@@ -970,6 +976,7 @@ func testRoadmapSharedACPGrantSelectiveWithdrawal(t *testing.T, renewable, failC
 								wirepeer.VerifyRoadmapAuthorityV3Applied(dir, p, expectedPin, altered, d) == nil {
 								return zero, zf, ErrBindingMismatch
 							}
+							phase = "source observation"
 							at := clock()
 							var e error
 							state, e = store.observe(c, at)
@@ -1063,6 +1070,7 @@ func testRoadmapSharedACPGrantSelectiveWithdrawal(t *testing.T, renewable, failC
 								}
 								return zero, zf, ErrProviderUnavailable
 							}
+							phase = "durable successor confirmation"
 							state, e = store.confirmSuccessor(c, state.Revision, at, d.Owner, d.Request.Previous, d.Successor, d.Request.Generation)
 							if e == nil {
 								e = syncRetention(c)
@@ -1070,6 +1078,7 @@ func testRoadmapSharedACPGrantSelectiveWithdrawal(t *testing.T, renewable, failC
 							if e != nil {
 								return zero, zf, e
 							}
+							phase = "committed source readback"
 							committed := state.Revision
 							state, e = store.observe(c, at)
 							if e != nil || state.Revision != committed {
@@ -1084,10 +1093,12 @@ func testRoadmapSharedACPGrantSelectiveWithdrawal(t *testing.T, renewable, failC
 							if !found {
 								return zero, zf, ErrBindingMismatch
 							}
+							phase = "signed retention floor readback"
 							f, e := getFloor(c)
 							if e != nil {
 								return zero, zf, e
 							}
+							phase = "source outcome signature"
 							outcome, e := wirepeer.SignRoadmapAuthorityV3Outcome(dir, p, expectedPin, applied, d, f, anchor)
 							if e != nil {
 								return zero, zf, e

@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -210,27 +211,27 @@ func (g *liveLabGate) renewAuthorityV3(ctx context.Context, peer [32]byte, signe
 	var zero authorityV3Outcome
 	r := g.authorityV3Renewal
 	if r == nil || ctx == nil || ctx.Err() != nil || source == nil {
-		return zero, errLiveLab
+		return zero, fmt.Errorf("renewal context unavailable: %w", errLiveLab)
 	}
 	req := signed.Body
 	now := time.Now()
 	if req.Device != peer || req.Installation != r.Profile.Installation || req.Service != r.Profile.Service || req.Seconds == 0 || req.Seconds > uint64(splitMultiMaxGrantTTL/time.Second) || req.Request == ([16]byte{}) {
-		return zero, errLiveLab
+		return zero, fmt.Errorf("renewal request rejected: %w", errLiveLab)
 	}
 	msg, e := renewalLabSigningBytes(renewalLabRequestDomain, req)
 	if e != nil || !ed25519.Verify(req.Proof[:], msg, signed.Signature[:]) {
-		return zero, errLiveLab
+		return zero, fmt.Errorf("renewal signature rejected: %w", errLiveLab)
 	}
 	candidate, e := verifyACPCandidate(wire, ed25519.PublicKey(r.Profile.Issuer[:]), g.routeScope(), r.Profile.Policy, req.Proof, now)
 	if e != nil {
-		return zero, e
+		return zero, fmt.Errorf("validate issuer candidate: %w", e)
 	}
 	r.control.Lock()
 	g.mu.Lock()
 	if g.authorityV3Live == nil {
 		g.mu.Unlock()
 		r.control.Unlock()
-		return zero, errLiveLab
+		return zero, fmt.Errorf("live authority unavailable: %w", errLiveLab)
 	}
 	cached := g.authorityV3Live
 	i := -1
@@ -239,7 +240,7 @@ func (g *liveLabGate) renewAuthorityV3(ctx context.Context, peer [32]byte, signe
 		if row.Pending != (acpSuccessorDecision{}) {
 			g.mu.Unlock()
 			r.control.Unlock()
-			return zero, errLiveLab
+			return zero, fmt.Errorf("pending authority decision exists: %w", errLiveLab)
 		}
 		if row.Device == peer && row.Owner != ([32]byte{}) {
 			i = j
@@ -249,7 +250,7 @@ func (g *liveLabGate) renewAuthorityV3(ctx context.Context, peer [32]byte, signe
 	if i < 0 || l == nil || l.ctx.Err() != nil || r.pendingFence[i] || l.binding == ([32]byte{}) || req.Session != l.session || req.Channel != l.channel || req.Binding != l.binding || req.Proof != l.proof || req.Generation != l.generation || req.Previous != l.current {
 		g.mu.Unlock()
 		r.control.Unlock()
-		return zero, errLiveLab
+		return zero, fmt.Errorf("bound lease mismatch: %w", errLiveLab)
 	}
 	row := cached.State.rows()[i]
 	now = time.Now()
@@ -257,13 +258,13 @@ func (g *liveLabGate) renewAuthorityV3(ctx context.Context, peer [32]byte, signe
 	if !authorityV3DecisionValid(r.Profile, d) || !authorityV3Matches(row, d) || !cached.State.allows(row.Owner, l.device, l.proof, l.current, now.Unix(), true) || d.IssuedAt > uint64(now.Unix()) || d.Deadline-now.Unix() > int64(req.Seconds) {
 		g.mu.Unlock()
 		r.control.Unlock()
-		return zero, errLiveLab
+		return zero, fmt.Errorf("successor policy/time validation refused: %w", errLiveLab)
 	}
 	for off := 0; off < len(cached.State.Replay); off += authorityV3ReplayWidth {
 		if [16]byte(cached.State.Replay[off+1:off+17]) == req.Request || [32]byte(cached.State.Replay[off+17:off+49]) == d.Successor {
 			g.mu.Unlock()
 			r.control.Unlock()
-			return zero, errLiveLab
+			return zero, fmt.Errorf("renewal replay rejected: %w", errLiveLab)
 		}
 	}
 	prior := cached.Pin
@@ -274,20 +275,20 @@ func (g *liveLabGate) renewAuthorityV3(ctx context.Context, peer [32]byte, signe
 	if e != nil {
 		l.cancel()
 		r.control.Unlock()
-		return zero, e
+		return zero, fmt.Errorf("prepare durable gateway checkpoint: %w", e)
 	}
 	st, e := r.Store.read(r.Profile, pin)
 	if e != nil {
 		l.cancel()
 		r.control.Unlock()
-		return zero, e
+		return zero, fmt.Errorf("read prepared gateway checkpoint: %w", e)
 	}
 	g.mu.Lock()
 	if g.authorityV3Live.Pin != prior {
 		g.mu.Unlock()
 		l.cancel()
 		r.control.Unlock()
-		return zero, errLiveLab
+		return zero, fmt.Errorf("gateway pin changed after prepare: %w", errLiveLab)
 	}
 	g.authorityV3Live = &authorityV3LiveGate{r.Profile, pin, st}
 	g.revision = st.Revision
@@ -296,7 +297,7 @@ func (g *liveLabGate) renewAuthorityV3(ctx context.Context, peer [32]byte, signe
 	r.control.Unlock()
 	if !live {
 		l.cancel()
-		return zero, errLiveLab
+		return zero, fmt.Errorf("lease no longer live after prepare: %w", errLiveLab)
 	}
 	sourceCtx, cancel := context.WithDeadline(ctx, time.Unix(oldDeadline, 0))
 	stop := context.AfterFunc(l.ctx, cancel)
@@ -306,7 +307,7 @@ func (g *liveLabGate) renewAuthorityV3(ctx context.Context, peer [32]byte, signe
 	cancel()
 	if e != nil || sourceErr != nil || outcome.Body.Applied != applied || !verifyAuthorityV3Outcome(r.Profile, outcome, floor) {
 		l.cancel()
-		return zero, errLiveLab
+		return zero, fmt.Errorf("source confirmation refused (callback_error=%t, context_done=%t, applied_mismatch=%t): %w", e != nil, sourceErr != nil, outcome.Body.Applied != applied, errLiveLab)
 	}
 	r.control.Lock()
 	defer r.control.Unlock()
@@ -314,30 +315,30 @@ func (g *liveLabGate) renewAuthorityV3(ctx context.Context, peer [32]byte, signe
 	if g.authorityV3Live == nil || g.authorityV3Live.Pin != pin || r.leases[i] != l || l.ctx.Err() != nil || !r.pendingFence[i] || time.Now().Unix() >= oldDeadline {
 		g.mu.Unlock()
 		l.cancel()
-		return zero, errLiveLab
+		return zero, fmt.Errorf("lease or pin changed before commit: %w", errLiveLab)
 	}
 	g.mu.Unlock()
 	committed, e := r.Store.confirm(r.Profile, pin, outcome, floor, time.Now().Unix(), r.Key)
 	if e != nil {
 		l.cancel()
-		return zero, e
+		return zero, fmt.Errorf("commit confirmed gateway checkpoint: %w", e)
 	}
 	st, e = r.Store.read(r.Profile, committed)
 	if e != nil {
 		l.cancel()
-		return zero, e
+		return zero, fmt.Errorf("read committed gateway checkpoint: %w", e)
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.authorityV3Live.Pin != pin {
 		l.cancel()
-		return zero, errLiveLab
+		return zero, fmt.Errorf("gateway pin changed after commit: %w", errLiveLab)
 	}
 	g.authorityV3Live = &authorityV3LiveGate{r.Profile, committed, st}
 	g.revision = st.Revision
 	if r.leases[i] != l || l.ctx.Err() != nil || time.Now().Unix() >= oldDeadline {
 		l.cancel()
-		return zero, errLiveLab
+		return zero, fmt.Errorf("lease no longer live after commit: %w", errLiveLab)
 	}
 	l.current, l.generation, l.deadline = d.Successor, d.Generation, d.Deadline
 	r.pendingFence[i] = false

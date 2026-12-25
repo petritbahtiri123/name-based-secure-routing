@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -355,6 +356,12 @@ func exerciseAuthorityV3ActualBoundary(t *testing.T, renewable, blockedTerminal,
 					if failACK != 0 && i == target {
 						if e == nil {
 							t.Fatal("failure or late ACK activated target")
+						}
+						if !errors.Is(e, errLiveLab) {
+							t.Fatal("missing fail-closed error class")
+						}
+						if failACK == 1 && !strings.Contains(e.Error(), "source confirmation refused") {
+							t.Fatal("missing diagnostic for refused source confirmation")
 						}
 						gate.mu.Lock()
 						live := gate.authorityV3Live
